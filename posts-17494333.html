@@ -1,0 +1,311 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>计算机系统结构复习笔记（三） · Midvoy の 笔记本</title></head><body data-route="/posts/17494333"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy<span class="text-indigo-500 mx-1">の</span>笔记本</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy <b>の</b> 笔记本</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>计算机系统结构复习笔记（三）</h1><p><time>2023-06-20 19:07</time><span>Midvoy_尺</span><a href="https://www.cnblogs.com/Midvoy-blog/p/17494333.html" target="_blank" rel="noreferrer">博客园原文 ↗</a></p></header><article class="post-body"><h1>第三章 流水线技术</h1>
+<h2>3.1流水线的基本概念</h2>
+<h3>3.1.1 什么是流水线</h3>
+<p><strong>流水线技术</strong><br>
+把一个重复的过程分解为若干个子过程，每个子过程由专门的功能部件来实现。把多个处理过程在时间上错开，依次通过各功能段，这样，每个子过程就可以与其他的子过程并行进行。<br>
+流水线中的每个子过程及其功能部件称为流水线的级或<strong>段</strong>，段与段相互连接形成流水线。流水线的段数称为<strong>流水线的深度</strong>。</p>
+<p>把流水线技术应用于运算的执行过程，就形成了<u>运算操作流水线</u>，也称为<u>部件级流水线</u>。</p>
+<p><strong>时空图</strong><br>
+时空图从时间和空间两个方面描述了流水线的工作过程。时空图中，横坐标代表时间，纵坐标代表流水线的各个段。</p>
+<p>流水技术的特点<br>
+1.合作：流水线把一个处理过程分解为若干个子过程（段），每个子过程由一个专门的功能部件来实现。<br>
+2.瓶颈：流水线中各段的时间应尽可能相等，否则将引起流水线堵塞、断流。时间长的段将成为流水线的瓶颈。<br>
+3.流水寄存器：流水线各功能部件间都要有一个缓冲寄存器（锁存器）。<br>
+4.流水技术适合于大量重复的时序过程，只有在输入端不断地提供任务，才能充分发挥流水线的效率。<br>
+5.流水线需要有通过时间和排空时间。两个时间段流水线均不满载<br>
+通过时间：第一个任务从进入流水线到流出结果所需的时间。<br>
+排空时间：最后一个任务从进入流水线到流出结果所需的时间。</p>
+<h3>3.1.2 流水线的分类</h3>
+<p>单功能流水线与多功能流水线(按照流水线所完成的功能来分类）<br>
+<strong>单功能流水线</strong>：只能完成一种固定功能的流水线。<br>
+<strong>多功能流水线</strong>：流水线的各段可以进行不同的连接，以实现不同的功能</p>
+<p>静态流水线与动态流水线（按照同一时间内各段之间的连接方式对多功能流水线做进一步的分类）<br>
+<strong>静态流水线</strong>：在同一时间内，多功能流水线中的各段只能按同一种功能的连接方式工作。<br>
+<strong>动态流水线</strong>：在同一时间内，多功能流水线中的各段可以按照不同的方式连接，同时执行多种功能。</p>
+<p><img src="assets/figures/d4a7f5422f40b48d3fea.webp" alt="笔记插图" loading="lazy"></p>
+<p>部件级、处理机级及处理机间流水线（按照流水的级别来进行分类）<br>
+<strong>部件级流水线</strong>（运算操作流水线）：把处理机的算术逻辑运算部件分段，使得各种类型的运算操作能够按流水方式进行。<br>
+<strong>处理机级流水线</strong>（指令流水线）：把指令的解释执行过程按照流水方式处理。把一条指令的执行过程分解为若干个子过程，每个子过程在独立的功能部件中执行。<br>
+<strong>处理机间流水线</strong>（宏流水线&amp;系统级流水线）：它是由两个或两个以上的处理机串行连接起来，对同一数据流进行处理，每个处理机完成整个任务中的一部分。</p>
+<p>线性流水线与非线性流水线（按照流水线中是否有反馈回路来进行分类）<br>
+<strong>线性流水线</strong>：流水线的各段串行连接，没有反馈回路。<br>
+<strong>非线性流水线</strong>：流水线中除了有串行的连接外，还有<u>反馈回路</u>。<br>
+<img src="assets/figures/3a1919618de492094d37.webp" alt="笔记插图" loading="lazy"></p>
+<p>顺序流水线与乱序流水线（根据任务流入和流出的顺序是否相同来进行分类）<br>
+<strong>顺序流水线</strong>：流水线输出端任务流出的顺序与输入端任务流入的顺序完全相同。每一个任务在流水线的各段中是一个跟着一个顺序流动的。<br>
+<strong>乱序流水线</strong>：流水线输出端任务流出的顺序与输入端任务流入的顺序可以不同，允许后进入流水线的任务先完成（从输出端流出）。</p>
+<p>标量处理机与向量流水处理机<br>
+把指令执行部件中采用了流水线的处理机称为流水线处理机。有下面两种流水线处理机：<br>
+标量处理机：处理机不具有向量数据表示和向量指令，仅对标量数据进行流水处理。<br>
+向量流水处理机：具有向量数据表示和向量指令的处理机。</p>
+<h2>3.2 流水线的性能指标</h2>
+<h3>3.2.1吞吐率</h3>
+<p><strong>吞吐率</strong>：在单位时间内流水线所完成的任务数量或输出结果的数量。用TP表示，计算公式如下：<br>
+<img src="assets/figures/60f427e5d6aa3fb33214.webp" alt="笔记插图" loading="lazy"></p>
+<p>对于各段时间均相等的流水线来说：</p>
+<p><img src="assets/figures/f29ce5c2e2e1a26a127a.webp" alt="笔记插图" loading="lazy"></p>
+<p>流水线完成n个连续任务所需要的总时间为（假设一条k段线性流水线）<br>
+<img src="assets/figures/356dc5ad06c8d9a9a444.webp" alt="笔记插图" loading="lazy"><br>
+流水线的实际吞吐率：<br>
+<img src="assets/figures/daf8d57cd0cbfc226481.webp" alt="笔记插图" loading="lazy"><br>
+最大吞吐率：<br>
+<img src="assets/figures/6b5d9f7953a933c4cccb.webp" alt="笔记插图" loading="lazy"><br>
+最大吞吐率与实际吞吐率的关系：<br>
+<img src="assets/figures/3e2850f345bd01ec9890.webp" alt="笔记插图" loading="lazy"></p>
+<p>对于各段时间不完全相等的流水线来说：</p>
+<p>例如：一条4段的流水线：<br>
+<img src="assets/figures/ebca3de682f95a233b27.webp" alt="笔记插图" loading="lazy"><br>
+S1，S3，S4各段的时间：Δt<br>
+S2的时间：3Δt （瓶颈段）<br>
+流水线中这种时间最长的段称为流水线的<u>瓶颈段</u>。</p>
+<p>各段时间不等的流水线的实际吞吐率：<br>
+（ Δti为第i段的时间，共有k个段 ）<br>
+<img src="assets/figures/6839f518a5f43140845d.webp" alt="笔记插图" loading="lazy"></p>
+<p>流水线的最大吞吐率为<br>
+<img src="assets/figures/db74f713266116edaa6b.webp" alt="笔记插图" loading="lazy"></p>
+<p>解决流水线瓶颈问题的常用方法<br>
+1.细分瓶颈段<br>
+例如：对前面的4段流水线把瓶颈段S3细分为3个子流水线段：S3a，S3b，S3c<br>
+<img src="assets/figures/51c1a91282e16c69cc96.webp" alt="笔记插图" loading="lazy"></p>
+<p>2.重复设置瓶颈段<br>
+缺点：控制逻辑比较复杂，所需的硬件增加了。<br>
+例如：对前面的4段流水线重复设置瓶颈段S3：S3a，S3b，S3c<br>
+<img src="assets/figures/29ab7015e1aeace98944.webp" alt="笔记插图" loading="lazy"></p>
+<p><img src="assets/figures/779b7b25efbdc3eb4c3a.webp" alt="笔记插图" loading="lazy"></p>
+<h3>3.2.2 加速比(Speedup)</h3>
+<p><strong>流水线加速比</strong>：完成同样一批任务，不使用流水线所用的时间与使用流水线所用的时间之比。</p>
+<p>当流水线各段时间相等（都是△t）：<br>
+流水线的实际加速比为<br>
+<img src="assets/figures/9eb610f4bd337715d896.webp" alt="笔记插图" loading="lazy"><br>
+最大加速比：<br>
+<img src="assets/figures/a12159db35269d009ecc.webp" alt="笔记插图" loading="lazy"><br>
+当流水线的各段时间不完全相等时：<br>
+一条k段流水线完成n个连续任务的实际加速比为<br>
+<img src="assets/figures/f84911c7fce2d368816c.webp" alt="笔记插图" loading="lazy"></p>
+<h3>3.2.3 效率(Efficiency)</h3>
+<p>效率：流水线中的设备实际使用时间与整个运行时间的比值，即流水线设备的利用率。</p>
+<p>当各段时间相等时，各段的效率e<sub>i</sub>相同：<br>
+<img src="assets/figures/5797fd7d6edef7dbc702.webp" alt="笔记插图" loading="lazy"><br>
+整条流水线的效率为<br>
+<img src="assets/figures/19db0c901d3106a34523.webp" alt="笔记插图" loading="lazy"><br>
+可以写成<br>
+<img src="assets/figures/a75e3ebd5579fe7dea26.webp" alt="笔记插图" loading="lazy"><br>
+最高效率为：<br>
+<img src="assets/figures/60daa901d1199b23e82a.webp" alt="笔记插图" loading="lazy"><br>
+当流水线各段时间相等时，流水线的效率E与吞吐率TP成正比：<br>
+<img src="assets/figures/9ac347176f25687fc915.webp" alt="笔记插图" loading="lazy"></p>
+<p><strong>流水线的效率</strong>是流水线的实际加速比S与它的最大加速比k的比值。<br>
+<img src="assets/figures/4327a4c78193d167e471.webp" alt="笔记插图" loading="lazy"><br>
+当E=1时，S=k，实际加速比达到最大。<br>
+从时空图上看，效率就是n个任务占用的时空面积和k个段总的时空面积之比：<br>
+<img src="assets/figures/bd3de3652f611fca5e22.webp" alt="笔记插图" loading="lazy"><br>
+当各段时间不相等时：<br>
+<img src="assets/figures/b58f085a52bf5c3f5032.webp" alt="笔记插图" loading="lazy"></p>
+<h3>3.2.4 流水线的性能分析举例</h3>
+<p>例3.1 设在下图所示的静态流水线上计算</p>
+<p></p><div>\[\prod_{i=1}^4 (A_i+B_i)
+\]</div><p></p><p>流水线的输出可以直接返回输入端或暂存于相应的流水寄存器中，试计算其吞吐率、加速比和效率。<br>
+<img src="assets/figures/caa635c9f0581026a2c9.webp" alt="笔记插图" loading="lazy"><br>
+解：（1）选择适合于流水线工作的算法<br>
+先计算<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>1</mn></msub><mo>+</mo><msub><mi>B</mi><mn>1</mn></msub><mtext>、</mtext><msub><mi>A</mi><mn>2</mn></msub><mo>+</mo><msub><mi>B</mi><mn>2</mn></msub><mtext>、</mtext><msub><mi>A</mi><mn>3</mn></msub><mo>+</mo><msub><mi>B</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">A_1+B_1、A_2+B_2、A_3+B_3</annotation></semantics></math></span></span>和<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>4</mn></msub><mo>+</mo><msub><mi>B</mi><mn>4</mn></msub></mrow><annotation encoding="application/x-tex">A_4+B_4</annotation></semantics></math></span></span>；——4次加法<br>
+再计算<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><msub><mi>A</mi><mn>1</mn></msub><mo>+</mo><msub><mi>B</mi><mn>1</mn></msub><mo stretchy="false">)</mo><mo>×</mo><mo stretchy="false">(</mo><msub><mi>A</mi><mn>2</mn></msub><mo>+</mo><msub><mi>B</mi><mn>2</mn></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(A_1+B_1)×(A_2+B_2)</annotation></semantics></math></span></span>和<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><msub><mi>A</mi><mn>3</mn></msub><mo>+</mo><msub><mi>B</mi><mn>3</mn></msub><mo stretchy="false">)</mo><mo>×</mo><mo stretchy="false">(</mo><msub><mi>A</mi><mn>4</mn></msub><mo>+</mo><msub><mi>B</mi><mn>4</mn></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(A_3+B_3)×(A_4+B_4)</annotation></semantics></math></span></span>；——2次乘法<br>
+然后求总的乘积结果。——1次乘法<br>
+（2）画出时空图<br>
+<img src="assets/figures/e18c890348183675be3c.webp" alt="笔记插图" loading="lazy"></p>
+<p>求得：</p>
+<p></p><div>\[TP= \frac{7}{18 \Delta t} \quad S=\frac{36 \Delta t}{18 \Delta t}=2 \quad E=\frac{4 \times6+3\times4}{8\times 18}=0.25  
+\]</div><p></p><p>（3）计算性能<br>
+1.在18个<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">\Delta t</annotation></semantics></math></span></span>时间中，给出了7个结果。吞吐率为$TP= \frac{7}{18 \Delta t} $<br>
+2.不用流水线，由于一次求和需<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6</mn><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">6\Delta t</annotation></semantics></math></span></span>，一次求积需<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">4\Delta t</annotation></semantics></math></span></span>，则产生上述7个结果共需<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext>（</mtext><mn>4</mn><mo>×</mo><mn>6</mn><mo>+</mo><mn>3</mn><mo>×</mo><mn>4</mn><mtext>）</mtext><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>=</mo><mn>36</mn><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">（4\times6+3\times4）\Delta t = 36\Delta t</annotation></semantics></math></span></span>加速比为<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mfrac><mrow><mn>36</mn><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><mrow><mn>18</mn><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">S=\frac{36 \Delta t}{18 \Delta t}=2</annotation></semantics></math></span></span><br>
+3.流水线的效率：$ E=\frac{4 \times6+3\times4}{8\times 18}=0.25  $<br>
+可以看出，在求解此问题时，该流水线的效率不高<br>
+主要原因:<br>
+1.多功能流水线在做某一种运算时，总有一些段是空闲的。<br>
+2.静态流水线在进行功能切换时，要等前一种运算全部流出流水线后才能进行后面的运算。<br>
+3.运算之间存在关联，后面有些运算要用到前面运算的结果。<br>
+4.流水线的工作过程有建立与排空部分。</p>
+<h3>3.2.5 流水线设计中的若干问题</h3>
+<p>1.瓶颈问题<br>
+2.流水线的额外开销<br>
+建立时间：在触发写操作的时钟信号到达之前，寄存器输入必须保持稳定的时间。<br>
+传输延迟：时钟信号到达后到寄存器输出可用的时间。<br>
+时钟偏移开销：流水线中，时钟到达各流水寄存器的最大差值时间。（时钟到达各流水寄存器的时间不是完全相同）<br>
+3.冲突问题</p>
+<h2>3.3 流水线的相关与冲突</h2>
+<h3>3.3.1 一个经典的5段流水线</h3>
+<p>介绍一个经典的5段RISC流水线<br>
+首先讨论在 <em>非流水情况</em> 下是如何实现的<br>
+一条指令的执行过程分为以下5个周期：</p>
+<p>1.取指令周期（IF）（Instruction fetch）<br>
+IR ← Mem[PC] 。　　<br>
+PC值加4。（假设每条指令占4个字节）</p>
+<p>2.指令译码/读寄存器周期（ID）（Instruction decode）<br>
+译码。<br>
+用IR中的寄存器编号去访问通用寄存器组，读出所需的操作数。</p>
+<p>3.执行/有效地址计算周期（EX）(Execution)<br>
+不同指令所进行的操作不同：<br>
+存储器访问指令：ALU把所指定的寄存器的内容与偏移量相加，形成用于访存的有效地址。<br>
+寄存器－寄存器ALU指令：ALU按照操作码指定的操作对从通用寄存器组中读取的数据进行运算。<br>
+寄存器－立即数ALU指令：ALU按照操作码指定的操作对从通用寄存器组中读取的第一操作数和立即数进行运算。<br>
+分支指令：ALU把偏移量与PC值相加，形成转移目标的地址。同时，对在前一个周期读出的操作数进行判断，确定分支是否成功。</p>
+<p>4.存储器访问／分支完成周期（MEM）<br>
+该周期处理的指令只有load、store和分支指令。<br>
+其他类型的指令在此周期不做任何操作。<br>
+load指令：用上一个周期计算出的有效地址从存储器中读出相应的数据。<br>
+store指令：把指定的数据写入这个有效地址所指出的存储器单元。<br>
+分支指令：分支“成功”，就把转移目标地址送入PC。分支指令执行完成。</p>
+<p>5.写回周期（WB）(Writeback)<br>
+ALU运算指令和load指令在这个周期把结果数据写入通用寄存器组。<br>
+ALU运算指令：结果数据来自ALU。<br>
+load指令：结果数据来自存储器系统。</p>
+<p>在这个实现方案中：<br>
+分支指令需要4个时钟周期（如果把分支指令的执行提前到ID周期，则只需要2个周期）。store指令需要4个周期。其他指令需要5个周期才能完成。</p>
+<p>将上述实现方案修改为 <em>流水线实现</em> ：<br>
+每一个周期作为一个流水段。<br>
+在各段之间加上锁存器（流水寄存器）。<br>
+<img src="assets/figures/a2dceb5ff68738531a3b.webp" alt="笔记插图" loading="lazy"><br>
+5段流水线的两种描述方式：<br>
+第一种描述（类似于时空图）<br>
+<img src="assets/figures/e42117ac57842eee8b7b.webp" alt="笔记插图" loading="lazy"><br>
+第二种描述（按时间错开的数据通路序列）<br>
+<img src="assets/figures/0ff8c88d7ec060ca9bb3.webp" alt="笔记插图" loading="lazy"></p>
+<p>采用流水线方式实现时，应解决以下几个问题：<br>
+1.要保证不会在同一时钟周期要求同一个功能段做两件不同的工作。<br>
+2.避免IF段的访存（取指令）与MEM段的访存（读/写数据）发生冲突。<br>
+3.同样的时钟周期，改为流水执行后，存储器带宽要提升到原来的<u>5倍</u>才能满足流水取值的要求。</p>
+<h3>3.3.2 相关与流水线冲突</h3>
+<p>相关：两条指令之间存在某种依赖关系。<br>
+相关有3种类型：<br>
+1.<strong>数据相关</strong>（也称真数据相关）：<br>
+对于两条指令i（在前，下同）和j（在后，下同），如果下述条件之一成立，则称指令j与指令i数据相关。<br>
+（1）指令j使用指令i产生的结果；<br>
+（2）指令j与指令k数据相关，而指令k又与指令i数据相关。</p>
+<p>数据相关具有传递性。<br>
+数据相关反映了数据的流动关系，即如何从其产生者流动到其消费者。</p>
+<p>2.<strong>名相关</strong>（名：指令所访问的寄存器或存储器单元的名称。）：<br>
+如果两条指令使用相同的名，但是它们之间并没有数据流动，则称这两条指令存在名相关。</p>
+<p>指令j与指令i之间的名相关有两种：</p>
+<p><strong>反相关</strong>：如果指令j写的名与指令i读的名相同，则称指令i和j发生了反相关。——读后写<br>
+名相关的两条指令之间并没有数据的传送。<br>
+如果一条指令中的名改变了，并不影响另外一条指令的执行。<br>
+<strong>换名技术</strong>：通过改变指令中操作数的名来消除名相关。<br>
+对于寄存器操作数进行换名称为寄存器换名。<br>
+既可以用编译器静态实现，也可以用硬件动态完成。</p>
+<p><strong>输出相关</strong>：如果指令j和指令i写相同的名，则称指令i和j发生了输出相关。要保证最后的数据是j写的，执行顺序非常重要。 ——写后写</p>
+<p>3.<strong>控制相关</strong>：<br>
+控制相关是指由分支指令引起的相关。</p>
+<p><strong>流水线冲突</strong><br>
+是指对于具体的流水线来说，由于相关的存在，使得指令流中的下一条指令不能在指定的时钟周期执行。<br>
+流水线冲突有3种类型：</p>
+<p><strong>一.结构冲突</strong>：因硬件资源满足不了指令重叠执行的要求而发生的冲突。<br>
+常见的导致结构冲突的原因：<br>
+1.功能部件不是完全流水<br>
+2.资源份数不够<br>
+结构冲突举例：访存冲突<br>
+有些流水线处理机只有一个存储器，将数据和指令放在一起，访存指令会导致访存冲突<br>
+解决办法Ⅰ：插入暂停周期<br>
+解决方法Ⅱ：设置相互独立的指令存储器和数据存储器或设置相互独立的指令Cache和数据Cache。</p>
+<p>由于访问同一个存储器而引起的结构冲突 ：<br>
+<img src="assets/figures/4bde8229f3e2a01b9508.webp" alt="笔记插图" loading="lazy"><br>
+为消除结构冲突而插入的流水线气泡 ：<br>
+<img src="assets/figures/396e27390be682a406f5.webp" alt="笔记插图" loading="lazy"><br>
+引入暂停后的时空图：<br>
+<img src="assets/figures/f95ff4ca5404a4283451.webp" alt="笔记插图" loading="lazy"></p>
+<p><strong>二.数据冲突</strong>（重点）：当指令在流水线中重叠执行时，因需要用到前面指令的执行结果而发生的冲突。<br>
+数据冲突举例：<br>
+DADD  R1，R2，R3<br>
+DSUB  R4，R1，R5<br>
+XOR   R6，R1，R7<br>
+AND   R8，R1，R9<br>
+OR    R10，R1，R11<br>
+<img src="assets/figures/827671fcf19a2ed695b6.webp" alt="笔记插图" loading="lazy"><br>
+根据指令读访问和写访问的顺序，可以将数据冲突分为3种类型:<br>
+1.<strong>写后读冲突</strong>（RAW）：在 i 写入之前，j 先去读。j 读出的内容是错误的。这是最常见的一种数据冲突，它对应于真数据相关。<br>
+2.<strong>读后写冲突</strong>（WAR）：在 i 读之前，j 先写。 i 读出的内容是错误的。由名相关里的反相关引起。<br>
+3.<strong>写后写冲突</strong>（WAW）：在 i 写入之前，j 先写。最后写入的结果是 i 的错误的。 这种冲突对应于名相关里的输出相关。</p>
+<p>通过<strong>定向技术</strong>减少数据冲突引起的停顿（定向技术也称为旁路或短路）：<br>
+关键思想：在某条指令产生计算结果之前，其他指令并不真正立即需要该计算结果，如果能够将该计算结果从其产生的地方直接送到其他指令需要它的地方，那么就可以避免停顿。</p>
+<p>采用定向技术后的流水线数据通路 ：<br>
+<img src="assets/figures/867f6bf2c0de966b40ab.webp" alt="笔记插图" loading="lazy"></p>
+<p>需要停顿的数据冲突<br>
+并不是所有的数据冲突都可以用定向技术来解决。<br>
+举例:<br>
+LD    R1，0（R2）<br>
+DADD  R4，R1，R5<br>
+AND   R6，R1，R7<br>
+XOR   R8，R1，R9<br>
+增加流水线互锁（pipeline interlock）硬件，插入“暂停”。<br>
+作用：检测发现数据冲突，并使流水线停顿，直至冲突消失。<br>
+无法将LD指令的结果定向到DADD指令 ：<br>
+<img src="assets/figures/5e849c6cfa9bf07c2be8.webp" alt="笔记插图" loading="lazy"><br>
+流水线互锁机制插入气泡后的执行过程 ：<br>
+<img src="assets/figures/e74d4acc7992bcc15c21.webp" alt="笔记插图" loading="lazy"></p>
+<p>依靠编译器解决数据冲突<br>
+让编译器重新组织指令顺序来消除冲突，这种技术称为<u>指令调度</u>或<u>流水线调度</u>。</p>
+<p>举例：<br>
+请为下列表达式生成没有暂停的指令序列（假设载入延迟为1个时钟周期）:<br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mtext>＝</mtext><mi>B</mi><mtext>＋</mtext><mi>C</mi><mtext>；</mtext></mrow><annotation encoding="application/x-tex">A＝B＋C ；</annotation></semantics></math></span></span><br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mtext>＝</mtext><mi>E</mi><mtext>－</mtext><mi>F</mi><mtext>；</mtext></mrow><annotation encoding="application/x-tex">D＝E－F ；</annotation></semantics></math></span></span><br>
+<img src="assets/figures/0246fffed7869ca65b34.webp" alt="笔记插图" loading="lazy"></p>
+<p><strong>三.控制冲突</strong>：流水线遇到分支指令和其他会改变PC值的指令所引起的冲突。<br>
+执行分支指令的结果有两种<br>
+分支成功：PC值改变为分支转移的目标地址。在条件判定和转移地址计算都完成后，才改变PC值(MEM段)。<br>
+不成功或者失败：PC的值保持正常递增，指向顺序的下一条指令。<br>
+处理分支指令最简单的方法：“冻结”或者“排空”流水线 。<br>
+前述5段流水线中，改变PC值是在MEM段进行的。给流水线带来了<em>三个时钟周期</em>的延迟:<br>
+<img src="assets/figures/5673427518f09a3d680e.webp" alt="笔记插图" loading="lazy"><br>
+把由分支指令引起的延迟称为<u>分支延迟</u>。</p>
+<p>可采取两种措施来减少分支延迟:（硬件方法）<br>
+1.在流水线中尽早判断出分支转移是否成功；<br>
+2.尽早计算出分支目标地址。<br>
+两个尽早必须同时采用，缺一不可。</p>
+<p>下面的讨论中，我们假设：<br>
+这两步工作被提前到ID段完成，即分支指令是在ID段的末尾执行完成，所带来的分支延迟为<em>一个时钟周期</em>。</p>
+<p>3种通过软件（编译器）来减少分支延迟的方法:<br>
+共同点：<br>
+(1)对分支的处理方法在程序的执行过程中始终是不变的，是静态的。<br>
+(2)要么总是预测分支成功，要么总是预测分支失败<br>
+1.预测分支失败<br>
+（做的事）允许分支指令后的指令继续在流水线中流动，就好象什么都没发生似的。<br>
+（实际上）若确定分支失败，将分支指令看作是一条普通指令，流水线正常流动。<br>
+（实际上）若确定分支成功，流水线就把在分支指令之后取出的所有指令转化为空操作，并按分支目地重新取指令执行。</p>
+<p>2.预测分支成功<br>
+假设分支转移成功，并从分支目标地址处取指令执行。<br>
+起作用的场合：先知道分支目标地址，后知道分支是否成功的系统中。</p>
+<p>3.延迟分支<br>
+在分支指令后面加上m条指令（延迟槽），把它们看成一个整体。不管分支是否成功，都顺序执行这些指令。<br>
+分支延迟指令的调度：在延迟槽中放入有用的指令。<br>
+三种调度方法：<br>
+<img src="assets/figures/024ac23f8a2b89e4c7e2.webp" alt="笔记插图" loading="lazy"><br>
+进一步改进：分支取消机制:<br>
+当分支的实际执行方向和事先所预测的一样时，执行分支延迟槽中的指令，否则就将分支延迟槽中的指令转化成一个空操作。(动态调度)</p>
+<h2>3.4 流水线的实现</h2>
+<h3>3.4.1 MIPS的一种简单实现</h3>
+<p><img src="assets/figures/8805d969ac7b0071105d.webp" alt="笔记插图" loading="lazy"><br>
+NPC、IR、A、B、Imm、Cond、ALUo、LMD等临时寄存器是在单指令执行过程中保存中间结果的。</p>
+<h3>3.4.2 基本的MIPS流水线</h3>
+<p>每一个时钟周期完成的工作看作是流水线的一段，每个时钟周期启动一条新的指令。<br>
+流水实现的数据通路（改动）:<br>
+段与段之间设置流水寄存器：<br>
+流水寄存器的命名:用其相邻的两个段的名称拼合而成。例如：ID段与EX段之间的流水寄存器用ID/EX表示。<br>
+寄存器的命名形式为：x.y<br>
+所包含的字段的命名形式为：x.y[s]<br>
+x：流水寄存器名称<br>
+y：具体寄存器名称<br>
+s：字段名称<br>
+例如：<br>
+ID/EX.IR：流水寄存器ID/EX中的子寄存器IR<br>
+IRID/EX.IR[op]：该寄存器的op字段（即操作码字段）<br>
+流水寄存器的作用：将各段的工作隔开，使得它们不会互相干扰。保存相应段的处理结果。向后传递后面将要用到的数据或者控制信息。</p>
+<p>流水实现的数据通路：<br>
+<img src="assets/figures/5d575b34c46ee9bc9c54.webp" alt="笔记插图" loading="lazy"></p>
+<h2>3.5 向量处理机（非重点）</h2>
+<h3>3.5.1 向量处理方式</h3>
+<h3>3.5.2 向量处理机的结构</h3>
+<h3>3.5.3 提高向量处理机性能的方法</h3>
+<p><strong>链接技术</strong>:具有先写后读相关的两条指令，在不出现功能部件冲突和源向量冲突的情况下，可以把功能部件链接起来进行流水处理，以达到加快执行的目的。<br>
+<strong>分段开采技术</strong>:当向量的长度大于向量寄存器的长度时，必须把长向量分成长度固定的段，然后循环分段处理，每一次循环只处理一个向量段。</p>
+<h3>3.5.4 向量处理机的性能评价</h3>
+
+
+</article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-17493984.html">‹ <!-- -->计算机系统结构复习笔记（二）</a><a href="posts-17496455.html">计算机系统结构复习笔记（四）<!-- --> ›</a></nav></main><footer class="site-footer"><span>© Midvoy_尺</span><span>主题 <a href="https://github.com/heiehiehi/XinghuisamaBlogs">XinghuisamaBlogs</a> · <a href="THEME-LICENSE.txt">CC BY-NC 4.0</a></span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

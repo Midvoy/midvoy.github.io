@@ -1,0 +1,418 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>计算机系统结构复习笔记（五） · Midvoy の 笔记本</title></head><body data-route="/posts/17497687"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy<span class="text-indigo-500 mx-1">の</span>笔记本</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy <b>の</b> 笔记本</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>计算机系统结构复习笔记（五）</h1><p><time>2023-06-22 19:07</time><span>Midvoy_尺</span><a href="https://www.cnblogs.com/Midvoy-blog/p/17497687.html" target="_blank" rel="noreferrer">博客园原文 ↗</a></p></header><article class="post-body"><h1>第五章 存储系统</h1>
+<h2>5.1	存储系统的层次结构</h2>
+<h3>5.1.1 存储系统的层次结构</h3>
+<p>人们对计算机系统结构指标的要求：容量大、速度快、价格低<br>
+三个要求相互矛盾：<br>
+速度越快，每位价格就越高；<br>
+容量越大，每位价格就越低；<br>
+容量越大，速度越慢。<br>
+追求“容量大，价格低”需要采用大容量存储技术；<br>
+追求高性能访存速度需要采用价格昂贵的快速存储器；</p>
+<p>程序访问的局部性原理：<br>
+对于绝大多数程序，它们所访问的指令和数据在地址上不是均匀分布的，而是相对簇聚的。<br>
+程序访问的局部性包含两个方面:<br>
+时间局部性：程序马上将要用到的信息很可能就是现在正在使用的信息。（如循环逻辑）<br>
+空间局部性：程序马上将要用到的信息很可能与现在正在使用的信息在存储空间上是相邻的。（如顺序存放、顺序访问）</p>
+<p>解决方法：采用多种存储器技术，构成<strong>多级存储层次</strong>结构:<br>
+<img src="assets/figures/1ffff153719e1e7b8cb4.webp" alt="笔记插图" loading="lazy"><br>
+整个存储系统要达到的目标：从CPU来看，该存储系统的速度接近于<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">M_1</annotation></semantics></math></span></span>的，而容量和每位价格都接近于<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mi>n</mi></msub></mrow><annotation encoding="application/x-tex">M_n</annotation></semantics></math></span></span>的。<br>
+为了达到这一目标就要做到存储器越靠近CPU，则CPU对它的访问频度越高，而且最好大多数的访问都能在<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">M_1</annotation></semantics></math></span></span>完成。</p>
+<h3>5.1.2 存储层次的性能参数</h3>
+<p>下面仅考虑由<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">M_1</annotation></semantics></math></span></span>和<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">M_2</annotation></semantics></math></span></span>构成的两级存储层次：<br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">M_1</annotation></semantics></math></span></span>的参数：<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">S_1</annotation></semantics></math></span></span>，<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">T_1</annotation></semantics></math></span></span>，<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">C_1</annotation></semantics></math></span></span><br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">M_2</annotation></semantics></math></span></span>的参数：<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">S_2</annotation></semantics></math></span></span>，<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">T_2</annotation></semantics></math></span></span>，<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C_2</annotation></semantics></math></span></span><br>
+<img src="assets/figures/b7b7648ec4b408b7407f.webp" alt="笔记插图" loading="lazy"><br>
+1.存储容量<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi></mrow><annotation encoding="application/x-tex">S</annotation></semantics></math></span></span><br>
+一般来说，整个存储系统的容量即是第二级存储器<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">M_2</annotation></semantics></math></span></span>的容量，即<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><msub><mi>S</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">S=S_2</annotation></semantics></math></span></span>。<br>
+2.每位价格<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi></mrow><annotation encoding="application/x-tex">C</annotation></semantics></math></span></span><br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mfrac><mrow><msub><mi>C</mi><mn>1</mn></msub><msub><mi>S</mi><mn>1</mn></msub><mo>+</mo><msub><mi>C</mi><mn>2</mn></msub><msub><mi>S</mi><mn>2</mn></msub></mrow><mrow><msub><mi>S</mi><mn>1</mn></msub><mo>+</mo><msub><mi>S</mi><mn>2</mn></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">C= \frac{C_1S_1+C_2S_2}{S_1+S_2}</annotation></semantics></math></span></span><br>
+当<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mn>1</mn></msub><mo>&lt;</mo><mo>&lt;</mo><msub><mi>S</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">S_1&lt;&lt;S_2</annotation></semantics></math></span></span>时，<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>≈</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C \approx C_2</annotation></semantics></math></span></span></p>
+<p>3.命中率<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi></mrow><annotation encoding="application/x-tex">H</annotation></semantics></math></span></span>和不命中率<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi></mrow><annotation encoding="application/x-tex">F</annotation></semantics></math></span></span><br>
+命中率：CPU访问存储系统时，在<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">M_1</annotation></semantics></math></span></span>中找到所需信息的概率。<br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>=</mo><mfrac><msub><mi>N</mi><mn>1</mn></msub><mrow><msub><mi>N</mi><mn>1</mn></msub><mo>+</mo><msub><mi>N</mi><mn>2</mn></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">H=\frac{N_1}{N_1+N_2}</annotation></semantics></math></span></span><br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>N</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">N_1</annotation></semantics></math></span></span> ── 访问<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">M_1</annotation></semantics></math></span></span>的次数<br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>N</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">N_2</annotation></semantics></math></span></span> ── 访问<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">M_2</annotation></semantics></math></span></span>的次数<br>
+不命中率(失效率) ：<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mtext>＝</mtext><mn>1</mn><mtext>－</mtext><mi>H</mi></mrow><annotation encoding="application/x-tex">F＝1－H</annotation></semantics></math></span></span></p>
+<p>4.平均访问时间<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>A</mi></msub></mrow><annotation encoding="application/x-tex">T_A</annotation></semantics></math></span></span><br>
+分两种情况来考虑CPU的一次访存：<br>
+当命中时，访问时间即为<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">T_1</annotation></semantics></math></span></span>（命中时间）<br>
+当不命中时，情况比较复杂。<br>
+不命中时的访问时间为：<br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mn>1</mn></msub><mtext>＋</mtext><msub><mi>T</mi><mn>2</mn></msub><mtext>＋</mtext><msub><mi>T</mi><mi>B</mi></msub><mtext>＝</mtext><msub><mi>T</mi><mn>1</mn></msub><mtext>＋</mtext><msub><mi>T</mi><mi>M</mi></msub></mrow><annotation encoding="application/x-tex">T_1＋T_2＋T_B＝T_1＋T_M</annotation></semantics></math></span></span><br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>M</mi></msub><mtext>＝</mtext><msub><mi>T</mi><mn>2</mn></msub><mtext>＋</mtext><msub><mi>T</mi><mi>B</mi></msub></mrow><annotation encoding="application/x-tex">T_M＝T_2＋T_B</annotation></semantics></math></span></span><br>
+不命中开销<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>M</mi></msub></mrow><annotation encoding="application/x-tex">T_M</annotation></semantics></math></span></span>：从向<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">M_2</annotation></semantics></math></span></span>发出访问请求到把整个数据块调入<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">M_1</annotation></semantics></math></span></span>中所需的时间。<br>
+传送一个信息块所需的时间为<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>B</mi></msub></mrow><annotation encoding="application/x-tex">T_B</annotation></semantics></math></span></span>。<br>
+所以<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>A</mi></msub><mtext>＝</mtext><mi>H</mi><msub><mi>T</mi><mn>1</mn></msub><mtext>＋</mtext><mo stretchy="false">(</mo><mn>1</mn><mtext>－</mtext><mi>H</mi><mo stretchy="false">)</mo><mo stretchy="false">(</mo><msub><mi>T</mi><mn>1</mn></msub><mtext>＋</mtext><msub><mi>T</mi><mi>M</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">T_A＝ HT_1＋(1－H)(T_1＋T_M)</annotation></semantics></math></span></span><br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext>           ＝</mtext><msub><mi>T</mi><mn>1</mn></msub><mtext>＋</mtext><mo stretchy="false">(</mo><mn>1</mn><mtext>－</mtext><mi>H</mi><mo stretchy="false">)</mo><msub><mi>T</mi><mi>M</mi></msub></mrow><annotation encoding="application/x-tex">~~~~~~~~~~~＝ T_1＋(1－H)T_M</annotation></semantics></math></span></span><br>
+或 <span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>A</mi></msub><mtext>＝</mtext><msub><mi>T</mi><mn>1</mn></msub><mtext>＋</mtext><mi>F</mi><msub><mi>T</mi><mi>M</mi></msub></mrow><annotation encoding="application/x-tex">T_A ＝ T_1＋FT_M</annotation></semantics></math></span></span></p>
+<h3>5.1.3 三级存储系统</h3>
+<p>三级存储系统：<br>
+Cache（高速缓冲存储器）<br>
+主存储器<br>
+磁盘存储器（辅存）<br>
+可以看成是由“Cache—主存”层次和“主存—辅存”层次构成的系统。<br>
+<img src="assets/figures/d00cd2a1cb1e08639384.webp" alt="笔记插图" loading="lazy"><br>
+从主存的角度来看：<br>
+“Cache－主存”层次：弥补主存速度的不足<br>
+“主存－辅存”层次： 弥补主存容量的不足<br>
+<img src="assets/figures/d79d3c75b8e96ce88dc3.webp" alt="笔记插图" loading="lazy"></p>
+<h3>5.1.4 存储层次的四个问题</h3>
+<p>映像规则：当把一个块调入高一层(靠近CPU)存储器时，可以放在哪些位置上?<br>
+查找算法：当所要访问的块在高一层存储器中时，如何找到该块?<br>
+替换算法：当发生不命中时，应替换哪一块？<br>
+写策略：当进行写访问时，应进行哪些操作?</p>
+<h2>5.2	Cache基本知识</h2>
+<h3>5.2.1　基本结构和原理</h3>
+<p>Cache是按块进行管理的。<br>
+Cache和主存均被分割成大小相同的块。信息以块为单位调入Cache。<br>
+<img src="assets/figures/3c187c67e002129037bd.webp" alt="笔记插图" loading="lazy"><br>
+主存块地址（块号）用于查找该块在Cache中的位置。<br>
+块内位移用于确定所访问的数据在该块中的位置。</p>
+<h3>5.2.2　映像规则</h3>
+<p><strong>全相联映像</strong> （fully associative）：主存中的任一块可以被放置到Cache中的任意一个位置。<br>
+特点：空间利用率最高，冲突概率最低，实现最复杂。<br>
+<img src="assets/figures/6144fe2fdef7d327de6a.webp" alt="笔记插图" loading="lazy"></p>
+<p><strong>直接映像</strong>（directly associative）：主存中的每一块只能被放置到Cache中唯一的一个位置。<br>
+特点：空间利用率最低，冲突概率最高，实现最简单。       　<br>
+<img src="assets/figures/3429f37d50c1841fbbf7.webp" alt="笔记插图" loading="lazy"></p>
+<p><strong>组相联映像</strong>（set associative）：主存中的每一块可以被放置到Cache中唯一的一个组中的任何一个位置。<br>
+组相联是直接映像和全相联的一种折中。<br>
+<img src="assets/figures/0edbfca8a48c2cfcac1e.webp" alt="笔记插图" loading="lazy"></p>
+<p>n 路组相联：每组中有n个块(n＝M/G )，n 称为相联度。<br>
+相联度越高，Cache空间的利用率就越高，块冲突概率就越低，不命中率也就越低。<br>
+块冲突：向cache内调入主存块时，对应的位置已被占用。</p>
+<p>绝大多数计算机采用直接映像或 n ≤4的组相联<br>
+全相联仅适用于小容量Cache</p>
+<h3>5.2.3 查找算法</h3>
+<p>目录表的结构<br>
+每一个cache块对应有一个目录表项<br>
+主存块的块地址的高位部分，称为标识<br>
+每个主存块能唯一地由其标识来确定</p>
+<p>并行查找的实现方法</p>
+<p>相联存储器<br>
+<img src="assets/figures/9125849ec933f382d3df.webp" alt="笔记插图" loading="lazy"><br>
+单体多字存储器＋比较器<br>
+<img src="assets/figures/e073425917e94d894da9.webp" alt="笔记插图" loading="lazy"></p>
+<p>5.2.4 Cache的工作过程</p>
+<h3>5.2.5 替换算法</h3>
+<p>主要的替换算法有三种<br>
+随机法      优点：实现简单<br>
+FIFO先进先出法<br>
+LRU最近最少使用法</p>
+<h3>5.2.6 写策略</h3>
+<p>两种写策略<br>
+写策略是区分不同Cache设计方案的一个重要标志。<br>
+1.<strong>写直达法</strong>（也称为存直达法）：<br>
+执行“写”操作时，不仅写入Cache，而且也写入下一级存储器。<br>
+2.<strong>写回法</strong>（也称为拷回法） ：<br>
+执行“写”操作时，只写入Cache。仅当Cache中相应的块被替换时，才写回主存。 (设置“修改位”)<br>
+　　　　　<br>
+两种写策略的比较<br>
+写回法的优点：速度快，提高主存写效率，所使用的存储器带宽较低。<br>
+写直达法的优点：易于实现，一致性好。</p>
+<p>采用写直达法时，若在进行“写”操作的过程中CPU必须等待，直到“写”操作结束，则称<u>CPU写停顿</u>。<br>
+减少写停顿的一种常用的优化技术：<u>采用写缓冲器</u></p>
+<p>“写”不命中时两种策略<br>
+按写分配(写时取)：<br>
+先把所写单元所在的块调入Cache，再行写入。<br>
+不按写分配(绕写法)：<br>
+写不命中时，直接写入下一级存储器而不调块。</p>
+<h3>5.2.7 Cache的性能分析</h3>
+<p>1.不命中率<br>
+优点：评价方便<br>
+缺点：<br>
+与硬件速度无关<br>
+容易产生一些误导</p>
+<p>2.平均访存时间(更好，但仍是间接评价)<br>
+　平均访存时间 ＝ 命中时间＋不命中率×不命中开销</p>
+<p>3.程序执行时间 （最直接的评价）<br>
+CPU时间＝（CPU执行周期数+存储器停顿周期数）× 时钟周期时间<br>
+假设：所有的访存停顿都是由Cache不命中引起的<br>
+其中：<br>
+存储器停顿时钟周期数＝“读”的次数×读不命中率×读不命中开销＋“写”的次数×写不命中率×写不命中开销<br>
+存储器停顿时钟周期数＝访存次数×不命中率×不命中开销</p>
+<p><img src="assets/figures/01b9dad6f44903317c69.webp" alt="笔记插图" loading="lazy"></p>
+<h3>5.2.8 改进Cache的性能</h3>
+<p>可以从三个方面改进Cache的性能：<br>
+1.降低不命中率<br>
+2.减少不命中开销<br>
+3.减少Cache命中时间<br>
+下面介绍17种Cache优化技术<br>
+8种用于降低不命中率   <span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext>     </mtext></mrow><annotation encoding="application/x-tex">~~~~~</annotation></semantics></math></span></span> 5.3节<br>
+5种用于减少不命中开销 <span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext>  </mtext></mrow><annotation encoding="application/x-tex">~~</annotation></semantics></math></span></span>    5.4节<br>
+4种用于减少命中时间   $~~~~~~$5.5节</p>
+<h2>5.3	降低Cache不命中率</h2>
+<h3>5.3.1 三种类型的不命中</h3>
+<p>三种类型的不命中:<br>
+<strong>强制性不命中</strong>(冷启动不命中，首次访问不命中）<br>
+当第一次访问一个块时，该块不在Cache中，需从下一级存储器中调入Cache，这就是强制性不命中。<br>
+<strong>容量不命中</strong>：<br>
+如果程序执行时所需的块不能全部调入Cache中，则当某些块被替换后，若又重新被访问，就会发生不命中。这种不命中称为容量不命中。<br>
+<strong>冲突不命中</strong>(碰撞不命中，干扰不命中):<br>
+在组相联或直接映像Cache中，若太多的块映像到同一组(块)中，则会出现该组中某个块被别的块替换(即使别的组或块有空闲位置)，然后又被重新访问的情况。这就是发生了冲突不命中。</p>
+<p>减少三种不命中的方法<br>
+强制性不命中：增加块大小，预取（本身很少）<br>
+容量不命中：增加容量 （抖动现象）<br>
+冲突不命中：提高相联度（理想情况：全相联，但代价昂贵）</p>
+<h3>5.3.2 增加Cache块大小----最简单</h3>
+<p>对于给定的Cache容量，当块大小增加时，不命中率开始是下降，后来反而上升了。<br>
+原因：<br>
+一方面它减少了强制性不命中；<br>
+另一方面，由于增加块大小会减少Cache中块的数目，所以有可能会增加冲突不命中。</p>
+<h3>5.3.3 增加Cache的容量----最直接</h3>
+<h3>5.3.4 提高相联度</h3>
+<p><strong>2:1 Cache经验规则</strong>： 容量为N的直接映像Cache的不命中率和容量为N/2的两路组相联Cache的不命中率差不多相同。<br>
+提高相联度是以增加命中时间为代价。</p>
+<h3>5.3.5 伪相联 Cache (列相联 Cache )</h3>
+<p>基本思想及工作原理<br>
+在逻辑上把Cache的空间上下平分为两个区。对于任何一次访问，伪相联Cache先按直接映像Cache的方式去处理。若命中，则其访问过程与直接映像Cache的情况一样。（快）<br>
+若不命中，则再到另一区相应的位置去查找。若找到，则发生了伪命中，否则就只好访问下一级存储器。（慢）<br>
+<img src="assets/figures/2f0a96937048a895e431.webp" alt="笔记插图" loading="lazy"></p>
+<p>伪相联Cache的优点：<br>
+命中时间小<br>
+不命中率低<br>
+缺点：多种命中时间，增加流水线设计复杂度，常被用在离CPU较远的Cache中。</p>
+<h3>5.3.6 硬件预取</h3>
+<p>指令和数据都可以预取</p>
+<h3>5.3.7 编译器控制的预取</h3>
+<p>在编译时加入预取指令，在数据被用到之前发出预取请求。</p>
+<p>编译器控制预取的目的：使执行指令和读取数据能重叠执行。</p>
+<p>按照预取数据所放的位置，可把预取分为两种类型：<br>
+寄存器预取：把数据取到寄存器中。<br>
+Cache预取：只将数据取到Cache中。<br>
+按照预取的处理方式不同，可把预取分为：<br>
+<strong>故障性预取</strong>：在预取时，若出现虚地址故障或违反保护权限，就会发生异常。<br>
+<strong>非故障性预取</strong>：在遇到这种情况时则不会发生异常，因为这时它会放弃预取，转变为空操作。</p>
+<h3>5.3.8 编译器优化</h3>
+<p>基本思想：通过对软件进行优化来降低不命中率。（特色：无需对硬件做任何改动）</p>
+<p>编译优化技术包括：<br>
+数组合并<br>
+循环融合<br>
+内外循环交换<br>
+分块</p>
+<h3>5.3.9 “牺牲” Cache</h3>
+<p>基本思想<br>
+在Cache和它下一级存储器的数据通路之间设置一个全相联的小Cache，称为<strong>“牺牲”Cache</strong>。</p>
+<p>作用<br>
+对于减小冲突不命中很有效，特别是对于小容量的直接映像数据Cache，作用尤其明显。</p>
+<p>减少不命中率方法中伪相联、预取技术、牺牲cache同时也会减少不命中开销。</p>
+<h2>5.4	减少Cache不命中开销</h2>
+<h3>5.4.1 采用两级Cache</h3>
+<p>第一级Cache(L1)小而快<br>
+第二级Cache(L2)容量大<br>
+<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext>平均访存时间＝命中时</mtext><msub><mtext>间</mtext><mrow><mi>L</mi><mn>1</mn></mrow></msub><mtext>＋不命中</mtext><msub><mtext>率</mtext><mrow><mi>L</mi><mn>1</mn></mrow></msub><mo>×</mo><mtext>（命中时</mtext><msub><mtext>间</mtext><mrow><mi>L</mi><mn>2</mn></mrow></msub><mtext>＋不命中</mtext><msub><mtext>率</mtext><mrow><mi>L</mi><mn>2</mn></mrow></msub><mo>×</mo><mtext>不命中开</mtext><msub><mtext>销</mtext><mrow><mi>L</mi><mn>2</mn></mrow></msub><mtext>）</mtext></mrow><annotation encoding="application/x-tex">平均访存时间 ＝ 命中时间_{L1}＋不命中率_{L1}×（命中时间_{L2}＋不命中率_{L2}×不命中开销_{L2}）</annotation></semantics></math></span></span><br>
+<img src="assets/figures/d034dd923a58f74593e5.webp" alt="笔记插图" loading="lazy"><br>
+评价第二级Cache时，应使用全局不命中率这个指标。</p>
+<h3>5.4.2 让读不命中优先于写</h3>
+<h3>5.4.3 写缓冲合并</h3>
+<p>写直达Cache<br>
+依靠写缓冲来减少对下一级存储器写操作的时间。<br>
+如果写缓冲器为空，就把数据和相应地址写入该缓冲器。<br>
+如果写缓冲器中已经有了待写入的数据，就要把这次的写入地址与写缓冲器中已有的所有地址进行比较，看是否有匹配的项。如果有地址匹配而对应的位置又是空闲的，就把这次要写入的数据与该项合并。这就叫写缓冲合并。<br>
+<img src="assets/figures/af4072d07c1cfc8e283c.webp" alt="笔记插图" loading="lazy"></p>
+<h3>5.4.4 请求字处理技术</h3>
+<p>请求字：从下一级存储器调入Cache的块中，只有一个字是立即需要的。这个字称为请求字。<br>
+应尽早把请求字发送给CPU：<br>
+<strong>尽早重启动</strong>：调块时，从块的起始位置开始读起。一旦请求字到达，就立即发送给CPU，让CPU继续执行。<br>
+<strong>请求字优先</strong>：调块时，从请求字所在的位置读起。这样，第一个读出的字便是请求字。将之立即发送给CPU。</p>
+<h3>5.4.5 非阻塞Cache技术</h3>
+<h2>5.5	减少命中时间</h2>
+<h3>5.5.1 容量小、结构简单的Cache</h3>
+<p>硬件越简单，速度就越快；<br>
+应使Cache足够小，以便可以与CPU一起放在同一块芯片上。</p>
+<h3>5.5.2 虚拟Cache</h3>
+<p>物理Cache<br>
+使用物理地址进行访问的传统Cache。<br>
+标识存储器中存放的是物理地址，进行地址检测也是用物理地址。<br>
+缺点：地址转换和访问Cache串行进行，访问速度很慢。<br>
+<img src="assets/figures/6dec9e50a55f900ee011.webp" alt="笔记插图" loading="lazy"><br>
+<strong>虚拟Cache</strong><br>
+可以直接用虚拟地址进行访问的Cache。标识存储器中存放的是虚拟地址，进行地址检测用的也是虚拟地址。</p>
+<p>优点：<br>
+在命中时不需要地址转换，省去了地址转换的时间。即使不命中，地址转换和访问Cache也是并行进行的，其速度比物理Cache快很多。</p>
+<p><img src="assets/figures/faec14eb390add66457c.webp" alt="笔记插图" loading="lazy"></p>
+<h3>5.5.3 Cache访问流水化</h3>
+<h3>5.5.4 踪迹 Cache</h3>
+<h3>5.5.5 Cache优化技术总结</h3>
+<table>
+<thead>
+<tr>
+<th>优化技术</th>
+<th>不命中率</th>
+<th>不命中开销</th>
+<th>命中时间</th>
+<th>硬件复杂度</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>增加块大小</td>
+<td>+</td>
+<td>-</td>
+<td></td>
+<td>0</td>
+<td>实现容易；Pentium 4 的第二级Cache采用了128字节的块</td>
+</tr>
+<tr>
+<td>增加Cache容量</td>
+<td>+</td>
+<td></td>
+<td></td>
+<td>1</td>
+<td>被广泛采用，特别是第二级Cache</td>
+</tr>
+<tr>
+<td>提高相联度</td>
+<td>+</td>
+<td></td>
+<td>-</td>
+<td>1</td>
+<td>被广泛采用</td>
+</tr>
+<tr>
+<td>牺牲Cache</td>
+<td>+</td>
+<td></td>
+<td></td>
+<td>2</td>
+<td>AMD Athlon采用了8个项的Victim Cache</td>
+</tr>
+<tr>
+<td>伪相联Cache</td>
+<td>+</td>
+<td></td>
+<td></td>
+<td>2</td>
+<td>MIPS R10000的第二级Cache采用</td>
+</tr>
+<tr>
+<td>硬件预取指令和数据</td>
+<td>+</td>
+<td></td>
+<td></td>
+<td>2~3</td>
+<td>许多机器预取指令，UltraSPARC Ⅲ预取数据</td>
+</tr>
+<tr>
+<td>编译器控制的预取</td>
+<td>+</td>
+<td></td>
+<td></td>
+<td>3</td>
+<td>需同时采用非阻塞Cache；有几种微处理器提供了对这种预取的支持</td>
+</tr>
+<tr>
+<td>用编译技术减少Cache不命中次数</td>
+<td>+</td>
+<td></td>
+<td></td>
+<td>0</td>
+<td>向软件提出了新要求；有些机器提供了编译器选项</td>
+</tr>
+<tr>
+<td>使读不命中优先于写</td>
+<td></td>
+<td>+</td>
+<td>-</td>
+<td>1</td>
+<td>在单处理机上实现容易，被广泛采用</td>
+</tr>
+<tr>
+<td>写缓冲归并</td>
+<td></td>
+<td>+</td>
+<td></td>
+<td>1</td>
+<td>与写直达合用，广泛应用，例如21164，UltraSPARC Ⅲ</td>
+</tr>
+<tr>
+<td>尽早重启动和关键字优先</td>
+<td></td>
+<td>+</td>
+<td></td>
+<td>2</td>
+<td>被广泛采用</td>
+</tr>
+<tr>
+<td>非阻塞Cache</td>
+<td></td>
+<td>+</td>
+<td></td>
+<td>3</td>
+<td>在支持乱序执行的CPU中使用</td>
+</tr>
+<tr>
+<td>两级Cache</td>
+<td></td>
+<td></td>
+<td>+</td>
+<td>2</td>
+<td>硬件代价大；两级Cache的块大小不同时实现困难；被广泛采用</td>
+</tr>
+<tr>
+<td>容量小且结构简单的Cache</td>
+<td>-</td>
+<td></td>
+<td>+</td>
+<td>0</td>
+<td>实现容易，被广泛采用</td>
+</tr>
+<tr>
+<td>对Cache进行索引时不必进行地址变换</td>
+<td></td>
+<td></td>
+<td>+</td>
+<td>2</td>
+<td>对于小容量Cache来说实现容易，已被Alpha 21164和UltraSPARC Ⅲ采用</td>
+</tr>
+<tr>
+<td>流水化Cache访问</td>
+<td></td>
+<td></td>
+<td>+</td>
+<td>1</td>
+<td>被广泛采用</td>
+</tr>
+<tr>
+<td>Trace Cache</td>
+<td></td>
+<td></td>
+<td>+</td>
+<td>3</td>
+<td>Pentium 4 采用</td>
+</tr>
+</tbody>
+</table>
+<h2>5.6	并行主存系统</h2>
+<p>主存的主要性能指标：延迟和带宽<br>
+<strong>并行主存系统</strong>是在一个访存周期内能并行访问多个存储字的存储器。</p>
+<p>一个单体单字宽的存储器：<br>
+<img src="assets/figures/4ae20584dfbc44065712.webp" alt="笔记插图" loading="lazy"><br>
+字长与CPU的字长相同。<br>
+每一次只能访问一个存储字。假设该存储器的访问周期是<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>M</mi></msub></mrow><annotation encoding="application/x-tex">T_M</annotation></semantics></math></span></span>，字长为<span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi></mrow><annotation encoding="application/x-tex">W</annotation></semantics></math></span></span>位，则其带宽为：</p>
+<p></p><div>\[B_M=\frac{W}{T_M}
+\]</div><p></p><p>在相同的器件条件（即TM相同）下，可以采用两种并行存储器结构来提高主存的带宽：<br>
+单体多字存储器<br>
+多体交叉存储器</p>
+<h3>5.6.1 单体多字存储器</h3>
+<p>一个单体m字（这里m=4）存储器：<br>
+<img src="assets/figures/e9d284b068e3abd40d30.webp" alt="笔记插图" loading="lazy"><br>
+存储器能够每个存储周期读出m个CPU字。因此其最大带宽提高到原来的m倍 。<br>
+单体多字存储器的实际带宽比最大带宽小:读取的多字中有些可能当前无用</p>
+<h3>5.6.2 多体交叉存储器</h3>
+<p><strong>多体交叉存储器</strong>：由多个单字存储体构成，每个体都有自己的地址寄存器以及地址译码和读/写驱动等电路。<br>
+多体（m=4）交叉存储器 :<br>
+<img src="assets/figures/5388a48d971843307a66.webp" alt="笔记插图" loading="lazy"></p>
+<h3>5.6.3 避免存储体冲突</h3>
+<p>解决体冲突的方法：<br>
+软件方法(编译器)<br>
+·循环交换优化<br>
+·扩展数组的大小，使之不是2的幂。<br>
+硬件方法<br>
+·使体数为素数,体内地址＝地址A mod (存储体中的字数)可以直接截取</p>
+<h2>5.7	虚拟存储器（非重点）</h2>
+<h2>5.8	实例：AMD Opteron的存储器层次结构（非重点）</h2>
+
+
+</article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-17496455.html">‹ <!-- -->计算机系统结构复习笔记（四）</a></nav></main><footer class="site-footer"><span>© Midvoy_尺</span><span>主题 <a href="https://github.com/heiehiehi/XinghuisamaBlogs">XinghuisamaBlogs</a> · <a href="THEME-LICENSE.txt">CC BY-NC 4.0</a></span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

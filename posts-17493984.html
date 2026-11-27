@@ -1,0 +1,63 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>计算机系统结构复习笔记（二） · Midvoy の 笔记本</title></head><body data-route="/posts/17493984"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy<span class="text-indigo-500 mx-1">の</span>笔记本</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy <b>の</b> 笔记本</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>计算机系统结构复习笔记（二）</h1><p><time>2023-06-20 17:42</time><span>Midvoy_尺</span><a href="https://www.cnblogs.com/Midvoy-blog/p/17493984.html" target="_blank" rel="noreferrer">博客园原文 ↗</a></p></header><article class="post-body"><p><span>第二章 计算机指令集结构</span></p>
+<p><span>2.1指令集结构的分类</span></p>
+<p>区别不同指令集结构的主要因素：<br>CPU中用来存储操作数的存储单元的类型，主要类型有：堆栈、累加器、通用寄存器组<br>将指令集结构分为三种类型<br>1.堆栈结构<br>2.累加器结构<br>3.通用寄存器结构<br>·根据操作数的来源不同，又可进一步分为:<br>    寄存器-存储器结构（RM结构）(操作数可以来自存储器 )<br>    寄存器-寄存器结构（RR结构）(所有操作数都是来自通用寄存器组)也称为load-store结构，这个名称强调：只有load指令和store指令能够访问存储器。</p>
+<p>对于不同类型的指令集结构，操作数的位置、个数以及操作数的给出方式（显式或隐式）也会不同。<br>显式给出：用指令字中的操作数字段给出<br>隐式给出：使用事先约定好的存储单元</p>
+<p>4种指令集结构的操作数的位置以及结果的去向</p>
+<p><img src="assets/figures/c318dab3286dd26aae6c.webp" alt="笔记插图" loading="lazy"></p>
+<p> </p>
+<p><br>通用寄存器结构是现代指令集结构的主流<br>在灵活性和提高性能方面有明显的优势：<br>1.寄存器在CPU内部，其访问速度比存储器快。<br>2.对编译器而言，能更加容易、有效地分配和使用寄存器。<br>3.寄存器可以用来存放变量。</p>
+<p>根据ALU指令的操作数的两个特征对通用寄存器型指令集结构进一步细分为3种类型<br>寄存器-寄存器型（RR型）<br>寄存器-存储器型（RM型）<br>存储器-存储器型（MM型）</p>
+<p><span>2.2寻址方式（非本节课重点）</span></p>
+<p><strong>寻址方式</strong>：一种指令集结构如何确定所要访问的数据的地址的方法。</p>
+<p><img src="assets/figures/3582d26c1e848494f12d.webp" alt="笔记插图" loading="lazy"></p>
+<p> 采用多种寻址方式可以显著地减少程序的指令条数，但可能增加计算机的实现复杂度以及指令的CPI</p>
+<p><img src="assets/figures/ccd2b59f1c29d8fb7134.webp" alt="笔记插图" loading="lazy"></p>
+<p><span>立即数寻址方式和偏移寻址方式的使用频度最高。</span></p>
+<p><span>在比较旧的VAX结构上测试，是因为他寻址方式最多</span></p>
+<p>对于偏移寻址中偏移量的取值范围：<br>程序所使用的偏移量大小分布十分广泛<br>较小的偏移量和较大的偏移量均占有相当大的比例</p>
+<p>对于立即数寻址方式的使用频度：<br>大约1/4的load指令和ALU指令采用了立即数寻址</p>
+<p>对于立即数的取值范围：<br>最常用的是较小的立即数<br>有时也会用到较大的立即数（主要是用于地址计算）。<br>在指令集结构设计中，至少要将立即数的大小设置为8～16位。</p>
+<p><span>2.3指令集结构的功能设计</span></p>
+<p>指令集结构的功能设计<br>确定软、硬件功能分配，即确定哪些基本功能应该由硬件实现，哪些功能由软件实现比较合适。<br>在确定哪些基本功能用硬件来实现时，主要考虑3个因素：速度、成本、灵活性<br>硬件实现的特点：速度快、成本高、灵活性差<br>软件实现的特点：速度慢、价格便宜、灵活性好<br>对指令集的基本要求：完整性、规整性、高效率、兼容性 </p>
+<p>在设计指令集结构时，有两种截然不同的设计策略：<br><strong>CISC</strong>（Complex Instruction Set Computer--复杂指令集计算机）<br>增强指令功能，把越来越多的功能交由硬件来实现，并且指令的数量也是越来越多。<br><strong>RISC</strong>（Reduced Instruction Set Computer-精简指令集计算机）<br>尽可能地把指令集简化，不仅指令的条数少，而且指令的功能也比较简单。</p>
+<p><span>2.3.1 CISC指令集结构的功能设计（非重点）</span></p>
+<p>CISC结构追求的目标：<br>强化指令功能，减少程序的指令条数，以达到提高性能的目的</p>
+<p>增强指令功能主要是从以下几个方面着手：<br>面向目标程序增强指令功能 <br>面向高级语言的优化实现来改进指令集<br>面向操作系统的优化实现改进指令集 </p>
+<p><span>2.3.2 RISC指令集结构的功能设计</span></p>
+<p>CISC指令集结构存在的问题：<br>1.各种指令的使用频度相差悬殊<br>只有20％的指令使用频度比较高，占运行时间的80％，而其余80％的指令只在20％的运行时间内才会用到。使用频度高的指令也是最简单的指令。<br>2.指令集庞大，指令条数很多，许多指令的功能又很复杂，使得控制器硬件非常复杂</p>
+<p>设计RISC机器遵循的原则：<br>1.指令条数少而简单。<br>2.采用简单而又统一的指令格式，并减少寻址方式。<br>3.指令的执行在单个机器周期内完成。<br>4.只有load和store指令才能访问存储器，其他指令的操作都是在寄存器之间进行。<br>5.大多数指令都采用硬连逻辑来实现。<br>6.强调优化编译器的作用，为高级语言程序生成优化的代码。<br>7.充分利用流水技术来提高性能。</p>
+<p>早期的RISC微处理器共同特点：<br>1.采用load-store结构<br>2.指令字长为32位<br>3.采用高效的流水技术</p>
+<p><span>2.3.3 控制指令（非重点）</span></p>
+<p>控制指令是用来改变控制流的。 <br>能够改变控制流的指令：<br>1.分支（控制指令是有条件改变控制流）<br>2.跳转（指令是无条件改变控制流）<br>3.过程调用（call）<br>4.过程返回（ret）</p>
+<p>改变控制流的大部分指令是分支指令（条件转移）。</p>
+<p><span>2.4操作数的类型和大小（非重点）</span></p>
+<p><strong>数据表示</strong>：计算机硬件能够直接识别、指令集可以直接调用的数据类型。<br><strong>数据结构</strong>：由软件进行处理和实现的各种数据类型。<br>操作数的大小：操作数的位数或字节数。<br>主要的大小：字节（8位）、半字（16位）、字 （32位）、双字（64位）<br>基准程序对单字和双字的数据访问具有较高的频度。</p>
+<p><span>2.5指令格式的设计</span></p>
+<p><span>指令由两部分组成：<span>操作码</span>、<span>地址码</span></span></p>
+<p>操作码的编码比较简单和直观：<br>Huffman编码法<br>减少操作码的平均位数，但所获得的编码是变长的，不规整，不利于硬件处理。 <br>固定长度的操作码<br>保证操作码的译码速度。</p>
+<p>寻址方式的两种表示方法：<br>1.将寻址方式编码于操作码中，由操作码描述相应操作。<br>适合：处理机采用load-store结构，寻址方式只有很少几种。<br>2.设置专门的地址描述符，由地址描述符表示相应操作数。 <br>适合：处理机具有多种寻址方式，且指令有多个操作数。</p>
+<p>指令集的3种编码格式：</p>
+<p>变长编码格式</p>
+<p><img src="assets/figures/be0fad57b62a76025793.webp" alt="笔记插图" loading="lazy"></p>
+<p>定长编码格式<br>将操作类型和寻址方式一起编码到操作码中。</p>
+<p><span><img src="assets/figures/29bc2623ab2088224b0e.webp" alt="笔记插图" loading="lazy"></span></p>
+<p>混合型编码格式</p>
+<p><img src="assets/figures/c3c24b236d2fe1417d78.webp" alt="笔记插图" loading="lazy"></p>
+<p><span>2.6MIPS指令集的结构（这里不详细写了，可以看看讲的好的博客：https://blog.csdn.net/JAck_chen0309/article/details/102459349）</span></p>
+<p><span>2.6.1 MIPS的寄存器</span><br><span>32个64位通用寄存器（GPRs）</span><br><span>32个64位浮点数寄存器（FPRs）</span><br><span>一些特殊寄存器</span><br><span>例如，浮点状态寄存器用来保存有关浮点操作结果的信息。也可以与通用寄存器交换数据。</span></p>
+<p><span>2.6.2 MIPS的数据表示</span><br><span>整数</span><br><span>字节（8位）   半字（16位）</span><br><span>字（32位）    双字（64位）</span><br><span>浮点数</span><br><span>单精度浮点数（32位）  双精度浮点数（64位）</span></p>
+<p><span>2.6.3 MIPS的数据寻址方式</span><br><span>直接实现只有两种：<span>立即数寻址</span>与<span>偏移量寻址</span>（立即数字段和偏移量字段都是16位的。）</span><br><span><span>寄存器间接寻址</span>是通过把0作为偏移量来实现的</span><br><span>16位<em>绝对寻址</em>是通过把R0（其值永远为0）作为基址寄存器来完成的</span><br><span>MIPS的存储器是按字节寻址的，地址为64位</span><br><span>所有存储器访问都必须是边界对齐的</span></p>
+<p><span>2.6.4 MIPS的指令格式</span><br>寻址方式编码到操作码中（前面介绍的第一种）<br>所有的指令都是32位的（固定长度）<br>3种指令格式<br>操作码占6位</p>
+<p>I类指令：<br>包括所有的load和store指令、立即数指令、分支指令、寄存器跳转指令、寄存器链接跳转指令。<br>立即数字段为16位，用于提供立即数或偏移量。</p>
+<p><img src="assets/figures/e0f89d5ce989446a09a4.webp" alt="笔记插图" loading="lazy"></p>
+<p>R类指令<br>包括ALU指令、专用寄存器读/写指令、move指令等。</p>
+<p> </p>
+<p><img src="assets/figures/e199d609c83c00e1d89e.webp" alt="笔记插图" loading="lazy"></p>
+<p> </p>
+<p>J类指令<br>包括跳转指令、跳转并链接指令、自陷指令、异常返回指令。<br>在这类指令中，指令字的低26位是偏移量，它与PC值相加形成跳转的地址。</p>
+<p><img src="assets/figures/fdbc1a6b9555d4128363.webp" alt="笔记插图" loading="lazy"></p>
+<p>2.6.5 MIPS的操作<br>MIPS指令可以分为四大类<br>load和store（I类）<br>ALU操作（R类、I类）<br>分支与跳转（ I类、J类、R类）<br>浮点操作（ I类、R类）<br>R0的值永远是0，它可以用来合成一些常用的操作。</p>
+<p>2.6.6 MIPS的控制指令<br>由一组跳转和一组分支指令来实现控制流的改变<br>2.6.7 MIPS的浮点操作<br>由操作码指出操作数是单精度（SP）或双精度（DP）<br>后缀S：表示操作数是单精度浮点数<br>后缀D：表示是双精度浮点数</p>
+<p> </p>
+
+</article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-17493396.html">‹ <!-- -->计算机系统结构复习笔记（一）</a><a href="posts-17494333.html">计算机系统结构复习笔记（三）<!-- --> ›</a></nav></main><footer class="site-footer"><span>© Midvoy_尺</span><span>主题 <a href="https://github.com/heiehiehi/XinghuisamaBlogs">XinghuisamaBlogs</a> · <a href="THEME-LICENSE.txt">CC BY-NC 4.0</a></span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>
