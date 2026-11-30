@@ -25,3 +25,13 @@ body{--panel:rgba(255,255,255,.77);--border:rgba(231,234,255,.7);--soft:#4c556a;
 @keyframes idle-frames{0%,33.32%{background-position-x:0%}33.33%,66.65%{background-position-x:50%}66.66%,100%{background-position-x:100%}}@keyframes pet-frames{0%,49.99%{background-position-x:0%}50%,100%{background-position-x:50%}}
 @media(max-width:767px){.pet{display:none}.site-wrapper{margin-top:82px}.pane{border-radius:18px}.archive-list a{gap:10px;align-items:flex-start;flex-direction:column}.archive-list a>span{display:none}.music-page{grid-template-columns:1fr}.gallery img{height:130px}.reader .post-body{font-size:16px}.site-footer{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+.collection-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.collection-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:17px;color:inherit;text-decoration:none;background:var(--panel)}
+.collection-card:hover,.collection-card:focus-visible{border-color:var(--link)}
+.collection-card img{width:100%;height:clamp(120px,15vw,175px);object-fit:cover}
+.collection-card>div{padding:16px 18px 19px}.collection-card h2{font-size:19px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.collection-card span,.collection-empty{color:var(--soft)}.collection-card span{display:block;margin-top:8px;font-size:14px}
+.page-head h1{overflow-wrap:anywhere}.collection-crumbs{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere}
+.collection-crumbs a{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){.collection-grid{grid-template-columns:1fr;gap:12px}.collection-card{flex-direction:row;align-items:center}.collection-card img{width:26%;min-height:100px;height:100px;align-self:center}.collection-card>div{min-width:0;padding:12px}.collection-card h2{font-size:17px}}
