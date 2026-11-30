@@ -1,0 +1,154 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 28｜透明度测试：Alpha Test · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_28"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 28｜透明度测试：Alpha Test</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 28 段 · 原书第 8 章《透明效果》</p>
+<h2>8.3 透明度测试</h2>
+<blockquote>
+<p>我们来看一下如何在 Unity 中实现透明度测试的效果。在上面我们已经知道了透明度测试的工作原理。</p>
+<p><strong>透明度测试：只要一个片元的透明度不满足条件（通常是小于某个阈值），那么它对应的片元就会被舍弃。</strong><br>
+<strong>被舍弃的片元将不会再进行任何处理，也不会对颜色缓冲产生任何影响；否则，就会按照普通的不透明物体的处理方式来处理它。</strong></p>
+<p>通常，<strong>我们会在片元着色器中使用 clip 函数来进行透明度测试。clip 是 CG 中的一个函数</strong>，它的定义如下。</p>
+<p><strong>函数</strong>：<code>void clip(float4 x); void clip(float3 x); void clip(float2 x); void clip(float1 x); void clip(float x);</code><br>
+<strong>参数</strong>：裁剪时使用的标量或矢量条件。<br>
+<strong>描述</strong>：<strong>如果给定参数的任何一个分量是负数，就会舍弃当前像素的输出颜色。它等同于下面的代码</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">void clip(float4 x)
+{
+    if (any(x &lt; 0))
+        discard;
+}
+</code></pre>
+<p>🔥 <strong>这就是"要么全有要么全无"的机制</strong>：<code>clip</code> 不是"变淡"，是<strong>"直接把这个片元扔掉"</strong>——<strong>像素要么存在（完全不透明），要么根本不存在（完全透明）</strong>。所以<strong>Alpha Test 做不出半透明玻璃</strong>。</p>
+<blockquote>
+<p>在本节中，<strong>我们使用图 8.5 中的半透明纹理来实现透明度测试。</strong> 在本书资源中，该纹理名为 <strong>transparency_texture.psd</strong>。<br>
+<strong>该透明纹理在不同区域的透明度也不同</strong>，我们通过它来查看透明度测试的效果。</p>
+</blockquote>
+<p>（图 8.5 里那张图是<strong>四个方格，透明度分别 80% / 70% / 60% / 50%</strong> —— 用来直观看出"阈值调到哪儿，哪块先消失"。）</p>
+<h3>准备</h3>
+<blockquote>
+<p>（1）新建场景 <strong>Scene_8_3</strong>；Window -&gt; Lighting -&gt; Skybox 去掉天空盒子。<br>
+（2）新建材质 <strong>AlphaTestMat</strong>。<br>
+（3）新建 Unity Shader <strong>Chapter8-AlphaTest</strong>，赋给材质。<br>
+（4）<strong>在场景中创建一个立方体，并把第 2 步中的材质赋给该模型。创建一个平面，使得平面位于立方体下面。</strong><br>
+（5）保存场景。</p>
+</blockquote>
+<h3>（1）名字</h3>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 8/Alpha Test" {
+</code></pre>
+<h3>（2）属性：多了 <code>_Cutoff</code></h3>
+<blockquote>
+<p>为了在材质面板中控制透明度测试时使用的阈值，我们在 Properties 语义块中声明一个范围在 [0,1] 之间的属性 _Cutoff：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Main Tint", Color) = (1,1,1,1)
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.5
+}
+</code></pre>
+<blockquote>
+<p><strong>_Cutoff 参数用于决定我们调用 clip 进行透明度测试时使用的判断条件。它的范围是 [0, 1]，这是因为纹理像素的透明度就是在此范围内。</strong></p>
+</blockquote>
+<h3>（3）三个 Tags（这一组要背下来）</h3>
+<pre><code class="language-hlsl">SubShader {
+    Tags { "Queue"="AlphaTest" "IgnoreProjector"="True" "RenderType"="TransparentCutout" }
+
+    Pass {
+        Tags { "LightMode"="ForwardBase" }
+</code></pre>
+<p><strong>作者逐条解释这三个标签（这段很干货）：</strong></p>
+<blockquote>
+<p>我们在 8.2 节中已经知道渲染顺序的重要性，<strong>并且知道在 Unity 中透明度测试使用的渲染队列名为 AlphaTest 队列，因此我们需要把 Queue 标签设置为 AlphaTest。</strong><br>
+<strong>而 RenderType 标签可以让 Unity 把这个 Shader 归入到提前定义的组（这里就是 TransparentCutout 组）中，以指明该 Shader 是一个使用了透明度测试的 Shader。RenderType 标签通常被用于着色器替换功能。</strong><br>
+<strong>我们还要把 IgnoreProjector 设置为 True，这意味着这个 Shader 不会受到投影器（Projectors）的影响。</strong><br>
+<strong>通常，使用了透明度测试的 Shader 都应该在 SubShader 中设置这三个标签。</strong></p>
+<p>最后，<strong>LightMode 标签是 Pass 标签中的一种，它用于定义该 Pass 在 Unity 的光照流水线中的角色。只有定义了正确的 LightMode，我们才能正确得到一些 Unity 的内置光照变量，例如 _LightColor0。</strong></p>
+</blockquote>
+<p>📌 <strong>这三件套请记成一句话</strong>：<strong><code>Queue=AlphaTest</code>（排队）+ <code>RenderType=TransparentCutout</code>（身份，给 shader 替换用）+ <code>IgnoreProjector=True</code>（不接投影器）</strong>。</p>
+<h3>（6）变量（注意 <code>_Cutoff</code> 用 fixed）</h3>
+<pre><code class="language-hlsl">fixed4 _Color;
+sampler2D _MainTex;
+float4 _MainTex_ST;
+fixed _Cutoff;
+</code></pre>
+<blockquote>
+<p><strong>由于 _Cutoff 的范围在 [0,1]，因此我们可以使用 fixed 精度来存储它。</strong></p>
+</blockquote>
+<p>（<strong>又是精度分配法则</strong>：范围小的用 <code>fixed</code>，省钱。）</p>
+<h3>（7）顶点着色器（常规操作）</h3>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.worldNormal = UnityObjectToWorldNormal(v.normal);
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+    o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>上面的代码我们已经见到过很多次了，<strong>我们在顶点着色器计算出世界空间的法线方向和顶点位置以及变换后的纹理坐标，再把它们传递给片元着色器。</strong></p>
+</blockquote>
+<h3>（8）片元着色器：最重要的透明度测试</h3>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+
+    fixed4 texColor = tex2D(_MainTex, i.uv);
+
+    // Alpha test
+    clip (texColor.a - _Cutoff);
+    // Equal to
+    // if ((texColor.a - _Cutoff) &lt; 0.0) {
+    //     discard;
+    // }
+
+    fixed3 albedo = texColor.rgb * _Color.rgb;
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+    fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(worldNormal, worldLightDir));
+
+    return fixed4(ambient + diffuse, 1.0);
+}
+</code></pre>
+<blockquote>
+<p>前面我们已经提到过 clip 函数的定义，<strong>它会判断它的参数，即 texColor.a - _Cutoff 是否为负数，如果是就会舍弃该片元的输出。</strong><br>
+<strong>也就是说，当 texColor.a 小于材质参数 _Cutoff 时，该片元就会产生完全透明的效果。</strong><br>
+<strong>使用 clip 函数等同于先判断参数是否小于零，如果是就使用 discard 指令来显式剔除该片元。</strong><br>
+后面的代码和之前使用过的完全一样，<strong>我们计算得到环境光照和漫反射光照，把它们相加后再进行输出。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>clip(texColor.a - _Cutoff)</code> 这一行的读法</strong>：<br>
+<strong>"这个像素的透明度 - 阈值"</strong> → <strong>结果是负数 → 丢弃</strong> → <strong>换句话说：透明度低于阈值的像素直接消失</strong>。<br>
+<strong>阈值调高 → 更多像素消失 → 模型逐渐"烂掉"</strong>（图 8.7 就是这个过程）。</p>
+<h3>（9）Fallback：这次不一样</h3>
+<pre><code class="language-hlsl">Fallback "Transparent/Cutout/VertexLit"
+</code></pre>
+<blockquote>
+<p>和之前使用的 Diffuse 和 Specular 不同，<strong>这次我们使用内置的 Transparent/Cutout/VertexLit 来作为回调 Shader。</strong><br>
+<strong>这不仅能够保证在我们编写的 SubShader 无法在当前显卡上工作时可以有合适的代替 Shader，还可以保证使用透明度测试的物体可以正确地向其他物体投射阴影</strong>，具体原理可以参见 9.4.5 节。</p>
+</blockquote>
+<p>（💡 <strong>这条非常实用</strong>：<strong>用了 Alpha Test 却不改 Fallback，物体很可能"没有影子"或"影子是完整方块"</strong>——因为默认的 Fallback 不认识你的透明图案。）</p>
+<h3>阈值的效果（图 8.7）</h3>
+<blockquote>
+<p>材质面板中的 Alpha cutoff 参数用于调整透明度测试时使用的阈值，<strong>当纹理像素的透明度小于该值时，对应的片元就会被舍弃。</strong><br>
+<strong>当我们逐渐调大该值时，立方体上的网格会逐渐消失</strong>（0.65 / 0.75 / 0.85）。</p>
+</blockquote>
+<hr>
+<h3>补一句：为什么 Alpha Test 其实"更贵"（呼应第 2 章的 Early-Z）</h3>
+<blockquote>
+<p><strong>第 2 章讲"逐片元操作"时，作者说过：如果你在片元着色器里用了 <code>clip()</code> 手动丢弃像素，GPU 就不敢提前做深度测试了（Early-Z 被破坏），性能会下降。</strong></p>
+</blockquote>
+<p>这就是为什么<strong>透明度测试的物体虽然排在不透明队列里（AlphaTest 2450），但它并不"便宜"</strong>：<br>
+- <strong>它不能享受 Early-Z 的好处</strong>（GPU 得先跑完片元着色器，才知道这个片元要不要丢）；<br>
+- <strong>所以它被单独从 Geometry 队列里拆出来</strong>（Unity 5 的做法），<strong>排在所有真正的不透明物体之后</strong>——<strong>这样至少不会让一堆"确定要被遮住的像素"白跑片元着色器</strong>。</p>
+<p>📌 本书 <strong>16.6.2「时刻警惕透明物体」</strong> 还会再讲一遍这套代价。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>Alpha Test 的核心就一句</strong>：<code>clip(texColor.a - _Cutoff)</code>——<strong>透明度低于阈值 → 片元直接丢弃</strong>（等价于 <code>discard</code>）。</li>
+<li>🎯 <strong>它没有真正的半透明</strong>：<strong>像素要么全在、要么全无</strong>，所以只能做"镂空/破洞/草地边缘"这类效果。</li>
+<li><strong>SubShader 三个标签要配齐</strong>：<strong><code>Queue=AlphaTest</code> + <code>RenderType=TransparentCutout</code> + <code>IgnoreProjector=True</code></strong>。</li>
+<li><strong><code>_Cutoff</code> 用 <code>fixed</code></strong>（范围 [0,1]）；调大阈值 → 更多像素消失（图 8.7）。</li>
+<li>⚠️ <strong>Fallback 要改成 <code>Transparent/Cutout/VertexLit</code></strong>，否则<strong>阴影会不对</strong>（影子还是完整方块）。</li>
+<li>⚠️ <strong><code>clip()</code> 会破坏 Early-Z</strong> → <strong>Alpha Test 物体性能并不便宜</strong>，这也是它被单列成 AlphaTest 队列、排在所有不透明物体之后的原因。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_27.html" rel="noopener noreferrer">上一篇：不透明与半透明物体的渲染顺序</a>　·　<a href="posts-draft_unity_shader_29.html" rel="noopener noreferrer">下一篇：透明度混合与深度写入</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_29.html">‹ <!-- -->Unity Shader 入门精要 · 29｜透明度混合与深度写入</a><a href="posts-draft_unity_shader_27.html">Unity Shader 入门精要 · 27｜不透明与半透明物体的渲染顺序<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

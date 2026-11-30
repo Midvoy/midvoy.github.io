@@ -1,0 +1,173 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 34｜Not Important 光源与光照衰减 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_34"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 34｜Not Important 光源与光照衰减</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 34 段 · 原书第 9 章《更复杂的光照》</p>
+<h2>先把 9.2 的实验收个尾</h2>
+<blockquote>
+<p>如果一个物体不在某个<strong>聚光灯</strong>的范围内，Unity 也是不会为该物体调用相关的渲染事件的。</p>
+</blockquote>
+<p>（图 9.13 就是那个实验：右边场景里胶囊体不在最左边那盏点光源的照亮范围内，于是帧调试器里的 <code>Draw Mesh Capsule</code> 少了一次。）</p>
+<blockquote>
+<p>我们知道，<strong>如果逐像素光源的数目很多的话，该物体的 Additional Pass 就会被调用多次，影响性能。</strong> 我们可以通过<strong>把光源的 Render Mode 设为 Not Important</strong> 来告诉 Unity，<strong>我们不希望把该光源当成逐像素处理</strong>。在本例中，我们可以把 4 个点光源的 Render Mode 都设为 Not Important，可以得到图 9.14 中的结果。</p>
+</blockquote>
+<p>⚠️🔥 <strong>结果非常"反直觉"，这是本节最值得记住的一个坑</strong>：</p>
+<blockquote>
+<p><strong>由于我们在 Chapter9-ForwardRendering 中没有在 Base Pass 中计算逐顶点和 SH 光源，因此场景中的 4 个点光源实际上不会对物体造成任何影响。</strong></p>
+</blockquote>
+<p>📌 <strong>把这句话拆开，逻辑是这样的</strong>：</p>
+<blockquote>
+<p><strong>① 你把灯设成 Not Important</strong> → <strong>Unity 不再为它调用 Additional Pass</strong>（省了一次 Pass，你想要的省到了）；<br>
+<strong>② 那这盏灯的贡献去哪了？</strong> → <strong>Unity 把它塞进了 Base Pass 的"逐顶点/SH 那一份"里</strong>（就是 <code>unity_4LightPosX0</code> 那一堆变量）；<br>
+<strong>③ 但你的 Base Pass 压根没去读那些变量</strong> → <strong>这部分贡献被白白丢掉了</strong>；<br>
+<strong>④ 结果：灯"消失"了。</strong></p>
+</blockquote>
+<p>🎯 <strong>所以"Not Important"的真正含义不是"让灯变暗"，而是"把灯的贡献从逐像素渠道挪到逐顶点渠道"</strong>：</p>
+<blockquote>
+<p><strong>如果你不在 Shader 里写"接收逐顶点/SH"的代码，那这个渠道就是"断头路"</strong>——<strong>灯的数据被送过来了，没人接，直接丢掉。</strong></p>
+<p>同样，如果我们把<strong>平行光</strong>的 Render Mode 也设为 Not Important，那么读者可以猜测一下结果会是什么。<strong>没错，物体就会仅显示环境光的光照结果。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个"猜一猜"的小互动其实就是一道推理题，答案完全可以用上面的逻辑推出来</strong>：</p>
+<blockquote>
+<p><strong>平行光变成 Not Important</strong> → <strong>它不再走"Base Pass 的逐像素平行光"那条路</strong>；<br>
+<strong>于是 Base Pass 里 <code>_LightColor0</code> 变成黑的</strong>（还记得上一段那句"没有平行光时会当成全黑的光源"吗？）；<br>
+<strong>而"逐顶点/SH 那份"你又没写</strong> → <strong>太阳没了，只剩 <code>UNITY_LIGHTMODEL_AMBIENT</code>。</strong><br>
+📌 <strong>所以那张图 9.14 里，胶囊体只剩下一点点平淡的环境光底色</strong>——<strong>这不是 Bug，这是"你把所有光都拒收了"。</strong></p>
+<p>那么，<strong>我们如何在前向渲染路径的 Base Pass 中计算逐顶点和 SH 光呢？</strong> 我们可以使用 <strong>9.1.1 节中提到的内置变量和函数</strong>来计算这些光源的光照效果。</p>
+</blockquote>
+<p>📌 <strong>这句话是在给你留作业</strong>：<strong>用 <code>unity_4LightPosX0/Y0/Z0</code> + <code>unity_LightColor</code> + <code>unity_4LightAtten0</code>，或者直接调 <code>Shade4PointLights</code> / <code>ShadeVertexLights</code></strong>。<strong>本书后面 9.5 节的那个"标准 Shader"里就会把这些补齐</strong>——<strong>补齐之后，Not Important 的灯才真的"还在"。</strong></p>
+<hr>
+<h2>9.3 Unity 的光照衰减</h2>
+<blockquote>
+<p>在 9.2 节中，我们提到 <strong>Unity 使用一张纹理作为查找表来在片元着色器中计算逐像素光照的衰减。</strong> 这样的好处在于，<strong>计算衰减不依赖于数学公式的复杂性，我们只要使用一个参数值去纹理中采样即可。</strong> 但<strong>使用纹理查找来计算衰减也有一些弊端。</strong></p>
+</blockquote>
+<p><strong>弊端两条（原话）：</strong></p>
+<blockquote>
+<ul>
+<li><strong>需要预处理得到采样纹理，而且纹理的大小也会影响衰减的精度。</strong></li>
+<li><strong>不直观，同时也不方便，因此一旦把数据存储到查找表中，我们就无法使用其他数学公式来计算衰减。</strong></li>
+</ul>
+<p>但由于<strong>这种方法可以在一定程度上提升性能，而且得到的效果在大部分情况下都是良好的</strong>，因此 <strong>Unity 默认就是使用这种纹理查找的方式来计算逐像素的点光源和聚光灯的衰减的。</strong></p>
+</blockquote>
+<p>🔥 <strong>"一旦把数据存进查找表，就无法使用其他数学公式"——这句话值得展开，因为它解释了"为什么大家都说 Unity 的光衰减不够自由"</strong>：</p>
+<blockquote>
+<p><strong>查表是"读死数据"</strong>：<strong>纹理里存什么，你就只能得到什么</strong>。<br>
+<strong>你想做"衰减曲线前面平、后面陡"？</strong> → <strong>纹理里不是那样，做不出来。</strong><br>
+<strong>你想做"卡通化的分级衰减（三档跳变）"？</strong> → <strong>纹理里是平滑的，做不出来</strong>（除非你自己重写那部分）。<br>
+📌 <strong>这就是为什么很多"卡通渲染 / 风格化光照"的教程，第一件事就是"抛弃 Unity 的内置衰减，自己算"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>而"纹理大小影响精度"这一条，前面第 33 段已经算过账了</strong>：<strong>8 位 = 256 级</strong>。<strong>对于"衰减"这种连续渐变，256 级其实够用</strong>（人眼对亮度渐变不敏感），<strong>但如果你把衰减纹理拉得很大去看，是能看到"色阶（banding）"的</strong>。</p>
+<h3>9.3.1 用于光照衰减的纹理</h3>
+<blockquote>
+<p>Unity 在内部使用一张名为 <strong><code>_LightTexture0</code></strong> 的纹理来计算光源衰减。<br>
+<strong>需要注意的是，如果我们对该光源使用了 cookie，那么衰减查找纹理是 <code>_LightTextureB0</code></strong>，但这里不讨论这种情况。<br>
+<strong>我们通常只关心 <code>_LightTexture0</code> 对角线上的纹理颜色值</strong>，这些值表明了<strong>在光源空间中不同位置的点的衰减值</strong>。<br>
+<strong>例如，(0,0) 点表明了与光源位置重合的点的衰减值，而 (1,1) 点表明了在光源空间中所关心的距离最远的点的衰减。</strong></p>
+</blockquote>
+<p>🔥 <strong>"只关心对角线"这句话，很多人读过去就忘了，但它其实解释了整个设计的精妙之处</strong>：</p>
+<blockquote>
+<p><strong>我们的采样 UV 是 <code>(d², d²)</code>——u 和 v 永远相等！</strong><br>
+<strong>所以采样点永远落在"从 (0,0) 到 (1,1) 的那条对角线"上。</strong><br>
+<strong>纹理的其它区域根本用不到。</strong><br>
+📌 <strong>换句话说：这是一张"一维查找表"，被塞进了二维纹理的接口里</strong>——<strong>因为 GPU 的纹理采样硬件是现成的、免费的、最快的，那为什么不借用它？</strong></p>
+</blockquote>
+<p><strong>再说 (0,0) 和 (1,1) 这两个端点的含义：</strong></p>
+<blockquote>
+<p><strong>(0,0) = 距离 0 = 光源所在的那个点</strong> → <strong>衰减值最大（最亮）</strong>。<br>
+<strong>(1,1) = 归一化后的"最远距离"</strong> → <strong>衰减值最小（为 0）</strong>。<br>
+<strong>中间的每一点，就对应"距离平方"在那条线上的位置。</strong><br>
+⚠️ <strong>注意"归一化"这三个字</strong>：<strong><code>lightCoord</code> 是被 <code>_LightMatrix0</code> 变换到"光源空间"并且映射到 <code>[0,1]</code> 区间的</strong>，<strong>所以它跟"世界空间的米"不是一回事</strong>——<strong>这也是为什么"你不能直接拿 <code>lightCoord</code> 去和 <code>range</code> 比较"。</strong></p>
+<p>为了对 <code>_LightTexture0</code> 纹理采样得到给定点到该光源的衰减值，我们首先需要得到该点在光源空间中的位置，这是通过 <strong><code>_LightMatrix0</code> 变换矩阵得到的</strong>。在 9.1.1 节中，我们已经知道 <strong><code>_LightMatrix0</code> 可以把顶点从世界空间变换到光源空间</strong>。因此，<strong>我们只需要把 <code>_LightMatrix0</code> 和世界空间中的顶点坐标相乘即可得到光源空间中的相应位置：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">float3 lightCoord = mul(_LightMatrix0, float4(i.worldPosition, 1)).xyz;
+</code></pre>
+<blockquote>
+<p>然后，<strong>我们可以使用这个坐标的模的平方对衰减纹理进行采样，得到衰减值：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">fixed atten = tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
+</code></pre>
+<blockquote>
+<p>可以发现，在上面的代码中，<strong>我们使用了光源空间中顶点距离的平方（通过 dot 函数来得到）来对纹理采样，之所以没有使用距离值来采样是因为这种方法可以避免开方操作。</strong><br>
+然后，<strong>我们使用宏 <code>UNITY_ATTEN_CHANNEL</code> 来得到衰减纹理中衰减值所在的分量，以得到最终的衰减值。</strong></p>
+</blockquote>
+<p>🔥 <strong>这两行代码我建议"逐字读懂"，因为它是全书密度最高的两行</strong>：</p>
+<p><strong>第一行：<code>mul(_LightMatrix0, float4(i.worldPosition, 1)).xyz</code></strong></p>
+<blockquote>
+<p><strong>这就是第 4 章学的"齐次坐标 + 矩阵乘法"，在真实工程里的样子。</strong><br>
+<strong><code>float4(i.worldPosition, 1)</code></strong> —— <strong>补上 w = 1，表示"这是一个点，不是向量"</strong>（w=0 才是向量）。<br>
+<strong><code>mul(矩阵, 向量)</code></strong> —— <strong>用世界空间的点，左乘"世界→光源"的矩阵，得到光源空间的点。</strong><br>
+📌 <strong>注意 <code>mul</code> 的参数顺序：矩阵在前、向量在后</strong>（Unity 里常这么写；反过来是"向量 × 矩阵"，含义完全不同）。</p>
+</blockquote>
+<p><strong>第二行：<code>tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL</code></strong></p>
+<blockquote>
+<p><strong><code>dot(lightCoord, lightCoord)</code></strong> = <code>x*x + y*y + z*z</code> = <strong>距离的平方</strong>（<strong>一个标量</strong>）。<br>
+<strong><code>.rr</code></strong> —— <strong>把标量复制成 <code>float2(d², d²)</code></strong>，<strong>因为 <code>tex2D</code> 要一个二维 UV</strong>。<br>
+<strong><code>tex2D(...)</code></strong> —— <strong>在衰减纹理上采一次样</strong>，得到一个颜色（<code>float4</code>）。<br>
+<strong><code>.UNITY_ATTEN_CHANNEL</code></strong> —— <strong>从这个颜色里"取出衰减值所在的那个通道"</strong>。</p>
+</blockquote>
+<p>⚠️ <strong>为什么"避免开方"这么重要？</strong> 因为<strong>这段代码跑在片元着色器里，每个像素都要执行一次</strong>：</p>
+<blockquote>
+<p><strong>一个 1080p 屏幕有 200 多万个像素</strong>，<strong>如果一个像素多算一次 <code>sqrt</code>，就是 200 多万次开方</strong>。<br>
+<strong>而在这个场景里，你还可能有多个 Additional Pass（每盏灯一个）</strong>——<strong>开销是相乘的。</strong><br>
+📌 <strong>所以"用距离平方代替距离"不是微优化，是"在千万次量级上的优化"。</strong> <strong>这也是第 33 段说的"用精度换性能"的同一个思路。</strong></p>
+</blockquote>
+<p>📌 <strong><code>UNITY_ATTEN_CHANNEL</code> 到底是个啥？</strong> 它是个<strong>预处理宏</strong>，<strong>不同图形 API 下展开成不同的通道名</strong>（<code>.r</code> 或 <code>.a</code> 之类）。<strong>因为"衰减值存在纹理的哪个通道"跟平台/纹理格式有关</strong>，<strong>用宏就能"一份代码，处处能跑"</strong>。<strong>这种"用宏屏蔽平台差异"的手法，后面还会遇到很多次。</strong></p>
+<h3>9.3.2 使用数学公式计算衰减</h3>
+<blockquote>
+<p><strong>尽管纹理采样的方法可以减少计算衰减时的复杂度，但有时我们希望可以在代码中利用公式来计算光源的衰减。</strong> 例如，下面的代码可以计算光源的线性衰减：</p>
+</blockquote>
+<pre><code class="language-hlsl">float distance = length(_WorldSpaceLightPos0.xyz - i.worldPosition.xyz);
+atten = 1.0 / distance; // linear attenuation
+</code></pre>
+<p>⚠️ <strong>这段"看似能用的代码"其实有三个坑，我必须标出来</strong>（原书只给了代码，没有逐条拆解）：</p>
+<p><strong>坑① <code>1.0 / distance</code> 在距离为 0 时会"炸"</strong></p>
+<blockquote>
+<p><strong>物体离光源越近，<code>atten</code> 越大</strong>；<strong>贴着光源（distance ≈ 0）时，<code>atten → ∞</code></strong>，<strong>像素直接过曝成纯白</strong>。<br>
+✅ <strong>正解：加一个"最小距离"保护</strong>，或者用 <code>1.0 / (1.0 + d)</code> 这种形式。<strong>真实引擎的衰减公式基本都长这样</strong>（分母加 1，避免除零）。</p>
+</blockquote>
+<p><strong>坑② 这叫"线性衰减"，但 <code>1/d</code> 其实是"倒数衰减"，不是"线性"</strong></p>
+<blockquote>
+<p><strong>真正的线性衰减应该是 <code>atten = 1 - d / range</code></strong>（<strong>距离到了 range 就正好是 0</strong>）。<br>
+<strong>而 <code>1/d</code> 是"永远不为 0、越远越接近 0"</strong>——<strong>它永远不会真正"灭掉"</strong>，<strong>只是越来越暗</strong>。<br>
+📌 <strong>原书代码注释写的是 <code>// linear attenuation</code></strong>——<strong>这里的"linear"更多是"随手起的名字"，别当成数学定义。</strong></p>
+</blockquote>
+<p><strong>坑③ 它根本没考虑"光的范围"</strong></p>
+<blockquote>
+<p><strong>这盏灯到底照多远？<code>1/d</code> 没有这个概念</strong>，<strong>所以画面上会一直是"有个微弱的亮"，而不是"出了范围就干净地黑掉"。</strong></p>
+<p>可惜的是，<strong>Unity 没有在文档中给出内置衰减计算的相关说明。</strong> 尽管我们仍然可以在片元着色器中利用一些数学公式来计算衰减，但<strong>由于我们无法在 Shader 中通过内置变量得到光源的范围、聚光灯的朝向、张开角度等信息，因此得到的效果往往在有些时候不尽如人意</strong>，<strong>尤其在物体离开光源的照明范围时会发生突变</strong>（这是因为，<strong>如果物体不在该光源的照明范围内，Unity 就不会为物体执行一个 Additional Pass</strong>）。<br>
+当然，<strong>我们可以利用脚本将光源的相关信息传递给 Shader，但这样的灵活性很低。</strong> 我们只能期待未来的版本中 Unity 可以完善文档并开放更多的参数给开发者使用。</p>
+</blockquote>
+<p>🔥 <strong>"物体离开照明范围时会发生突变"——这是本段最值得记住的"灵异现象"</strong>：</p>
+<blockquote>
+<p><strong>现象</strong>：<strong>你把一个点光源往远处挪，物体一点点变暗（公式算的）、……然后突然"啪"一下全黑。</strong><br>
+<strong>原因</strong>：<strong>在范围外，Unity 压根不执行这个 Additional Pass</strong>（第 33 段那个实验）。<br>
+<strong>所以"渐变"是公式给的，"突变"是引擎的剔除给的</strong>——<strong>两套逻辑打架了。</strong><br>
+📌 <strong>这就是"自己算衰减"最尴尬的地方</strong>：<strong>你算得再准，也管不了"引擎要不要调用你"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>还有一层更本质的局限</strong>：<strong>"光源的范围、聚光灯的朝向、张开角度"这些信息，Shader 里拿不到内置变量</strong>。</p>
+<blockquote>
+<p><strong>为什么拿不到？</strong> 因为 <strong>Unity 把这些信息全"烤"进了 <code>_LightTexture0</code> 那张纹理里</strong>——<strong>你只能查表，不能读原始参数。</strong><br>
+<strong>想拿？</strong> 得<strong>自己写 C# 脚本，用 <code>SetFloat</code> / <code>SetVector</code> 一个个传进去</strong>。<br>
+<strong>作者的评价是"灵活性很低"</strong>——<strong>翻译一下：每加一盏灯、每改一个参数，你都得写代码同步，工程量大、还容易漏。</strong></p>
+</blockquote>
+<p>🎯 <strong>所以 9.3 的结论其实是一句"妥协宣言"</strong>：</p>
+<blockquote>
+<p><strong>Unity 的选择是"牺牲灵活性，换性能 + 一致性"</strong>。<br>
+<strong>你要自定义？可以，但代价是"自己维护一整套光照参数"，而且还得接受"范围外突变"这类副作用。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>⚠️🔥 <strong>把灯设成 <code>Not Important</code> 不等于"让它暗一点"，而是"把它的贡献从逐像素渠道挪到逐顶点/SH 渠道"</strong>——<strong>如果 Base Pass 里没写"接收逐顶点/SH"的代码，这盏灯就彻底"消失"了</strong>（图 9.14 就是这个结果）。</li>
+<li><strong>把平行光也设 <code>Not Important</code> → 物体只剩环境光</strong>：<strong>因为 <code>_LightColor0</code> 变黑、逐顶点部分又没人接</strong>——<strong>这是上一段那句"没有平行光时当成全黑光源"的直接验证</strong>。</li>
+<li><strong>要用上"被降级"的灯，得在 Base Pass 里手动接 <code>unity_4LightXxx</code> / <code>Shade4PointLights</code></strong>——<strong>9.5 节的"标准 Shader"会补齐这块</strong>。</li>
+<li><strong>纹理查找衰减的两条弊端</strong>：<strong>需要预处理纹理、纹理大小影响精度</strong>；<strong>不直观、不方便，一旦存进查找表就没法换别的数学公式</strong>。<strong>但性能好、效果够用，所以 Unity 默认就这么干。</strong></li>
+<li>⚠️ <strong>"查表 = 读死数据"</strong>：<strong>你想做风格化衰减曲线（比如卡通三档跳变）？纹理里没有，做不出来</strong>——<strong>这就是"卡通渲染教程第一件事往往是抛弃内置衰减"的原因</strong>。</li>
+<li><strong><code>_LightTexture0</code> 是衰减纹理；用了 cookie 时换成 <code>_LightTextureB0</code></strong>。</li>
+<li>🔥 <strong>"只关心对角线"的真相</strong>：<strong>采样 UV 是 <code>(d², d²)</code>，u 和 v 永远相等</strong> → <strong>永远落在那条对角线上</strong>，<strong>其它区域根本用不到</strong>——<strong>本质是"一维查找表"借用了二维纹理的硬件采样</strong>。</li>
+<li><strong>(0,0) = 光源位置（最强）</strong>，<strong>(1,1) = 归一化后的最远距离（为 0）</strong>；⚠️ <strong><code>lightCoord</code> 是"光源空间 + 归一化到 [0,1]"，不是世界空间的米</strong>。</li>
+<li><strong>两行核心代码</strong>：<code>mul(_LightMatrix0, float4(worldPos, 1)).xyz</code>（<strong>齐次坐标补 w=1，世界→光源空间</strong>）+ <code>tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL</code>（<strong>距离平方当 UV → 采样 → 取通道</strong>）。</li>
+<li>🔥 <strong>为什么非要用"距离平方"</strong>：<strong>这段代码每个像素执行一次，1080p 就是 200 万次</strong>，<strong>还要乘上"每盏灯一个 Pass"</strong>——<strong>省一次 <code>sqrt</code> 是千万次量级的节省，不是微优化</strong>。</li>
+<li><strong><code>UNITY_ATTEN_CHANNEL</code> 是屏蔽平台差异的宏</strong>（衰减值存在哪个通道随平台/格式变），<strong>"一份代码处处能跑"</strong>。</li>
+<li>⚠️ <strong>自己用公式算衰减的三个坑</strong>：<strong><code>1.0/d</code> 在 d→0 时爆炸</strong>（要加分母保护，如 <code>1/(1+d)</code>）、<strong><code>1/d</code> 其实不是"线性"</strong>（真正的线性是 <code>1 - d/range</code>，会真正归零）、<strong>完全没考虑光的范围</strong>。</li>
+<li>🔥 <strong>"离开范围突然全黑"的灵异现象</strong>：<strong>渐变是公式给的，突变是引擎剔除给的</strong>（<strong>范围内才执行 Additional Pass</strong>）——<strong>两套逻辑打架，你算得再准也管不了"引擎要不要调用你"</strong>。</li>
+<li>⚠️ <strong>光源范围、聚光灯朝向、张开角度在 Shader 里拿不到内置变量</strong>（<strong>全被烤进衰减纹理了</strong>），<strong>只能用 C# 脚本一个个传</strong>——<strong>作者的评价是"灵活性很低"</strong>。<strong>这就是 Unity 用"灵活性"换"性能 + 一致性"的妥协。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_33.html" rel="noopener noreferrer">上一篇：三种光源在前向渲染中的处理</a>　·　<a href="posts-draft_unity_shader_35.html" rel="noopener noreferrer">下一篇：阴影映射与阴影投射</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_35.html">‹ <!-- -->Unity Shader 入门精要 · 35｜阴影映射与阴影投射</a><a href="posts-draft_unity_shader_33.html">Unity Shader 入门精要 · 33｜三种光源在前向渲染中的处理<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,317 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 49｜后处理基类与亮度、饱和度、对比度 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_49"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 49｜后处理基类与亮度、饱和度、对比度</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 49 段 · 原书第 12 章《屏幕后处理效果》</p>
+<h2>12.1（续）CheckShaderAndCreateMaterial 的完整逻辑</h2>
+<pre><code class="language-csharp">protected Material CheckShaderAndCreateMaterial(Shader shader, Material material) {
+    if (shader == null) {
+        return null;
+    }
+
+    if (shader.isSupported &amp;&amp; material &amp;&amp; material.shader == shader)
+        return material;
+
+    if (!shader.isSupported) {
+        return null;
+    } else {
+        material = new Material(shader);
+        material.hideFlags = HideFlags.DontSave;
+        if (material)
+            return material;
+        else
+            return null;
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>CheckShaderAndCreateMaterial 函数接受两个参数，第一个参数指定了该特效需要使用的 Shader，第二个参数则是用于后期处理的材质。</strong><br>
+<strong>该函数首先检查 Shader 的可用性，检查通过后就返回一个使用了该 Shader 的材质，否则返回 null。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个函数只有十几行，但它把"懒加载 + 缓存 + 防御"三件事一次做完了，我逐行拆</strong>：</p>
+<blockquote>
+<p><strong>第 1 步：<code>if (shader == null) return null;</code></strong> → <strong>"你连 Shader 都没给我，那就没有。"</strong><br>
+<strong>第 2 步：<code>if (shader.isSupported &amp;&amp; material &amp;&amp; material.shader == shader) return material;</code></strong> → <strong>"Shader 支持，且我已经有材质了，而且这材质用的正是这个 Shader" → 直接返回旧的。</strong><br>
+<strong>第 3 步：<code>if (!shader.isSupported) return null;</code></strong> → <strong>"Shader 在这个平台不支持" → 没有。</strong><br>
+<strong>第 4 步：<code>new Material(shader)</code> + <code>DontSave</code></strong> → <strong>"那现场造一个。"</strong></p>
+</blockquote>
+<p>📌 <strong>关键是第 2 步——它才是"缓存"</strong>：</p>
+<blockquote>
+<p><strong>因为调用方（我们后面会写的那个 <code>material</code> 属性）</strong>每次访问都会调用这个函数** —— <strong>看上去像是"每次都要新建材质"，非常浪费。</strong><br>
+<strong>但有了第 2 步，</strong>第一次之后就直接返回旧的** → <strong>所以实际上只 <code>new</code> 了一次。</strong><br>
+📌 <strong>这叫"懒加载（lazy initialization）+ 缓存"</strong>：<strong>不用的时候不创建，用了就只创建一次。</strong><br>
+🎯 <strong>为什么不在 <code>Start</code> 里直接 <code>new</code>？</strong> 因为<strong>"这个材质到底需不需要"要等运行到才知道</strong>（<strong>比如平台不支持，那创建了也是白费</strong>）。<strong>懒加载把"创建时机"推到了"真正需要的那一刻"。</strong></p>
+</blockquote>
+<p>⚠️ <strong><code>material.hideFlags = HideFlags.DontSave;</code> 这一行很短，但特别重要</strong>：</p>
+<blockquote>
+<p><strong>它告诉 Unity："这个材质是运行时临时造的，</strong>别把它存进场景文件<strong>。"</strong><br>
+<strong>如果你不写</strong>：<strong>下次保存场景时，Unity 可能把这个"代码造出来的临时材质"一起序列化进 <code>.unity</code> 文件</strong> → <strong>场景文件越来越臃肿</strong> → <strong>而且下次打开时，它会变成一个"多出来的、莫名其妙的材质"</strong> → <strong>再叠加你的代码又造一个新的</strong> → <strong>越攒越多。</strong><br>
+📌 <strong>所以"代码创建的临时对象"基本都要配 <code>HideFlags.DontSave</code></strong>（<strong><code>new Material</code>、<code>new Texture2D</code>、<code>new RenderTexture</code> 都算</strong>）。<br>
+🎯 <strong>这是"编辑器友好"的一条硬规矩</strong>：<strong>凡是"不该被保存的东西"，都要明确告诉 Unity"别保存我"。</strong></p>
+</blockquote>
+<hr>
+<h2>12.2 调整屏幕的亮度、饱和度和对比度</h2>
+<blockquote>
+<p>在 12.1 节中，我们了解了实现屏幕后处理特效的技术原理。<strong>在本节中，我们就小试牛刀来实现一个非常简单的屏幕特效——调整屏幕的亮度、饱和度和对比度。</strong><br>
+在本节结束后，我们将得到类似图 12.1 中的效果。</p>
+<p>为此，我们需要进行如下准备工作。<br>
+（1）新建场景 <strong>Scene_12_2</strong>，去掉天空盒子。<br>
+（2）<strong>把 <code>Assets/Textures/Chapter12/Sakura0.jpg</code> 拖曳到场景中，并调整它的位置使它填充整个场景。注意，Sakura0.jpg 的纹理类型已被设置为 Sprite，因此可以直接拖曳到场景中。</strong><br>
+（3）新建一个脚本 <strong>BrightnessSaturationAndContrast.cs</strong>，<strong>把该脚本拖曳到摄像机上</strong>。<br>
+（4）新建一个 Unity Shader <strong>Chapter12-BrightnessSaturationAndContrast</strong>。</p>
+</blockquote>
+<p>📌 <strong>第（2）步那个"Sprite 可以直接拖进场景填充全屏"，是个很实用的小技巧</strong>：</p>
+<blockquote>
+<p><strong>普通 Texture（<code>Default</code> 类型）拖进场景是不能直接用的</strong>（<strong>它只是一个"贴图资源"，不是"场景物体"</strong>）。<br>
+<strong>而 <code>Sprite</code> 类型的图，拖进场景会自动生成一个 <code>SpriteRenderer</code></strong>，<strong>再把它缩放铺满摄像机视野就行。</strong><br>
+📌 <strong>所以"想快速摆一张全屏背景图"时，把纹理类型改成 <code>Sprite</code> 是最省事的路子</strong> —— <strong>省去"建 Quad、建材质、拖贴图" 一大堆步骤。</strong><br>
+🎯 <strong>第（3）步"拖到摄像机上"就是上一段说的那个前提</strong> —— <strong><code>OnRenderImage</code> 只对付在摄像机上的脚本生效。</strong></p>
+</blockquote>
+<h3>脚本部分</h3>
+<blockquote>
+<p>我们首先来编写 BrightnessSaturationAndContrast.cs 脚本。打开该脚本，并进行如下修改。<br>
+（1）首先，继承 12.1 节中创建的基类：</p>
+</blockquote>
+<pre><code class="language-csharp">public class BrightnessSaturationAndContrast : PostEffectsBase {
+</code></pre>
+<blockquote>
+<p>（2）声明该效果需要的 Shader，并据此创建相应的材质：</p>
+</blockquote>
+<pre><code class="language-csharp">public Shader briSatConShader;
+private Material briSatConMaterial;
+public Material material {
+    get {
+        briSatConMaterial = CheckShaderAndCreateMaterial(briSatConShader, briSatConMaterial);
+        return briSatConMaterial;
+    }
+}
+</code></pre>
+<blockquote>
+<p>在上述代码中，<strong>briSatConShader 是我们指定的 Shader</strong>，对应了后面将会实现的 Chapter12-BrightnessSaturationAndContrast。<strong>briSatConMaterial 是创建的材质，我们提供了名为 material 的材质来访问它，material 的 get 函数调用了基类的 CheckShaderAndCreateMaterial 函数来得到对应的材质。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个 <code>material</code> 属性的写法（"每次 get 都调一次检查函数"）看着别扭，但它正是"懒加载"的标准用法</strong>：</p>
+<blockquote>
+<p><strong><code>get</code> 里面永远是同两行</strong>：<strong>"调检查函数 → 返回结果"</strong>。<br>
+<strong>因为检查函数内部有缓存判断</strong>（<strong>上一段第 2 步</strong>），<strong>所以"第一次 get 时创建，之后 get 时直接拿旧的"。</strong><br>
+📌 <strong>这种写法的好处是</strong>：<strong>你在 <code>OnRenderImage</code> 里可以放心地写 <code>material.SetFloat(...)</code></strong>，<strong>完全不用管"材质有没有被创建"</strong> —— <strong><code>get</code> 会替你搞定。</strong><br>
+🎯 <strong>而"为什么把材质设成 <code>private</code>、只暴露 <code>material</code> 属性"</strong> → <strong>是为了"强制所有人只能通过这个入口拿材质"</strong>，<strong>这样"检查"就不可能被绕过。</strong><br>
+⚠️ <strong>这是个"用语言特性来保证正确性"的小技巧</strong> —— <strong>比"写个注释提醒大家别忘了检查"可靠得多。</strong></p>
+<p>（3）我们还在脚本中提供了调整亮度、饱和度和对比度的参数：</p>
+</blockquote>
+<pre><code class="language-csharp">[Range(0.0f, 3.0f)]
+public float brightness = 1.0f;
+
+[Range(0.0f, 3.0f)]
+public float saturation = 1.0f;
+
+[Range(0.0f, 3.0f)]
+public float contrast = 1.0f;
+</code></pre>
+<blockquote>
+<p><strong>我们利用 Unity 提供的 Range 属性为每个参数提供了合适的变化区间。</strong></p>
+</blockquote>
+<p>📌 <strong><code>Range(0.0f, 3.0f)</code> 这个"0 到 3"很有讲究，我解释一下为什么不是"0 到 1"</strong>：</p>
+<blockquote>
+<p><strong>1.0 是"原样"</strong>（<strong>不改变</strong>）。<br>
+<strong>小于 1</strong> → <strong>减弱</strong>（<strong>变暗、去色、变灰</strong>）。<br>
+<strong>大于 1</strong> → <strong>增强</strong>（<strong>变亮、过饱和、加强对比</strong>）。<br>
+📌 <strong>所以 0~1 只是"减弱"的那一半</strong>，<strong>而"过饱和/过亮"这种风格化的用法，需要 &gt;1 的空间。</strong><br>
+🎯 <strong>但注意：&gt;1 不代表"一定能超出 1"</strong> —— <strong>因为最终颜色会被"截断在 0~1"（除非开了 HDR）</strong>，<strong>所以"过饱和"实际上是"某些通道被推到 1、另一些被压低"，颜色变得更"艳"但会丢细节。</strong></p>
+<p>（4）最后，我们定义 OnRenderImage 函数来进行真正的特效处理：</p>
+</blockquote>
+<pre><code class="language-csharp">void OnRenderImage(RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        material.SetFloat("_Brightness", brightness);
+        material.SetFloat("_Saturation", saturation);
+        material.SetFloat("_Contrast", contrast);
+
+        Graphics.Blit(src, dest, material);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>每当 OnRenderImage 函数被调用时，它会检查材质是否可用。如果可用，就把参数传递给材质，再调用 Graphics.Blit 进行处理；否则，直接把原图像显示到屏幕上，不做任何处理。</strong></p>
+</blockquote>
+<p>🔥 <strong>那个 <code>else { Graphics.Blit(src, dest); }</code> 是"优雅降级"的又一次体现，和第 48 段那个 <code>enabled = false</code> 是一套哲学</strong>：</p>
+<blockquote>
+<p><strong>材质不可用（平台不支持 / Shader 编译失败）时，它没有"什么都不做"</strong>（<strong>那样屏幕会黑</strong>），<strong>而是"原样复制一份"</strong>。<br>
+📌 <strong>结果就是</strong>：<strong>"特效没了，但画面正常。"</strong><br>
+🎯 <strong>这个模式值得抄下来</strong>：<strong>"每个可选功能都要有一条'原样通过'的退路。"</strong><br>
+⚠️ <strong>如果这里写成 <code>if (material != null) {...}</code> 然后没有 <code>else</code></strong> → <strong>材质为 null 时 <code>OnRenderImage</code> 什么都不做</strong> → <strong><code>dest</code> 没被写入</strong> → <strong>屏幕可能是黑的、或者残留上一帧</strong>。<strong>这个 Bug 极其隐蔽，因为"在不支持的平台上才会出现"。</strong></p>
+</blockquote>
+<p>📌 <strong>注意 <code>SetFloat("_Brightness", ...)</code> 是按"名字"传值的</strong> —— <strong>和 <code>SetTexture("_MainTex", ...)</code> 是同一套机制</strong>。</p>
+<blockquote>
+<p><strong>所以 Shader 里必须声明同名变量</strong>（<strong><code>_Brightness</code>、<code>_Saturation</code>、<code>_Contrast</code></strong>），<strong>否则"悄悄什么都不做"。</strong><br>
+🎯 <strong>这就是为什么书里后面要专门说"Properties 里的声明其实可以省略"</strong> —— <strong>真正起作用的是"CG 代码块里的变量声明 + 脚本的 SetFloat"，而 <code>Properties</code> 只是给"材质面板"看的。</strong></p>
+</blockquote>
+<h3>Shader 部分</h3>
+<blockquote>
+<p>下面，我们来实现 Shader 的部分。打开 Chapter12-BrightnessSaturationAndContrast，进行如下修改。<br>
+（1）我们首先需要声明本例使用的各个属性：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _Brightness ("Brightness", Float) = 1
+    _Saturation("Saturation", Float) = 1
+    _Contrast("Contrast", Float) = 1
+}
+</code></pre>
+<blockquote>
+<p>在 12.1 节中，我们提到 <strong>Graphics.Blit(src, dest, material) 将把第一个参数传递给 Shader 中名为 _MainTex 的属性。因此，我们必须声明一个名为 _MainTex 的纹理属性。</strong><br>
+<strong>除此之外，我们还声明了用于调整亮度、饱和度和对比度的属性。这些值将会由脚本传递而得。</strong><br>
+<strong>事实上，我们可以省略 Properties 中的属性声明，Properties 中声明的属性仅仅是为了显示在材质面板中，但对于屏幕特效来说，它们使用的材质都是临时创建的，我们也不需要去材质面板上调整参数，而是直接从脚本传递给 Unity Shader。</strong></p>
+</blockquote>
+<p>🔥 <strong>"Properties 可以完全省略"——这句话听起来像个冷知识，但它揭示了 Shader 的"三层结构"</strong>：</p>
+<blockquote>
+<p><strong>第一层：<code>Properties</code></strong> → <strong>只负责"让材质面板显示滑条"</strong>（<strong>给人看的</strong>）。<br>
+<strong>第二层：CG 代码块里的变量声明</strong>（<code>sampler2D _MainTex; half _Brightness;</code>）→ <strong>这才是"Shader 真正能读到的变量"</strong>（<strong>给 GPU 用的</strong>）。<br>
+<strong>第三层：脚本 <code>SetFloat</code> / <code>SetTexture</code></strong> → <strong>负责"往第二层里填值"</strong>。<br>
+📌 <strong>所以"面板上报错"和"运行时取值"是两套独立的机制</strong>：<strong><code>Properties</code> 写了但 CG 里没声明 → 面板能看到滑条，但 Shader 读不到；CG 里声明了但 <code>Properties</code> 没写 → 面板看不到滑条，但脚本 <code>SetFloat</code> 照样能传进去。</strong><br>
+🎯 <strong>这对"屏幕后处理"特别有意义</strong>：<strong>材质是代码临时创建的、参数是代码传的</strong> → <strong><code>Properties</code> 纯粹是"多余的仪式"</strong>。<strong>书里保留它，是为了"看起来像个正常 Shader"、也方便调试时手动改值。</strong><br>
+⚠️ <strong>但对"要给美术用的材质"就完全相反</strong> —— <strong><code>Properties</code> 必须写，否则美术在面板上调不了任何东西。</strong></p>
+<p>（2）定义用于屏幕后处理的 Pass：</p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    Pass {
+        ZTest Always Cull Off ZWrite Off
+</code></pre>
+<blockquote>
+<p><strong>屏幕后处理实际上是在场景中绘制了一个与屏幕同宽同高的四边形面片，为了防止它对其他物体产生影响，我们需要设置相关的渲染状态。在这里，我们关闭了深度写入，是为了防止它"挡住"在其后面的被渲染的物体。</strong><br>
+<strong>例如，如果当前的 OnRenderImage 函数在所有不透明的 Pass 执行完毕后立即被调用，不关闭深度写入就会影响后面透明的 Pass 的渲染。</strong><br>
+<strong>这些状态设置可以认为是用于屏幕后处理的 Shader 的"标配"。</strong></p>
+</blockquote>
+<p>🔥 <strong>"屏幕后处理实际是画了一个和屏幕同宽同高的四边形"——这句话点破了整个技术的实现方式，我把它讲透</strong>：</p>
+<blockquote>
+<p><strong><code>Graphics.Blit</code> 内部做的事，就是</strong>"画一个全屏的四边形（其实是一个覆盖全屏的三角形/矩形），然后拿你的材质去着色它"<strong>。<br>
+<strong>所以屏幕后处理 Shader 的"几何"永远是"那一个全屏方片"</strong> —— <strong>这解释了为什么它的顶点着色器那么简单</strong>（</strong>不需要处理"各种模型"，只需要"把方片铺到屏幕上、把 UV 传下去"<strong>）。<br>
+📌 <strong>也解释了为什么它"能影响整屏"</strong> —— <strong>因为它画的东西"盖住了整屏"。</strong><br>
+🎯 <strong>一句话</strong>：</strong>"屏幕后处理 = 拿屏幕当贴图，贴到一个全屏方片上，再用 Shader 加工这个方片。"**</p>
+</blockquote>
+<p>📌 <strong>那三个状态设置，正好对应"三个别去干扰别人"的诉求</strong>：</p>
+<blockquote>
+<p><strong><code>ZTest Always</code></strong> → <strong>"不管深度，永远画"</strong> —— <strong>因为它必须"盖在最上面"</strong>；<strong>如果按正常深度测试，它可能被场景物体的深度"挡住"，直接消失。</strong><br>
+<strong><code>ZWrite Off</code></strong> → <strong>"别写深度"</strong> —— <strong>否则这个"假方片"会把自己的深度写进去</strong>，<strong>导致后面渲染的透明物体"被它挡住"</strong>（<strong>书里那句话就是在说这个</strong>）。<br>
+<strong><code>Cull Off</code></strong> → <strong>"两面都画"</strong> —— <strong>因为"全屏方片"的朝向不保证</strong>（<strong>有些平台 Blit 生成的方片是反的</strong>），<strong>关掉剔除最保险。</strong><br>
+🎯 <strong>所以"标配"这三个，</strong> <strong>每一个都是"别给后面的渲染添麻烦"</strong> —— <strong>不是抄来的习惯，是"事后修 Bug"修出来的经验。</strong></p>
+<p>（3）为了在代码中访问各个属性，我们需要在 CG 代码块中声明对应的变量：</p>
+</blockquote>
+<pre><code class="language-hlsl">sampler2D _MainTex;
+half _Brightness;
+half _Saturation;
+half _Contrast;
+</code></pre>
+<blockquote>
+<p>（4）定义顶点着色器。<strong>屏幕特效使用的顶点着色器代码通常都比较简单，我们只需要进行必需的顶点变换，更重要的是，我们需要把正确的纹理坐标传递给片元着色器，以便对屏幕图像进行正确的采样：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    half2 uv : TEXCOORD0;
+};
+
+v2f vert(appdata_img v) {
+    v2f o;
+
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uv = v.texcoord;
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>在上面的顶点着色器中，<strong>我们使用了 Unity 内置的 appdata_img 结构体作为顶点着色器的输入，读者可以在 UnityCG.cginc 中找到该结构体的声明，它只包含了图像处理时必需的顶点坐标和纹理坐标等变量。</strong></p>
+</blockquote>
+<p>📌 <strong><code>appdata_img</code> 是"屏幕后处理专用"的最小结构，和第 47 段那个 <code>appdata_base</code> 是一对</strong>：</p>
+<blockquote>
+<p><strong><code>appdata_base</code></strong>：<strong><code>vertex</code> + <code>normal</code> + <code>texcoord</code></strong>（<strong>画"真实物体"用</strong>）。<br>
+<strong><code>appdata_img</code></strong>：<strong><code>vertex</code> + <code>texcoord</code></strong>（<strong>没有法线！</strong>）—— <strong>因为"处理一张图"根本不需要法线</strong>。<br>
+📌 <strong>为什么要在乎这个"省一个法线"？</strong> 因为<strong>顶点属性是有带宽成本的</strong>：<strong>每个顶点多传 3 个 float，几百万次的 Blit 就是可观的开销。</strong><br>
+🎯 <strong>Unity 提供 <code>appdata_img</code>，就是在说</strong>：<strong>"这种场景下，别多传没用的东西。"</strong> <strong>这也呼应了本书反复出现的"别浪费寄存器/带宽"的主线。</strong></p>
+<p>（5）接着，我们实现了用于调整亮度、饱和度和对比度的片元着色器：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed4 renderTex = tex2D(_MainTex, i.uv);
+
+    // Apply brightness
+    fixed3 finalColor = renderTex.rgb * _Brightness;
+
+    // Apply saturation
+    fixed luminance = 0.2125 * renderTex.r + 0.7154 * renderTex.g + 0.0721 * renderTex.b;
+    fixed3 luminanceColor = fixed3(luminance, luminance, luminance);
+    finalColor = lerp(luminanceColor, finalColor, _Saturation);
+
+    // Apply contrast
+    fixed3 avgColor = fixed3(0.5, 0.5, 0.5);
+    finalColor = lerp(avgColor, finalColor, _Contrast);
+
+    return fixed4(finalColor, renderTex.a);
+}
+</code></pre>
+<blockquote>
+<p>首先，我们得到对原屏幕图像（存储在 _MainTex 中）的采样结果 renderTex。<br>
+<strong>然后，利用 _Brightness 属性来调整亮度。亮度的调整非常简单，我们只需要把原颜色乘以亮度系数 _Brightness 即可。</strong><br>
+<strong>然后，我们计算该像素对应的亮度值（luminance），这是通过对每个颜色分量乘以一个特定的系数再相加得到的。</strong><br>
+<strong>我们使用该亮度值创建了一个饱和度为 0 的颜色值，并使用 _Saturation 属性在其和上一步得到的颜色之间进行插值，从而得到希望的饱和度颜色。</strong><br>
+<strong>对比度的处理类似，我们首先创建一个对比度为 0 的颜色值（各分量均为 0.5），再使用 _Contrast 属性在其和上一步得到的（颜色）……</strong></p>
+</blockquote>
+<p>🔥 <strong>这三步"调色"，每一步都只有一两行，但背后各有道理，我逐个讲</strong>：</p>
+<p><strong>第一步：亮度 = 乘一个系数</strong></p>
+<blockquote>
+<p><strong><code>rgb * _Brightness</code></strong> —— <strong><code>1.0</code> 原样、<code>0.5</code> 变暗、<code>2.0</code> 变亮。</strong><br>
+📌 <strong>为什么是"乘"不是"加"？</strong> 因为<strong>"乘"是"按比例缩放"，符合"亮度"的直觉</strong>（<strong>暗的地方和亮的地方，一起放大/缩小</strong>）；<strong>"加"会让"纯黑变成灰"，整体发雾。</strong><br>
+🎯 <strong>这也是为什么"亮度"参数在 0 附近会"全黑"</strong> —— <strong>因为乘 0 就是黑。</strong></p>
+</blockquote>
+<p><strong>第二步：饱和度 = 朝"灰度"靠拢或远离</strong></p>
+<blockquote>
+<p><strong>先算灰度 <code>luminance</code>，再 <code>lerp(灰度, 原色, _Saturation)</code></strong>：<br>
+<strong><code>_Saturation = 0</code></strong> → <strong>完全是灰度</strong>（<strong>去色，像黑白照片</strong>）。<br>
+<strong><code>_Saturation = 1</code></strong> → <strong>完全是原色</strong>（<strong>不变</strong>）。<br>
+<strong><code>_Saturation = 2</code></strong> → <strong>"远离灰度"</strong> → <strong>颜色更艳</strong>（<strong>但会溢出截断，细节丢失</strong>）。<br>
+📌 <strong>所以"饱和度"的本质是</strong>：<strong>"这个颜色离'灰'有多远"</strong> —— <strong>越远越艳，越近越灰。</strong><br>
+🎯 <strong>这个 <code>lerp</code> 的写法非常经典</strong>，<strong>几乎所有"调色"代码都是这个套路</strong>（<strong>先找一个"基准"，再在"基准"和"目标"之间插值</strong>）。</p>
+</blockquote>
+<p>⚠️🔥 <strong>那三个系数 <code>0.2125 / 0.7154 / 0.0721</code> 不是随便写的，这是本节最值得记的"冷知识"</strong>：</p>
+<blockquote>
+<p><strong>它们是"人眼感知权重"</strong>（<strong>业界叫 Rec.709 亮度系数</strong>）：<br>
+<strong>绿色 0.7154（最高）</strong> → <strong>因为人眼对绿光最敏感</strong>。<br>
+<strong>红色 0.2125（中等）</strong>。<br>
+<strong>蓝色 0.0721（最低）</strong> → <strong>因为人眼对蓝光最迟钝</strong>。<br>
+📌 <strong>所以"灰度"不是 <code>(r+g+b)/3</code></strong> —— <strong>如果你用平均法</strong>，<strong>一张"纯蓝"和一张"纯绿"会被算成同样亮</strong>，<strong>但人眼觉得"绿亮得多"</strong> → <strong>转成黑白后，绿色物体"太暗了"，看着不对劲。</strong><br>
+🎯 <strong>用加权系数，才是"人眼看到的亮度"</strong> —— <strong>这也是为什么"黑白照片里，蓝天往往显得很暗、草地却显得很亮"</strong>（<strong>因为相机也用了类似的权重</strong>）。</p>
+</blockquote>
+<p><strong>第三步：对比度 = 以"中灰"为支点拉伸</strong></p>
+<blockquote>
+<p><strong><code>lerp(fixed3(0.5,0.5,0.5), finalColor, _Contrast)</code></strong>：<br>
+<strong><code>_Contrast = 0</code></strong> → <strong>整屏变成 0.5 的灰</strong>（<strong>"对比度为 0"，什么都没有</strong>）。<br>
+<strong><code>_Contrast = 1</code></strong> → <strong>原样</strong>。<br>
+<strong><code>_Contrast = 2</code></strong> → <strong>"离中灰更远"</strong> → <strong>暗的更暗、亮的更亮</strong>（<strong>对比更强</strong>）。<br>
+📌 <strong>为什么支点是 <code>0.5</code>（中灰）？</strong> 因为<strong>"对比度"的直觉是"让亮的更亮、暗的更暗，但中间的'中灰'不动"</strong> —— <strong><code>0.5</code> 就是那个"不动的支点"。</strong><br>
+🎯 <strong>如果支点选 0</strong> → <strong>整屏会"整体变亮"</strong>（<strong>因为 0 是黑，所有颜色都在"远离黑"</strong>）；<strong>选 1</strong> → <strong>整体变暗</strong>。<strong>所以 0.5 是"纯粹只改对比、不改整体亮度"的唯一选择。</strong><br>
+⚠️ <strong>这也是"先调亮度再调对比"和"先对比再亮度"结果不同的原因</strong> —— <strong>因为对比度的支点是"固定的 0.5"，它不随亮度变化而移动。</strong> <strong>书里固定用"亮度 → 饱和 → 对比"这个顺序，是个"约定"，不是唯一正确。</strong></p>
+</blockquote>
+<p>📌 <strong>最后 <code>return fixed4(finalColor, renderTex.a)</code> —— 注意它保留了原图的 alpha</strong>：</p>
+<blockquote>
+<p><strong>没有写成 <code>return fixed4(finalColor, 1)</code></strong> —— <strong>这说明"透明度信息要传下去"</strong>。<br>
+📌 <strong>为什么重要？</strong> 因为<strong>后续可能还有别的后处理要读 alpha</strong>（<strong>比如 Bloom 用它做遮罩、合成用它做混合</strong>）。<br>
+🎯 <strong>"别随手把 alpha 写成 1"是后处理的一个好习惯</strong> —— <strong>一旦丢了，后面的步骤就再也拿不回来了。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🔥 <strong><code>CheckShaderAndCreateMaterial</code> 十几行做了三件事</strong>：<strong>判空 → 缓存命中就返回旧材质 → 否则 <code>new</code> 一个</strong>；<strong>"每次 get 都调用"看似浪费，实际靠内部缓存只创建一次</strong>（<strong>懒加载</strong>）。</li>
+<li><strong>懒加载的好处</strong>：<strong>"要不要创建"要等运行到才知道</strong>（<strong>平台不支持就白创建了</strong>），<strong>把创建时机推到"真正需要的那一刻"。</strong></li>
+<li>⚠️ <strong><code>material.hideFlags = HideFlags.DontSave</code> 不能省</strong>：<strong>代码创建的临时材质若被序列化进场景文件</strong> → <strong>场景臃肿 + 下次打开多出一堆"莫名其妙的材质"</strong>；<strong><code>new Material</code>/<code>new Texture2D</code>/<code>new RenderTexture</code> 都该配它。</strong></li>
+<li>📌 <strong>"<code>Properties</code> 可以完全省略"揭示了 Shader 的三层结构</strong>：<strong><code>Properties</code> 只管"面板显示"</strong>、<strong>CG 里的变量声明才是"GPU 能读到的"</strong>、<strong>脚本 <code>SetFloat/SetTexture</code> 负责"填值"</strong>；<strong>后处理材质是临时造的、参数由代码传，所以 <code>Properties</code> 只是仪式</strong>——<strong>但"给美术用的材质"就必须写。</strong></li>
+<li><strong><code>Range(0, 3)</code> 而不是 <code>(0, 1)</code></strong>：<strong>1.0 是原样、&lt;1 是减弱、&gt;1 是增强</strong>（<strong>过饱和/过亮是风格化需求</strong>）；但 <strong>&gt;1 的颜色会被截断在 0~1，会丢细节</strong>。</li>
+<li>🔥 <strong><code>Graphics.Blit</code> 内部就是"画一个全屏方片"</strong> —— <strong>这解释了"为什么顶点着色器那么简单"</strong>（<strong>不用处理各种模型</strong>）<strong>和"为什么能影响整屏"</strong>（<strong>它盖住了整屏</strong>）。<strong>一句话：拿屏幕当贴图，贴到全屏方片上加工。</strong></li>
+<li>🔥 <strong><code>ZTest Always / Cull Off / ZWrite Off</code> 三个"标配"各有各的救命理由</strong>：<strong>Always = 必须盖在最上面（否则被深度挡住消失）</strong>、<strong>ZWrite Off = 别写深度（否则挡住后面渲染的透明物体）</strong>、<strong>Cull Off = 两面都画（方片朝向不保证）</strong>。</li>
+<li>📌 <strong><code>appdata_img</code>（vertex + texcoord，没有法线）是"屏幕后处理专用最小结构"</strong>，<strong>和第 47 段 <code>appdata_base</code>（带 normal）是一对</strong>；<strong>省一个法线就是省带宽</strong>，<strong>呼应全书"别浪费寄存器/带宽"的主线。</strong></li>
+<li>🔥 <strong>亮度 = 乘系数</strong>（<strong>乘是"按比例"，加会让纯黑发雾</strong>）。</li>
+<li>🔥 <strong>饱和度 = <code>lerp(灰度, 原色, s)</code></strong>：<strong>0 全灰、1 原样、2 过饱和</strong>；<strong>本质是"这个颜色离灰有多远"。</strong></li>
+<li>🔥🔥 <strong><code>0.2125 / 0.7154 / 0.0721</code> 是人眼感知权重（Rec.709）</strong>：<strong>绿最敏感、蓝最迟钝</strong>；<strong>用 <code>(r+g+b)/3</code> 会把"纯绿"和"纯蓝"算成一样亮，转黑白后绿色物体显得太暗、看着不对。</strong></li>
+<li>🔥 <strong>对比度 = <code>lerp(中灰 0.5, 原色, c)</code></strong>：<strong>支点 0.5 是"唯一只改对比、不改整体亮度"的选择</strong>（<strong>选 0 会整体变亮、选 1 会整体变暗</strong>）；<strong>这也解释了"先亮度后对比"和"先对比后亮度"结果不同</strong>——<strong>因为支点固定不随亮度移动。</strong></li>
+<li>⚠️ <strong><code>return fixed4(finalColor, renderTex.a)</code> 保留了 alpha</strong>——<strong>别随手写 1</strong>，<strong>后续 Bloom/合成可能要用</strong>；<strong>丢了就再也拿不回来。</strong></li>
+<li>🔥 <strong><code>else { Graphics.Blit(src, dest); }</code> 是"优雅降级"</strong>：<strong>材质不可用时"原样复制"，而不是"什么都不做"</strong>；<strong>少了这个 <code>else</code>，在不支持的平台上会黑屏/残留上一帧，而且极难复现。</strong></li>
+<li>📌 <strong><code>SetFloat("_Brightness", ...)</code> 按名字传值，Shader 里必须声明同名变量</strong>，<strong>否则"悄悄什么都不做"</strong>——<strong>和 <code>_MainTex</code> 的契约是同一套机制。</strong></li>
+<li><strong>小技巧</strong>：<strong>想快速摆全屏背景图，把纹理类型设成 <code>Sprite</code> 直接拖进场景</strong>（<strong>省去建 Quad + 材质 + 拖贴图</strong>）。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_48.html" rel="noopener noreferrer">上一篇：搭建屏幕后处理的脚本框架</a>　·　<a href="posts-draft_unity_shader_50.html" rel="noopener noreferrer">下一篇：卷积与 Sobel 边缘检测</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_50.html">‹ <!-- -->Unity Shader 入门精要 · 50｜卷积与 Sobel 边缘检测</a><a href="posts-draft_unity_shader_48.html">Unity Shader 入门精要 · 48｜搭建屏幕后处理的脚本框架<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

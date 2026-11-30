@@ -1,0 +1,251 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 25｜世界空间法线映射与渐变纹理 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_25"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 25｜世界空间法线映射与渐变纹理</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 25 段 · 原书第 7 章《基础纹理》</p>
+<h2>2. 在世界空间下计算（7.2.3 后半）</h2>
+<blockquote>
+<p>现在，我们来实现第二种方法，<strong>即在世界空间下计算光照模型。</strong><br>
+<strong>我们需要在片元着色器中把法线方向从切线空间变换到世界空间下。这种方法的基本思想是：在顶点着色器中计算从切线空间到世界空间的变换矩阵，并把它传给片元着色器。</strong><br>
+<strong>变换矩阵的计算可以由顶点的切线、副切线和法线在世界空间下的表示来得到。</strong><br>
+<strong>最后，我们只需要在片元着色器中把法线纹理中的法线方向从切线空间变换到世界空间下即可。</strong><br>
+<strong>尽管这种方法需要更多的计算，但在需要使用 Cubemap 进行环境映射等情况下，我们就需要使用这种方法。</strong></p>
+</blockquote>
+<h3>（1）结构体：把一个 3×3 矩阵拆成三个 float4</h3>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    float4 uv : TEXCOORD0;
+    float4 TtoW0 : TEXCOORD1;
+    float4 TtoW1 : TEXCOORD2;
+    float4 TtoW2 : TEXCOORD3;
+};
+</code></pre>
+<blockquote>
+<p>我们在 3.3.2 节中讲到，<strong>一个插值寄存器最多只能存储 float4 大小的变量，对于矩阵这样的变量，我们可以把它们按行拆成多个变量再进行存储。</strong><br>
+<strong>上面代码中的 TtoW0、TtoW1 和 TtoW2 就依次存储了从切线空间到世界空间的变换矩阵的每一行。</strong><br>
+<strong>实际上，对方向矢量的变换只需要使用 3×3 大小的矩阵，也就是说，每一行只需要使用 float3 类型的变量即可。但为了充分利用插值寄存器的存储空间，我们把世界空间下的顶点位置存储在这些变量的 w 分量中。</strong></p>
+</blockquote>
+<p>🔥 <strong>这就是第 23 段那条"一个语义只能装 4 个 float"的第三次实战</strong>：<br>
+- 一个 3×3 矩阵 = 3 行 × 3 个 float；<br>
+- 每行占一个 float4 的 <strong>xyz</strong>；<br>
+- <strong>剩下那个 w 别浪费</strong> → 顺手存<strong>世界坐标</strong>。<br>
+- 于是 <code>TtoW0/TtoW1/TtoW2</code> 三个 float4 就同时搬了<strong>一个矩阵 + 一个位置</strong>。</p>
+<h3>（2）顶点着色器：构建"切线→世界"矩阵</h3>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uv.xy = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+    o.uv.zw = v.texcoord.xy * _BumpMap_ST.xy + _BumpMap_ST.zw;
+
+    float3 worldPos = mul(_Object2World, v.vertex).xyz;
+    fixed3 worldNormal = UnityObjectToWorldNormal(v.normal);
+    fixed3 worldTangent = UnityObjectToWorldDir(v.tangent.xyz);
+    fixed3 worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w;
+
+    // Compute the matrix that transform directions from tangent space to world space
+    // Put the world position in w component for optimization
+    o.TtoW0 = float4(worldTangent.x,  worldBinormal.x,  worldNormal.x,  worldPos.x);
+    o.TtoW1 = float4(worldTangent.y,  worldBinormal.y,  worldNormal.y,  worldPos.y);
+    o.TtoW2 = float4(worldTangent.z,  worldBinormal.z,  worldNormal.z,  worldPos.z);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们计算了世界空间下的顶点切线、副切线和法线的矢量表示，并把它们按列摆放得到从切线空间到世界空间的变换矩阵。</strong><br>
+<strong>我们把这个矩阵的每一行分别存储在 TtoW0、TtoW1 和 TtoW2 中；并把世界空间下的顶点位置的 xyz 分量分别存储在了这些变量的 w 分量中，以便充分利用插值寄存器的存储空间。</strong></p>
+</blockquote>
+<p>（📌 <strong>怎么看懂这三行</strong>：<code>TtoW0</code> 的第一列是 <code>worldTangent.x</code>、第二列 <code>worldBinormal.x</code>、第三列 <code>worldNormal.x</code>——<strong>三行拼起来正好是"三列放了 t、b、n"</strong>，这就是第 24 段那句"<strong>切线→模型/世界按列放</strong>"。<strong>代码长得像按行存，其实是把"按列摆的矩阵"按行切开存</strong>。）</p>
+<h3>（3）片元着色器：法线从切线搬到世界</h3>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    // Get the position in world space
+    float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+    // Compute the light and view dir in world space
+    fixed3 lightDir = normalize(UnityWorldSpaceLightDir(worldPos));
+    fixed3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+
+    // Get the normal in tangent space
+    fixed3 bump = UnpackNormal(tex2D(_BumpMap, i.uv.zw));
+    bump.xy *= _BumpScale;
+    bump.z = sqrt(1.0 - saturate(dot(bump.xy, bump.xy)));
+    // Transform the normal from tangent space to world space
+    bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+
+    // ...
+}
+</code></pre>
+<blockquote>
+<p><strong>我们首先从 TtoW0、TtoW1 和 TtoW2 的 w 分量中构建世界空间下的坐标。</strong><br>
+<strong>然后，使用内置的 UnityWorldSpaceLightDir 和 UnityWorldSpaceViewDir 函数得到世界空间下的光照和视角方向。</strong><br>
+<strong>接着，我们使用内置的 UnpackNormal 函数对法线纹理进行采样和解码（需要把法线纹理的格式标识成 Normal map），并使用 _BumpScale 对其进行缩放。</strong><br>
+<strong>最后，我们使用 TtoW0、TtoW1 和 TtoW2 存储的变换矩阵把法线变换到世界空间下。这是通过使用点乘操作来实现矩阵的每一行和法线相乘得到的。</strong></p>
+</blockquote>
+<p>🔥 <strong>那三个 <code>dot</code> 就是"矩阵乘向量"的手工版</strong>：<strong>每一行点乘法线 = 法线在这个轴上的分量</strong>。作者不用 <code>mul</code> 而写 <code>dot</code>，是因为<strong>矩阵被拆在三个 float4 里了，没有现成的 float3x3 可以乘。</strong></p>
+<p><strong>两种空间的实际差别（这段很关键）：</strong></p>
+<blockquote>
+<p><strong>从视觉效果上，在切线空间下和在世界空间下计算光照几乎没有任何差别。</strong><br>
+<strong>在 Unity 4.x 版本中，在不需要使用 Cubemap 进行环境映射的情况下，内置的 Unity Shader 使用的是切线空间来进行法线映射和光照计算。</strong><br>
+<strong>而在 Unity 5.x 中，所有内置的 Unity Shader 都使用了世界空间来进行光照计算。</strong><br>
+<strong>这也是为什么 Unity 5.x 中表面着色器更容易报错，因为它们使用了更多的插值寄存器来存储变换矩阵</strong>（还有一些额外的插值寄存器是用来辅助计算雾效的，更多内容可以参见 19.2 节）。</p>
+</blockquote>
+<p>（💡 <strong>实战含义</strong>：<strong>插值寄存器是有限的（一般 8 个左右）</strong>，你多用一个 <code>TEXCOORD</code>，就少一个给别人。<strong>所以"世界空间法线映射"看着更通用，但更费插值器</strong>——这就是为什么 Unity 4 时代偏爱切线空间。）</p>
+<hr>
+<h2>7.2.4 Unity 中的法线纹理类型（为什么必须要 UnpackNormal）</h2>
+<blockquote>
+<p>上面我们提到了当把法线纹理的纹理类型标识成 Normal map 时，可以使用 Unity 的内置函数 UnpackNormal 来得到正确的法线方向。</p>
+<p><strong>当我们需要使用那些包含了法线映射的内置的 Unity Shader 时，必须把使用的法线纹理按上面的方式标识成 Normal map 才能得到正确结果</strong>（即便你忘了这么做，<strong>Unity 也会在材质面板中提醒你修正这个问题</strong>），<strong>这是因为这些 Unity Shader 都使用了内置的 UnpackNormal 函数来采样法线方向。</strong></p>
+</blockquote>
+<p><strong>那勾了 Normal map 到底发生了什么？</strong></p>
+<blockquote>
+<p>简单来说，<strong>这么做可以让 Unity 根据不同平台对纹理进行压缩（例如使用 DXT5nm 格式），再通过 UnpackNormal 函数来针对不同的压缩格式对法线纹理进行正确的采样。</strong><br>
+我们可以在 UnityCG.cginc 里找到 UnpackNormal 函数内部的实现：</p>
+</blockquote>
+<pre><code class="language-hlsl">inline fixed3 UnpackNormalDXT5nm (fixed4 packednormal)
+{
+    fixed3 normal;
+    normal.xy = packednormal.wy * 2 - 1;
+    normal.z = sqrt(1 - saturate(dot(normal.xy, normal.xy)));
+    return normal;
+}
+
+inline fixed3 UnpackNormal(fixed4 packednormal)
+{
+#if defined(UNITY_NO_DXT5nm)
+    return packednormal.xyz * 2 - 1;
+#else
+    return UnpackNormalDXT5nm(packednormal);
+#endif
+}
+</code></pre>
+<p>🔥 <strong>看 <code>packednormal.wy</code> 这一行——这就是全部秘密：</strong></p>
+<blockquote>
+<p>从代码中可以看出，<strong>在某些平台上由于使用了 DXT5nm 的压缩格式，因此需要针对这种格式对法线进行解码。</strong><br>
+<strong>在 DXT5nm 格式的法线纹理中，纹素的 a 通道（即 w 分量）对应了法线的 x 分量，g 通道对应了法线的 y 分量，而纹理的 r 和 b 通道则会被舍弃</strong>，法线的 z 分量可以由 xy 分量推导而得。</p>
+<p><strong>为什么之前的普通纹理不能按这种方式压缩，而法线就需要使用 DXT5nm 格式来进行压缩呢？</strong><br>
+<strong>这是因为，按我们之前的处理方式，法线纹理被当成一个和普通纹理无异的图，但实际上，它只有两个通道是真正必不可少的，因为第三个通道的值可以用另外两个推导出来</strong>（法线是单位向量，并且切线空间下的法线方向的 z 分量始终为正）。<br>
+<strong>使用这种压缩方法就可以减少法线纹理占用的内存空间。</strong></p>
+</blockquote>
+<p>🎯 <strong>所以那张蓝紫色法线图，一旦被标成 Normal map：</strong><br>
+- <strong>红通道被丢掉了</strong>（原本存的 x）；<br>
+- <strong>x 被搬到了 a 通道、y 留在 g 通道</strong>；<br>
+- 你用 <code>tex2D(...).rgb</code> 去解，<strong>读到的是 "a 通道 x、g 通道 y、b 通道常量"</strong> → 结果当然错。</p>
+<p><strong>另一个复选框：Create from Grayscale（高度图直接转法线）</strong></p>
+<blockquote>
+<p>当把纹理类型设置成 Normal map 后，还有一个复选框是 <strong>Create from Grayscale</strong>，那么它是做什么用的呢？<br>
+读者应该还记得在本节开始我们提到过另一种凹凸映射的方法，<strong>即使用高度图，而这个复选框就是用于从高度图中生成法线纹理的。</strong><br>
+<strong>高度图本身记录的是相对高度，是一张灰度图，白色表示相对更高，黑色表示相对更低。</strong><br>
+<strong>当我们把一张高度图导入 Unity 后，除了需要把它的纹理类型设置成 Normal map 外，还需要勾选 Create from Grayscale</strong>，这样就可以得到类似图 7.17 中的结果。然后，我们就可以把它和切线空间下的法线纹理同等对待了。</p>
+<p>当勾选了 Create from Grayscale 后，还多出了两个选项——<strong>Bumpiness 和 Filtering</strong>。<br>
+<strong>其中 Bumpiness 用于控制凹凸程度，而 Filtering 决定我们使用哪种方式来计算凹凸程度，它有两种选项：</strong><br>
+- <strong>一种是 Smooth，这使得生成后的法线纹理会比较平滑</strong>；<br>
+- <strong>另一种是 Sharp，它会使用 Sobel 滤波（一种边缘检测时使用的滤波器）来生成法线。</strong><br>
+<strong>Sobel 滤波的实现非常简单，我们只需要在一个 3×3 的滤波器中计算 x 和 y 方向上的导数，然后从中得到法线即可。</strong><br>
+<strong>具体方法是：对于高度图中的每个像素，我们考虑它与水平方向和竖直方向上的像素差，把它们的差当成该点对应的法线在 x 和 y 方向上的位移，然后使用之前提到的映射函数存储到法线纹理的 r 和 g 分量即可。</strong></p>
+</blockquote>
+<hr>
+<h2>7.3 渐变纹理（Ramp Texture）</h2>
+<blockquote>
+<p><strong>尽管在一开始，我们在渲染中使用纹理是为了定义一个物体的颜色，但后来人们发现，纹理其实可以用于存储任何表面属性。</strong><br>
+<strong>一种常见的用法就是使用渐变纹理来控制漫反射光照的结果。</strong><br>
+在之前计算漫反射光照时，我们都是<strong>使用表面法线和光照方向的点积结果与材质的反射率相乘来得到表面的漫反射光照</strong>。<strong>但有时，我们需要更加灵活地控制光照结果。</strong></p>
+</blockquote>
+<p><strong>这种技术的来历挺有意思：</strong></p>
+<blockquote>
+<p><strong>这种技术在游戏《军团要塞 2》（英文名：Team Fortress 2）中流行起来，它也是由 Valve 公司（提出半兰伯特光照技术的公司）提出来的</strong>，他们使用这种技术来渲染游戏中具有插画风格的角色。<br>
+这种技术最初由 <strong>Gooch 等人</strong>在 1998 年他们发表的一篇著名的论文<strong>《A Non-Photorealistic Lighting Model For Automatic Technical Illustration》</strong>中被提出，在这篇论文中，<strong>作者提出了一种基于冷到暖色调（cool-to-warm tones）的着色技术，用来得到一种插画风格的渲染效果。</strong><br>
+<strong>使用这种技术，可以保证物体的轮廓线相比于之前使用的传统漫反射光照更加明显，而且能够提供多种色调变化。</strong><br>
+<strong>而现在，很多卡通风格的渲染中都使用了这种技术。</strong> 我们在 14.1 节中会专门学习如何编写一个卡通风格的 Unity Shader。</p>
+</blockquote>
+<p><strong>图 7.18 里三种渐变纹理的区别（这段描述很细）：</strong></p>
+<blockquote>
+<p>可以看出，<strong>使用这种方式可以自由地控制物体的漫反射光照。不同的渐变纹理有不同的特性。</strong><br>
+例如，<strong>在左边的图中，我们使用一张从紫色调到浅黄色调的渐变纹理</strong>；<br>
+<strong>而中间的图使用的渐变纹理则和《军团要塞 2》中渲染人物使用的渐变纹理是类似的，它们都是从黑色逐渐向浅灰色靠拢，而且中间的分界线部分微微发红，这是因为画家在插画中往往会在阴影处使用这样的色调</strong>；<br>
+<strong>右侧的渐变纹理则通常被用于卡通风格的渲染，这种渐变纹理中的色调通常是突变的，即没有平滑过渡，以此来模拟卡通中的阴影色块。</strong></p>
+</blockquote>
+<h3>实践</h3>
+<blockquote>
+<p>准备：<strong>Scene_7_3</strong>；<strong>RampTextureMat</strong>；<strong>Chapter7-RampTexture</strong>；<strong>向场景中拖曳一个 Suzanne 模型</strong>，并把材质赋给该模型。</p>
+</blockquote>
+<p><strong>（2）属性</strong></p>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1,1,1,1)
+    _RampTex ("Ramp Tex", 2D) = "white" {}
+    _Specular ("Specular", Color) = (1, 1, 1, 1)
+    _Gloss ("Gloss", Range(8.0, 256)) = 20
+}
+</code></pre>
+<p><strong>（6）变量</strong></p>
+<pre><code class="language-hlsl">fixed4 _Color;
+sampler2D _RampTex;
+float4 _RampTex_ST;
+fixed4 _Specular;
+float _Gloss;
+</code></pre>
+<p><strong>（8）顶点着色器：一行搞定</strong></p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.worldNormal = UnityObjectToWorldNormal(v.normal);
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+    o.uv = TRANSFORM_TEX(v.texcoord, _RampTex);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>我们使用了内置的 TRANSFORM_TEX 宏来计算经过平铺和偏移后的纹理坐标。</p>
+</blockquote>
+<p><strong>（9）片元着色器：核心就两行</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    // Use the texture to sample the diffuse color
+    fixed halfLambert = 0.5 * dot(worldNormal, worldLightDir) + 0.5;
+    fixed3 diffuseColor = tex2D(_RampTex, fixed2(halfLambert, halfLambert)).rgb * _Color.rgb;
+
+    fixed3 diffuse = _LightColor0.rgb * diffuseColor;
+
+    fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
+    fixed3 halfDir = normalize(worldLightDir + viewDir);
+    fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
+
+    return fixed4(ambient + diffuse + specular, 1.0);
+}
+</code></pre>
+<p><strong>作者的解释（这段是本节的灵魂）：</strong></p>
+<blockquote>
+<p>在上面的代码中，<strong>我们使用 6.4.3 节中提到的半兰伯特模型，通过对法线方向和光照方向的点积做一次 0.5 倍的缩放以及一个 0.5 大小的偏移来计算半兰伯特部分 halfLambert。</strong><br>
+<strong>这样，我们得到的 halfLambert 的范围被映射到了 [0,1] 之间。</strong><br>
+<strong>之后，我们使用 halfLambert 来构建一个纹理坐标，并用这个纹理坐标对渐变纹理 _RampTex 进行采样。</strong><br>
+<strong>由于 _RampTex 实际就是一个一维纹理（它在纵方向上颜色不变），因此纹理坐标的 u 和 v 方向我们都使用了 halfLambert。</strong><br>
+<strong>然后，把从渐变纹理采样得到的颜色和材质颜色 _Color 相乘，得到最终的漫反射颜色。</strong></p>
+</blockquote>
+<p>🎯 <strong>一张图说清楚这个思路</strong>：<br>
+<strong>原本</strong>：<code>漫反射亮度 = 点积 → 直接乘光色</code>（亮度是"连续渐变"的，你没法控制"暗部偏紫、亮部偏黄"）。<br>
+<strong>现在</strong>：<code>点积 → 当成 UV 坐标 → 去查一张颜色表</code> → <strong>"亮度值"变成了"在色带上的位置"</strong>。<br>
+所以：<strong>渐变纹理 = 一张"从暗到亮"的配色表</strong>，你画什么颜色，物体明暗就长什么样。<strong>这是卡通渲染的钥匙</strong>（第 14 章会正式讲）。</p>
+<p><strong>⚠️ 一个非常实用的坑：Wrap Mode 必须设成 Clamp！</strong></p>
+<blockquote>
+<p>需要注意，<strong>我们需要把渐变纹理的 Wrap Mode 设为 Clamp 模式，以防止对纹理进行采样时由于浮点数精度而造成的问题。</strong></p>
+<p>图 7.19 给出了 Wrap Mode 分别为 Repeat 和 Clamp 模式的效果对比。<br>
+<strong>可以看出，左图（使用 Repeat 模式）中在高光区域有一些黑点。</strong><br>
+<strong>这是由浮点精度造成的</strong>，当我们使用 <code>fixed2(halfLambert, halfLambert)</code> 对渐变纹理进行采样时，<strong>虽然理论上 halfLambert 的值在 [0,1] 之间，但可能会有 1.000 01 这样的值出现。</strong><br>
+<strong>如果我们使用的是 Repeat 模式，此时就会舍弃整数部分，只保留小数部分，得到的值就是 0.000 01，对应了渐变图最左边的值，即黑色。因此，就会出现图中这样在高光区域反而有黑点的问题。</strong><br>
+<strong>我们只需要把渐变纹理的 Wrap Mode 设为 Clamp 模式就可以解决这种问题。</strong></p>
+</blockquote>
+<p>🔥 <strong>这就是第 22 段"Wrap Mode"讲的机制的反面教材</strong>：<strong>Repeat 的 <code>1.00001 → 0.00001</code> 是个"跳变"</strong>，在色带上会<strong>瞬间从最亮跳到最暗</strong>——于是你看到<strong>高光处冒出黑点</strong>。<strong>这种 bug 极难从代码看出来，但一行设置就解决了。</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>世界空间法线映射</strong>：顶点里算好"切线→世界"矩阵，<strong>把一个 3×3 矩阵拆进 3 个 float4 的 xyz</strong>，<strong>w 分量顺手存世界坐标</strong>（省插值寄存器）。</li>
+<li><strong>两块空间的取舍</strong>：<strong>切线空间省插值寄存器</strong>（Unity 4 时代的做法）；<strong>世界空间更通用</strong>（Cubemap 映射需要），<strong>Unity 5 起内置 Shader 都改用它</strong>——代价是表面着色器更容易爆寄存器。</li>
+<li><strong>片元里那三个 <code>dot</code> 就是手工版的矩阵乘向量</strong>：<strong>每一行点乘 = 在该轴上的投影</strong>。</li>
+<li>⚠️ <strong>勾了 Normal map 就必须用 <code>UnpackNormal</code></strong>：DXT5nm 把 <strong>x 塞进 a 通道、y 留在 g 通道</strong>、r/b 全丢，<strong>z 用 <code>sqrt(1-x²-y²)</code> 推</strong>——<code>UnpackNormalDXT5nm</code> 里那句 <code>packednormal.wy</code> 就是证据。</li>
+<li><strong>Create from Grayscale 一行把高度图转成法线图</strong>（Bumpiness 控制强度，Filtering 选 Smooth / Sobel）。</li>
+<li>🎯 <strong>渐变纹理 = "把点积当 UV 去查配色表"</strong>：<code>halfLambert</code>（[0,1]）当 u、v → <code>tex2D(_RampTex, ...)</code> → 漫反射颜色。<strong>这是卡通渲染的基础</strong>。</li>
+<li>⚠️ <strong>渐变纹理的 Wrap Mode 必须 Clamp</strong>：否则 <code>1.00001 → 0.00001</code> 的跳变会让<strong>高光区冒黑点</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_24.html" rel="noopener noreferrer">上一篇：在切线空间中实现法线映射</a>　·　<a href="posts-draft_unity_shader_26.html" rel="noopener noreferrer">下一篇：用遮罩纹理控制材质细节</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_26.html">‹ <!-- -->Unity Shader 入门精要 · 26｜用遮罩纹理控制材质细节</a><a href="posts-draft_unity_shader_24.html">Unity Shader 入门精要 · 24｜在切线空间中实现法线映射<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,618 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 63｜用噪声实现消融与阴影投射 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_63"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 63｜用噪声实现消融与阴影投射</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 63 段 · 原书第 15 章《使用噪声》</p>
+<p>第 298 页，新的一章。章首那段话我很喜欢，值得抄下来：</p>
+<blockquote>
+<p>很多时候，<strong>向规则的事物里添加一些"杂乱无章"的效果往往会有意想不到的效果</strong>。而这些"杂乱无章"的效果来源就是<strong>噪声</strong>。在本章中，我们将会学习如何使用噪声来模拟各种看似"神奇"的特效。</p>
+</blockquote>
+<p><strong>"向规则的事物里添加一些杂乱无章"</strong> —— 这句话把噪声的用途说透了。</p>
+<ul>
+<li><strong>规则</strong> = 你在前面 14 章学的一切（光照、UV、深度、法线，全都是光滑连续的）；</li>
+<li><strong>杂乱无章</strong> = 噪声；</li>
+<li><strong>"意想不到的效果"</strong> = 火、水、雾、锈、裂纹、云、地形。</li>
+</ul>
+<p><strong>为什么"有噪声"和"没噪声"差别这么大？</strong> 因为<strong>真实世界从不光滑</strong>。一个完美的渐变（第 19 段的兰伯特光照）看起来像塑料玩具；<strong>加一点噪声，它立刻"旧"了、"脏"了、"活"了</strong>。这就是为什么所有看起来"高级"的效果里都有噪声。</p>
+<p>本章三节：</p>
+<blockquote>
+<p>在 15.1 节中，我们将使用<strong>一张噪声纹理来模拟火焰的消融效果</strong>。15.2 节则把噪声应用在<strong>模拟水面的波动</strong>上，从而产生<strong>波光粼粼</strong>的视觉效果。在 15.3 节中，我们会<strong>回顾 13.3 节中实现的全局雾效</strong>，并向其中<strong>添加噪声来模拟不均匀的飘渺雾效</strong>。</p>
+</blockquote>
+<p><strong>注意这三节的排列顺序，它是一个难度梯度：</strong></p>
+<table>
+<thead>
+<tr>
+<th>节</th>
+<th>噪声用在哪</th>
+<th>难度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>15.1 消融</td>
+<td><strong>决定"这个像素存不存在"</strong></td>
+<td>最简单（只影响"有没有"）</td>
+</tr>
+<tr>
+<td>15.2 水波</td>
+<td><strong>决定"法线朝哪"</strong>（再用它去扰动反射/折射）</td>
+<td>中等（影响"长什么样"）</td>
+</tr>
+<tr>
+<td>15.3 雾</td>
+<td><strong>决定"密度"</strong></td>
+<td>中等偏难（要接 13.3 的框架）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>从"存不存在" → "长什么样" → "有多浓"，噪声的介入点越来越"深"。</strong> 这个梯度安排得很好。</p>
+<hr>
+<h2>一、消融效果长什么样，为什么需要它</h2>
+<blockquote>
+<p>消融（dissolve）效果<strong>常见于游戏中的角色死亡、地图烧毁</strong>等效果。在这些效果中，消融往往从<strong>不同的区域开始</strong>，并向<strong>看似随机的方向扩张</strong>，最后<strong>整个物体都将消失不见</strong>。</p>
+</blockquote>
+<p>三个关键词：<strong>不同区域开始</strong>、<strong>看似随机的方向</strong>、<strong>整个物体消失</strong>。</p>
+<p><strong>为什么游戏需要它？</strong></p>
+<ul>
+<li><strong>角色死亡</strong>：直接"啪"地消失太生硬；让它<strong>从脚开始烧掉/化掉</strong>，玩家能接受；</li>
+<li><strong>地图烧毁</strong>：一张纸烧过、地面塌陷，都靠它；</li>
+<li><strong>传送/召唤</strong>：物体从下往上"溶解"再"重组"；</li>
+<li><strong>Boss 二阶段</strong>：外壳烧掉、露出里面。</li>
+</ul>
+<p><strong>图 15.1</strong>（书页 298）是一个黑色立方体在一个房间角落里，<strong>侧面被"啃"掉了一块，边缘是红橙色的</strong>，旁边还露出 Inspector 面板（<code>Burn Amount 0.5</code>、<code>Burn Line Width 0.13</code>）。</p>
+<p><strong>注意图里那个立方体是"黑洞洞的"</strong> —— 你能看到<strong>它的内部</strong>。这一点很重要，下面 <code>Cull Off</code> 那里会用到。</p>
+<hr>
+<h2>二、原理：噪声纹理 + 透明度测试</h2>
+<p>作者把原理压成了一句话：</p>
+<blockquote>
+<p>要实现图 15.1 中的效果，原理非常简单，概括来说就是<strong>噪声纹理 + 透明度测试</strong>。我们使用对噪声纹理采样的结果和某个控制消融程度的阈值比较，<strong>如果小于阈值，就使用 <code>clip</code> 函数把它对应的像素裁剪掉</strong>，这些部分就对应了图中被"烧毁"的区域。而<strong>镂空区域边缘的烧焦效果</strong>则是将<strong>两种颜色混合，再用 <code>pow</code> 函数处理后，与原纹理颜色混合后的结果</strong>。</p>
+</blockquote>
+<p><strong>这句话有两个部分，我分开讲。</strong></p>
+<h3>第一部分：<code>clip</code> —— 第 8 章"透明度测试"的复活</h3>
+<p><strong>回忆第 27 段（8.2 透明度测试）</strong>：我们当时是这样"挖洞"的：</p>
+<pre><code class="language-hlsl">clip(texColor.a - _Cutoff);
+</code></pre>
+<p>意思是：<strong>alpha 小于 <code>_Cutoff</code> 的像素，直接扔掉（discard），连深度都不写。</strong></p>
+<p><strong>现在把 <code>texColor.a</code> 换成"噪声值"：</strong></p>
+<pre><code class="language-hlsl">clip(burn.r - _BurnAmount);
+</code></pre>
+<p><strong>看，一模一样。只是"谁决定这个像素存不存在"从"Alpha 通道"换成了"噪声纹理"。</strong></p>
+<blockquote>
+<p>🔥 <strong>这是本段最核心的一招：把"alpha"换成"噪声"。</strong></p>
+<ul>
+<li>用 <strong>alpha</strong> 挖洞 → 洞的形状是<strong>美术画好的</strong>（一张有透明通道的图）；</li>
+<li>用<strong>噪声 + 一个阈值</strong>挖洞 → 洞的形状是<strong>"噪声值低于阈值的所有地方"</strong> → <strong>而且你只要改阈值，洞就会"长大"</strong> → <strong>这就是"烧过去"的动画！</strong></li>
+</ul>
+<p><strong>一张静态噪声图，配一个从 0 拖到 1 的滑动条，就变成了"火焰蔓延"。</strong> 这不是"画了 100 帧"，这是"一个数字在变"。</p>
+</blockquote>
+<h3>为什么必须是噪声，不能是"从下往上烧"？</h3>
+<p><strong>这是个值得想的问题</strong>：如果我想让物体"从脚烧到头"，最简单的办法是：</p>
+<pre><code class="language-hlsl">clip(i.worldPos.y - _BurnAmount);     // y 低于阈值就烧掉
+</code></pre>
+<p><strong>这个也能跑，而且真的会出现"从下往上"的边界。</strong> 但它有两个问题：</p>
+<ol>
+<li><strong>边界是一条水平直线</strong> —— 干净得像切割机，不像火；</li>
+<li><strong>"烧"这件事应该有大小尺度</strong> —— 火会先啃出小洞、小洞连成大洞、大洞吞掉整片。<strong>一条直线永远没有这个过程。</strong></li>
+</ol>
+<p><strong>噪声正好提供了"多尺度"</strong>：一张分形噪声里，<strong>大块的暗区（先烧）+ 小块的暗区（后烧）</strong>同时存在。阈值一抬，先是小洞冒出来 → 连成片 → 最后剩几块"孤岛" → 全没。</p>
+<blockquote>
+<p>🎯 <strong>这就是"杂乱无章"的价值：它不是"随机"，它是"有结构的随机"。</strong> 纯 <code>random()</code> 每个像素都不一样，看起来像电视雪花；<strong>噪声是"相邻像素相似、远处不相关"</strong>，所以它看起来像<strong>自然的团块</strong>。<strong>"相关长度"就是噪声的"尺度"。</strong></p>
+</blockquote>
+<h3>第二部分：烧焦边 —— <code>t</code> 这个混合系数</h3>
+<blockquote>
+<p>而镂空区域边缘的烧焦效果则是将两种颜色混合，再用 <code>pow</code> 函数处理后，与原纹理颜色混合后的结果。</p>
+</blockquote>
+<p>代码在后面：</p>
+<pre><code class="language-hlsl">fixed t = 1 - smoothstep(0.0, _LineWidth, burn.r - _BurnAmount);
+fixed3 burnColor = lerp(_BurnFirstColor, _BurnSecondColor, t);
+burnColor = pow(burnColor, 5);
+</code></pre>
+<p><strong><code>t = 1</code> 是"最焦"，<code>t = 0</code> 是"正常"。</strong> 这个"1 -"很重要（下面细讲）。作者在书页 300 的解释是：</p>
+<blockquote>
+<p>我们想要在宽度为 <code>_LineWidth</code> 的范围内模拟一个烧焦的颜色变化，第一步就使用了 <code>smoothstep</code> 函数来计算混合系数 <code>t</code>。<strong>当 <code>t</code> 值为 1 时，表明该像素位于消融的边界处，当 <code>t</code> 值为 0 时，表明该像素为正常的模型颜色</strong>，而中间的插值则表示需要模拟一个烧焦效果。</p>
+</blockquote>
+<p><strong>所以整个效果是"三层"：</strong></p>
+<pre><code>        ...正常像素... │ ▓▓▒▒░░ 烧焦带 ░░▒▒▓▓ │ 已被 clip 掉（不存在）
+                      └── _LineWidth 那么宽 ──┘
+</code></pre>
+<ul>
+<li><strong>左边</strong>：<code>burn.r - _BurnAmount &gt; _LineWidth</code> → <code>t = 0</code> → 正常颜色；</li>
+<li><strong>中间</strong>：<code>0 &lt; burn.r - _BurnAmount &lt; _LineWidth</code> → <code>0 &lt; t &lt; 1</code> → 焦色和正常色插值；</li>
+<li><strong>右边</strong>：<code>burn.r - _BurnAmount &lt; 0</code> → <strong>被 <code>clip</code> 掉了</strong>，根本不会进到这里。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>注意那个 <code>t</code> 的"左右"是"噪声值"的左右，不是"空间"的左右。</strong> <code>burn.r</code> 小于阈值的被挖掉，<strong>紧贴着它、噪声值稍大一点的那一圈</strong>变成焦色，再往外就是正常颜色。<strong>"焦边"就是"噪声值刚刚超过阈值的那些像素"</strong> —— 一圈沿着噪声等值线走的<strong>不规则环</strong>。</p>
+</blockquote>
+<hr>
+<h2>三、准备工作：五步，第 4 步是"自己搭一个能看穿内部的房间"</h2>
+<blockquote>
+<p>（1）新建场景 <code>Scene_15_1</code>（去掉天空盒）。<br>
+（2）新建材质 <code>DissolveMat</code>。<br>
+（3）新建 Shader <code>Chapter15-Dissolve</code>。<br>
+（4）我们需要<strong>搭建一个测试消融的场景</strong>。在本书资源的实现中，我们<strong>构建了一个包含 3 面墙的房间，并放置了一个立方体</strong>。把第 2 步创建的材质拖曳给立方体。<br>
+（5）保存场景。</p>
+</blockquote>
+<p><strong>为什么是"3 面墙的房间 + 一个立方体"？</strong> 因为：</p>
+<ol>
+<li><strong>消融挖洞之后，你能"看穿"物体</strong> —— 如果物体背后是空的（虚空），你看到的就是<strong>黑色/天空盒</strong>，看不出"里面有什么"；</li>
+<li><strong>3 面墙提供了一个有纹理、有光照的"背景"</strong> —— 洞的背后有东西，你才能确认"这个洞是真的透了"；</li>
+<li><strong>立方体在角落</strong> —— 你能同时看到它的<strong>两个面</strong>，一面被烧、一面正常，<strong>对比最清楚</strong>。</li>
+</ol>
+<blockquote>
+<p>📌 <strong>这是"测试场景设计"的又一个例子</strong>（14.1 去天空盒为了看黑描边、14.2 垫纸为了像手绘、这里搭房间为了看清洞）。<strong>作者每次搭场景都不是随手摆的 —— "这个场景能验证什么"是设计出来的。</strong></p>
+</blockquote>
+<hr>
+<h2>四、Properties：七个属性，两个默认值相同（书里的小笔误）</h2>
+<pre><code class="language-hlsl">Properties {
+    _BurnAmount ("Burn Amount", Range(0.0, 1.0)) = 0.0
+    _LineWidth("Burn Line Width", Range(0.0, 0.2)) = 0.1
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _BumpMap ("Normal Map", 2D) = "bump" {}
+    _BurnFirstColor("Burn First Color", Color) = (1, 0, 0, 1)
+    _BurnSecondColor("Burn Second Color", Color) = (1, 0, 0, 1)
+    _BurnMap("Burn Map", 2D) = "white" {}
+}
+</code></pre>
+<p>作者的分工：</p>
+<blockquote>
+<p><code>_BurnAmount</code> 属性用于控制<strong>消融程度</strong>，当值为 <strong>0</strong> 时，物体为<strong>正常效果</strong>，当值为 <strong>1</strong> 时，物体会<strong>完全消融</strong>。<code>_LineWidth</code> 属性用于控制模拟烧焦效果时的<strong>线宽</strong>，它的值越大，<strong>火焰边缘的蔓延范围越广</strong>。<code>_MainTex</code> 和 <code>_BumpMap</code> 分别对应了物体<strong>原本的漫反射纹理和法线纹理</strong>。<code>_BurnFirstColor</code> 和 <code>_BurnSecondColor</code> 对应了<strong>火焰边缘的两种颜色值</strong>。<code>_BurnMap</code> 则是<strong>关键的噪声纹理</strong>。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>范围</th>
+<th>干什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_BurnAmount</code></td>
+<td><code>Range(0, 1)</code></td>
+<td><strong>消融进度</strong>（0 正常 → 1 全没）—— 这就是那个"拖滑动条"</td>
+</tr>
+<tr>
+<td><code>_LineWidth</code></td>
+<td><code>Range(0, 0.2)</code></td>
+<td><strong>焦边宽度</strong>（在噪声空间里！）</td>
+</tr>
+<tr>
+<td><code>_MainTex</code></td>
+<td>2D</td>
+<td>原漫反射纹理</td>
+</tr>
+<tr>
+<td><code>_BumpMap</code></td>
+<td>2D</td>
+<td>原法线纹理（<code>"bump"</code> 是 Unity 内置的默认法线图）</td>
+</tr>
+<tr>
+<td><code>_BurnFirstColor</code></td>
+<td>Color</td>
+<td>焦边内色</td>
+</tr>
+<tr>
+<td><code>_BurnSecondColor</code></td>
+<td>Color</td>
+<td>焦边外色</td>
+</tr>
+<tr>
+<td><code>_BurnMap</code></td>
+<td>2D</td>
+<td><strong>噪声纹理（主角）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️📌 <strong>书里的一个小笔误</strong>：<code>_BurnFirstColor</code> 和 <code>_BurnSecondColor</code> 的默认值<strong>都写成 <code>(1, 0, 0, 1)</code>（纯红）</strong>。</p>
+<p><strong>这几乎肯定是打字时复制粘贴没改。</strong> 按意图，应该是<strong>一个亮黄/橙、一个暗红</strong>（内热外冷），这样 <code>lerp</code> 才有层次。<strong>两个都红 → <code>lerp</code> 出来还是红 → 焦边没有渐变。</strong></p>
+<p><strong>你照抄的话，"焦边"会是</strong>一块纯红<strong>，看起来像涂了口红而不是烧焦。</strong> 改成 <code>(1, 0.5, 0.2)</code> + <code>(0.6, 0.1, 0)</code> 之类才有"火"的感觉。<strong>这类"默认值没改"的笔误，只能靠你自己动手时发现。</strong></p>
+<p>🔥 <strong><code>_BurnAmount</code> 的范围 <code>Range(0, 1)</code> 是被噪声值域"绑死"的</strong>：噪声纹理（灰度）的值域是 <code>[0, 1]</code>，<code>clip(burn.r - _BurnAmount)</code> 里 <code>_BurnAmount</code> 超过 1 就<strong>全被 clip 光</strong>，小于 0 就<strong>一个都不 clip</strong>。<strong>所以这个参数的范围不是"随便卡"的，是"物理上正好覆盖全部可能"。</strong> 这和第 14 章 <code>_SpecularScale</code> 卡在 0.1 是同一类"上限有理由"。</p>
+</blockquote>
+<hr>
+<h2>五、<code>Cull Off</code>：为什么消融必须双面渲染</h2>
+<pre><code class="language-hlsl">Pass {
+    Tags { "LightMode"="ForwardBase" }
+
+    Cull Off
+</code></pre>
+<blockquote>
+<p>为了得到正确的光照，我们设置了 Pass 的 <code>LightMode</code> 和 <code>multi_compile_fwdbase</code> 的编译指令。值得注意的是，我们还使用 <code>Cull</code> 命令<strong>关闭了该 Shader 的面片剔除</strong>，也就是说，<strong>模型的正⾯和背面都会被渲染</strong>。这是因为，<strong>消融会导致裸露模型内部的构造，如果只渲染正面会出现错误的结果</strong>。</p>
+</blockquote>
+<p><strong>这句话是整个 15.1 最实用的一条。</strong></p>
+<p><strong>想象一个球被烧掉一块：</strong></p>
+<ul>
+<li><strong>只画正面（<code>Cull Back</code>）</strong>：球壳被挖了个洞，<strong>洞的背后……什么都没有</strong>。因为球的内壁是"背面"，被剔除了。你透过洞看到的是<strong>后面的场景</strong>（或者背景色）——<strong>看起来像一个"贴纸被剪了个洞"，而不是"球被烧穿了"</strong>。</li>
+<li><strong>两面都画（<code>Cull Off</code>）</strong>：你能看到<strong>球的内壁</strong>，内壁也被照亮/烧焦，<strong>这才像"一个空心壳被烧开"</strong>。</li>
+</ul>
+<blockquote>
+<p>🔥 <strong>铁律：只要你会"挖洞"，就必须 <code>Cull Off</code>。</strong></p>
+<p>因为"挖洞"这个动作<strong>必然暴露内部</strong> —— 而内部的面，法线是反的，属于"背面"。<strong>你不画背面，洞就是个假洞。</strong></p>
+<p>📌 <strong>这条规律可以推广</strong>：<strong>任何会让"视线穿进物体内部"的效果，都要双面渲染</strong> —— 消融、切割（切开露出截面）、半透明（<code>Cull Off</code> + 透明混合）、玻璃、破碎。<strong>第 8 章 8.7 讲双面渲染时说的"透明物体要看到背面"，和这里是同一个道理的两种表现。</strong></p>
+</blockquote>
+<p><strong>代价是什么？</strong> <code>Cull Off</code> 会让<strong>DrawCall 的片元工作量翻倍</strong>（每个面都光栅化一次）。<strong>但消融通常只用在一两个物体上</strong>（角色、可破坏物），<strong>所以值得</strong>。</p>
+<hr>
+<h2>六、<code>v2f</code>：三个 UV + 切线空间光照方向</h2>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    float2 uvMainTex : TEXCOORD0;
+    float2 uvBumpMap : TEXCOORD1;
+    float2 uvBurnMap : TEXCOORD2;
+    float3 lightDir : TEXCOORD3;
+    float3 worldPos : TEXCOORD4;
+    SHADOW_COORDS(5)
+};
+</code></pre>
+<p><strong>为什么三个 UV 分开存，而不是一个 <code>uv</code> 用三次？</strong></p>
+<p>因为<strong>三张纹理的 <code>Tiling/Offset</code> 可以不同</strong>：</p>
+<ul>
+<li><code>_MainTex</code> 的 UV 想平铺 1 次；</li>
+<li><code>_BumpMap</code> 可能平铺 2 次（细节更密）；</li>
+<li><strong><code>_BurnMap</code> 想平铺 0.5 次</strong>（噪声要"大块"，太密就变成麻点）。</li>
+</ul>
+<p><strong>看图的 Inspector（图 15.1）就验证了：<code>Burn Map</code> 的 Tiling 是 <code>0.5 / 0.5</code></strong> —— <strong>故意把噪声放大两倍，让"火烧的团块"更大。</strong> 这是个很实用的调整：<strong>噪声的"平铺次数" = "火焰的团块大小"</strong>。</p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uvMainTex = TRANSFORM_TEX(v.texcoord, _MainTex);
+    o.uvBumpMap = TRANSFORM_TEX(v.texcoord, _BumpMap);
+    o.uvBurnMap = TRANSFORM_TEX(v.texcoord, _BurnMap);
+
+    TANGENT_SPACE_ROTATION;
+    o.lightDir = mul(rotation, ObjSpaceLightDir(v.vertex)).xyz;
+
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+
+    TRANSFER_SHADOW(o);
+
+    return o;
+}
+</code></pre>
+<p>作者的说明：</p>
+<blockquote>
+<p>顶点着色器的代码<strong>很常规</strong>。我们使用宏 <code>TRANSFORM_TEX</code> 计算了<strong>三张纹理对应的纹理坐标</strong>，再把<strong>光源方向从模型空间变换到了切线空间</strong>。最后，为了得到阴影信息，计算了<strong>世界空间下的顶点位置和阴影纹理的采样坐标</strong>（使用了 <code>TRANSFER_SHADOW</code> 宏）。</p>
+</blockquote>
+<p><strong><code>TANGENT_SPACE_ROTATION</code> 这套是第 24 段（7.2 凹凸映射）的原件</strong>：</p>
+<ul>
+<li><code>TANGENT_SPACE_ROTATION</code> 宏<strong>内部</strong>根据 <code>v.normal</code>、<code>v.tangent</code> 算出一个 <code>rotation</code> 矩阵（模型 → 切线空间）；</li>
+<li>然后用 <code>mul(rotation, ObjSpaceLightDir(v.vertex))</code> 把<strong>模型空间的光照方向</strong>转到切线空间；</li>
+<li><strong>为什么不在片元里转？</strong> 因为<strong>切线空间的光照方向对所有片元都一样</strong>（平行光），<strong>顶点算一次、插值传下去最省</strong>。第 13 章我强调过"顶点算 + 插值比片元算便宜"，这里又是同一个思路。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>一个能指出的小缺失</strong>：第 7 章 7.2 的凹凸映射有 <code>_BumpScale</code>（法线强度可调），<strong>这里没有</strong>。所以<strong>你不能调"凹凸有多强"</strong>，只能用原图的强度。<strong>做项目时通常要补一个 <code>_BumpScale</code>，然后 <code>tangentNormal.xy *= _BumpScale;</code>。</strong></p>
+</blockquote>
+<hr>
+<h2>七、<code>frag</code>：十三行，从"挖洞"到"烧焦"</h2>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 burn = tex2D(_BurnMap, i.uvBurnMap).rgb;
+
+    clip(burn.r - _BurnAmount);
+
+    float3 tangentLightDir = normalize(i.lightDir);
+    fixed3 tangentNormal = UnpackNormal(tex2D(_BumpMap, i.uvBumpMap));
+
+    fixed3 albedo = tex2D(_MainTex, i.uvMainTex).rgb;
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+    fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(tangentNormal, tangentLightDir));
+
+    fixed t = 1 - smoothstep(0.0, _LineWidth, burn.r - _BurnAmount);
+    fixed3 burnColor = lerp(_BurnFirstColor, _BurnSecondColor, t);
+    burnColor = pow(burnColor, 5);
+
+    UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+    fixed3 finalColor = lerp(ambient + diffuse * atten, burnColor, t * step(0.0001, _BurnAmount));
+
+    return fixed4(finalColor, 1);
+}
+</code></pre>
+<p>作者的解读（书页 300），我逐块对：</p>
+<blockquote>
+<p>我们首先对噪声纹理进行采样，并将采样结果和用于控制消融程度的属性 <code>_BurnAmount</code> 相减，<strong>传递给 <code>clip</code> 函数</strong>。<strong>当结果小于 0 时，该像素将会被剔除</strong>，从而不会显示到屏幕上。<strong>如果通过了测试，则进行正常的光照计算。</strong></p>
+</blockquote>
+<p><strong>第一句就定了生死。</strong> 注意这个顺序：<strong><code>clip</code> 在最前面，光照计算在后面</strong> —— 被剔除的像素<strong>根本不会算光照</strong>（这也是 <code>clip</code> 的意义：省算力 + 不写深度）。</p>
+<blockquote>
+<p>我们首先根据漫反射纹理得到材质的反射率 <code>albedo</code>，并由此计算得到环境光照，进而得到漫反射光照。</p>
+</blockquote>
+<p><strong>这里有件事值得说：漫反射用的是 <code>max(0, dot(...))</code>（普通兰伯特），不是半兰伯特。</strong></p>
+<p>为什么？<strong>因为这是"正常物体 + 一个额外效果"，不是卡通风格。</strong> 14.1 用半兰伯特是因为插画不要死黑；<strong>这里要的是"一个正常的模型"，背光面就该暗。</strong> <strong>同一个 <code>dot</code>，两种处理，选哪个看你要的风格 —— 呼应 14.1 那句"分岔口只有一行"。</strong></p>
+<blockquote>
+<p>然后，我们计算了烧焦颜色 <code>burnColor</code>。</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed t = 1 - smoothstep(0.0, _LineWidth, burn.r - _BurnAmount);
+fixed3 burnColor = lerp(_BurnFirstColor, _BurnSecondColor, t);
+burnColor = pow(burnColor, 5);
+</code></pre>
+<p><strong>第一行 <code>t</code> 的推导，我要慢慢讲，因为它是全段最容易"读反"的一行。</strong></p>
+<p><code>smoothstep(0, _LineWidth, x)</code> 的行为：</p>
+<table>
+<thead>
+<tr>
+<th><code>x = burn.r - _BurnAmount</code></th>
+<th><code>smoothstep</code></th>
+<th><code>t = 1 - smoothstep</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;= 0</code>（<strong>已被 clip，到不了这里</strong>）</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>= _LineWidth/2</code>（焦带中间）</td>
+<td>0.5</td>
+<td><strong>0.5</strong></td>
+</tr>
+<tr>
+<td><code>&gt;= _LineWidth</code>（正常区域）</td>
+<td>1</td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>所以 <code>t</code> 是"离挖洞边界有多近"的度量：</strong></p>
+<ul>
+<li><strong>紧贴洞口</strong> → <code>t ≈ 1</code> → <code>lerp</code> 取 <code>_BurnSecondColor</code>（书里默认也是红，所以说笔误）；</li>
+<li><strong>离洞远</strong> → <code>t ≈ 0</code> → <code>lerp</code> 取 <code>_BurnFirstColor</code>；</li>
+<li><strong>中间</strong> → 插值。</li>
+</ul>
+<p><strong>"1 -"的作用</strong>：<code>smoothstep</code> 本来是"越远越大"，<code>1 -</code> 之后变成"<strong>越近越大</strong>"。<strong>因为"越近 = 越焦"，所以用 <code>t</code> 当"焦度"。</strong> 这个语义很顺：<strong><code>t</code> 就是"烧焦程度"。</strong></p>
+<blockquote>
+<p>🔥 <strong><code>pow(burnColor, 5)</code> 是干什么的？</strong> <code>pow</code> 对 <code>[0,1]</code> 的数<strong>是压暗</strong>（<code>0.5^5 = 0.031</code>）。所以它把颜色<strong>往黑里压</strong> —— <strong>模拟"焦黑"</strong>。</p>
+<p>⚠️ <strong>但这里有个数学上的怪事</strong>：<code>1^5 = 1</code>。<strong>所以如果你的焦色里有 1 的分量（纯红 <code>(1,0,0)</code>），那个分量"压不动"，永远是满的。</strong> 书里默认 <code>(1,0,0)</code> → <code>pow</code> 之后还是 <code>(1,0,0)</code> —— <strong><code>pow</code> 在这个默认值下完全没生效！</strong></p>
+<p><strong>这是"默认值笔误"的连锁反应</strong>：颜色本来就设错了，<code>pow</code> 又正好对 1 无效，于是<strong>你照抄代码会发现"pow 好像没起作用"</strong>。<strong>换成 <code>(1, 0.5, 0.2)</code> 再试试，<code>pow</code> 的效果立刻出来了。</strong> <strong>这种"两层错误互相掩盖"的情况最坑 —— 你调一个参数没反应，可能是另一处把它抵消了。</strong></p>
+<p>然后，我们再次使用 <code>t</code> 来混合正常的光照颜色（环境光 + 漫反射）和烧焦颜色。</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed3 finalColor = lerp(ambient + diffuse * atten, burnColor, t * step(0.0001, _BurnAmount));
+</code></pre>
+<p><strong><code>lerp(A, B, t)</code> = "正常颜色"和"焦色"按 <code>t</code> 混合。<code>t</code> 越大越焦。</strong></p>
+<p><strong>注意 <code>ambient</code> 没乘 <code>atten</code>，<code>diffuse</code> 乘了</strong> —— 环境光不衰减、直接光衰减，这是标准写法（第 19 段的老规矩）。</p>
+<blockquote>
+<p>我们这里又使用了 <code>step</code> 函数来保证<strong>当 <code>_BurnAmount</code> 为 0 时，不显示任何消融效果</strong>。</p>
+</blockquote>
+<p><strong>这句话我要重点讲 —— 因为它是我上一段刚强调过的那个坑，在这章又出现了。</strong></p>
+<p><code>step(0.0001, _BurnAmount)</code>：</p>
+<ul>
+<li><code>_BurnAmount &gt; 0.0001</code> → 返回 1 → <code>lerp</code> 按 <code>t</code> 混合（正常显示焦边）；</li>
+<li><code>_BurnAmount = 0</code> → 返回 <strong>0</strong> → <strong><code>lerp(A, B, 0) = A</code></strong> → <strong>完全不显示焦色。</strong></li>
+</ul>
+<p><strong>如果没有这个 <code>step</code>，<code>_BurnAmount = 0</code> 时会怎样？</strong></p>
+<p><code>t = 1 - smoothstep(0, _LineWidth, burn.r - 0) = 1 - smoothstep(0, _LineWidth, burn.r)</code>。</p>
+<p>噪声里 <code>burn.r</code> 有很多像素<strong>接近 0</strong>（噪声本来就有暗区），这些像素的 <code>t ≈ 1</code> → <strong>它们会被涂成焦色！</strong> 于是<strong>物体明明"一点都没烧"，却满身都是红斑</strong>。</p>
+<blockquote>
+<p>🔥🔥 <strong>这就是 <code>_BurnAmount = 0</code> 的"归零陷阱"，和第 14 章 14.1 那个 <code>step(0.0001, _SpecularScale)</code> 是同一个模式：</strong></p>
+<table>
+<thead>
+<tr>
+<th>章节</th>
+<th>场景</th>
+<th>归零后的病</th>
+<th>药</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>14.1</td>
+<td><code>smoothstep(-w, w, spec + Scale - 1)</code></td>
+<td><code>Scale=0</code> 时 <code>smoothstep(...,0)=0.5</code> → 满屏发白</td>
+<td><code>step(0.0001, Scale)</code></td>
+</tr>
+<tr>
+<td>15.1</td>
+<td><code>1 - smoothstep(0, LineWidth, burn - Amount)</code></td>
+<td><code>Amount=0</code> 时噪声暗区 <code>t≈1</code> → 满身红斑</td>
+<td><code>step(0.0001, Amount)</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>两次都是"<code>smoothstep</code> 在端点/零点不等于 0"惹的祸，两次都用"乘一个 <code>step</code> 当总开关"解决。</strong></p>
+<p>🎯 <strong>总结成一条可复用的心法：只要你的参数会"被拖到 0 表示关闭"，而 0 又落在 <code>smoothstep</code> 的过渡区里，就必须加一个 <code>step(epsilon, param)</code> 总开关。</strong> <strong>这是本笔记里第一个真正"跨章节复用"的代码模式。</strong></p>
+</blockquote>
+<hr>
+<h2>八、<code>ShadowCaster</code>：这一节最"必须自己写"的 Pass</h2>
+<blockquote>
+<p>（5）与之前的实现不同，我们在本例中还<strong>定义了一个用于投射阴影的 Pass</strong>。正如我们在 <strong>9.4.5 节</strong>中的解释一样，使用<strong>透明度测试的物体的阴影需要特别处理</strong>，如果仍然使用普通的阴影 Pass，那么<strong>被剔除的区域仍然会向其他物体投射阴影</strong>，造成"<strong>穿帮</strong>"。</p>
+</blockquote>
+<p><strong>这句话是整节的第二个"实用铁律"。</strong></p>
+<p><strong>想象</strong>：一个箱子被烧掉一半，<strong>光从洞里照进去</strong>。正常应该看到<strong>一道有洞的光斑</strong>。但如果阴影 Pass 不知道"有洞"：</p>
+<ul>
+<li>阴影 Pass 会用"完整箱子"的几何去算阴影图；</li>
+<li><strong>于是阴影是"完整箱子"的方形</strong> —— <strong>洞不投影，光照不进来</strong>；</li>
+<li>玩家看到"箱子明明是空的，地上却是一块实心阴影" —— <strong>穿帮</strong>。</li>
+</ul>
+<p><strong>所以必须自己写一个 <code>ShadowCaster</code>，在里面也 <code>clip</code> 一次。</strong></p>
+<pre><code class="language-hlsl">// Pass to render object as a shadow caster
+Pass {
+    Tags { "LightMode" = "ShadowCaster" }
+
+    CGPROGRAM
+
+    #pragma vertex vert
+    #pragma fragment frag
+
+    #pragma multi_compile_shadowcaster
+
+    #include "UnityCG.cginc"
+
+    struct v2f {
+        V2F_SHADOW_CASTER;
+        float2 uvBurnMap : TEXCOORD1;
+    };
+
+    v2f vert(appdata_base v) {
+        v2f o;
+
+        TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
+
+        o.uvBurnMap = TRANSFORM_TEX(v.texcoord, _BurnMap);
+
+        return o;
+    }
+
+    fixed4 frag(v2f i) : SV_Target {
+        fixed3 burn = tex2D(_BurnMap, i.uvBurnMap).rgb;
+
+        clip(burn.r - _BurnAmount);
+
+        SHADOW_CASTER_FRAGMENT(i)
+    }
+
+    ENDCG
+}
+</code></pre>
+<h3>三件套：和"接收阴影"那套名字极像，作用完全相反</h3>
+<p><strong>这是本节最容易搞混的地方，我做一张对照表：</strong></p>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>顶点阶段</th>
+<th>片元阶段</th>
+<th>结构体</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>接收</strong>阴影（物体上有影子）</td>
+<td><code>SHADOW_COORDS(n)</code> + <code>TRANSFER_SHADOW(o)</code></td>
+<td><code>UNITY_LIGHT_ATTENUATION(atten, i, worldPos)</code></td>
+<td>正常 <code>v2f</code></td>
+</tr>
+<tr>
+<td><strong>投射</strong>阴影（物体投出影子）</td>
+<td><code>V2F_SHADOW_CASTER</code> + <code>TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)</code></td>
+<td><code>SHADOW_CASTER_FRAGMENT(i)</code></td>
+<td>专门的 <code>v2f</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>两套宏都在 <code>AutoLight.cginc</code> 里，名字里都有 <code>SHADOW</code>，但一个"吃"，一个"吐"。</strong></p>
+<blockquote>
+<p>⚠️ <strong>记忆钩子</strong>：<strong>"CASTER" 结尾的是"投射者"（吐），"COORDS/ATTENUATION" 的是"接收者"（吃）。</strong> <strong>别搞混，混了不报错，只是"影子方向/形状莫名不对"。</strong></p>
+</blockquote>
+<h3><code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code> 那个 <code>NORMALOFFSET</code> 是什么意思</h3>
+<p>作者的说明：</p>
+<blockquote>
+<p>在自定义的阴影投射的 Pass 中，我们通常会使⽤ Unity 提供的内置宏 <code>V2F_SHADOW_CASTER</code>、<code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code>（旧版本中会使用 <code>TRANSFER_SHADOW_CASTER</code>）和 <code>SHADOW_CASTER_FRAGMENT</code> 来帮助我们计算阴影投射时需要的各种变量，而我们可以<strong>只关注自定义计算的部分</strong>。</p>
+</blockquote>
+<p><strong><code>NORMALOFFSET</code> = "法线偏移"。</strong> 它把顶点<strong>沿法线方向推一点点</strong>再渲染，目的是<strong>防止"自阴影"（self-shadowing）</strong>：</p>
+<ul>
+<li>阴影图的分辨率有限，物体自己的表面会"采样到自己"，判定为"被遮挡"；</li>
+<li>结果是<strong>物体表面上一片一片的黑色条纹</strong>（叫 shadow acne / 阴影痤疮）；</li>
+<li><strong>把顶点沿法线推出去一点</strong>（相当于"扩大"了投射体），就能避开"自己挡自己"。</li>
+</ul>
+<p><strong>这就是为什么这个宏需要 <code>v.normal</code></strong> —— 作者也专门提醒了：</p>
+<blockquote>
+<p>但由于这些宏需要使用一些特定的输入变量，因此我们需要保证为它们提供了这些变量。例如，<code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code> 会使用<strong>名称 <code>v</code> 作为输入结构体</strong>，<code>v</code> 中需要包含<strong>顶点位置 <code>v.vertex</code> 和顶点法线 <code>v.normal</code></strong> 的信息，我们可以直接使用内置的 <strong><code>appdata_base</code></strong> 结构体，它包含`了这些必需的顶点变量。</p>
+<p>📌 <strong><code>appdata_base</code> 是 Unity 内置的"最小顶点结构"</strong>：<code>vertex</code>、<code>normal</code>、<code>texcoord</code> 三样。<strong>这就是为什么这里能直接用 <code>appdata_base</code> 而不是自己定义 <code>a2v</code></strong> —— <strong>宏需要的那三样，它正好都有。</strong></p>
+<p>⚠️ <strong>但如果你的 Shader 需要切线（比如做描边/Bump），<code>appdata_base</code> 就不够了</strong>，得自己定义带 <code>tangent</code> 的结构体。<strong>宏是"按名字找变量"的，你的结构体字段名必须对上（<code>v.vertex</code>、<code>v.normal</code>、<code>v.texcoord</code>）。</strong> 名字不对 → 编译报错（这个倒是会报）。</p>
+<p>如果我们需要进行<strong>顶点动画</strong>，可以在顶点着色器中直接修改 <code>v.vertex</code>，再传递给 <code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code> 即可（可参见 <strong>11.3.3 节</strong>）。</p>
+</blockquote>
+<p><strong>这句话把第 11 章 11.3 那个坑接上了</strong>：当时广告牌顶点动了，但<strong>影子不动</strong>，我们要自己写 <code>ShadowCaster</code> 并在里面<strong>做同样的顶点变换</strong>。<strong>这里作者明确说：改 <code>v.vertex</code> → 传给宏 → 影子就跟着动了。</strong></p>
+<hr>
+<h2>九、我上一段那个判断标准，需要打一个补丁</h2>
+<p><strong>上一段（第 62 段）我总结过：</strong></p>
+<blockquote>
+<p><strong>改了顶点位置（动画/形变）→ 必须自己写 <code>ShadowCaster</code></strong>（否则"影子不跟着动"）；<br>
+<strong>只改颜色/光照模型 → <code>Fallback</code> 借来就对</strong>。</p>
+</blockquote>
+<p><strong>这一节给了一个"第三类"，我的标准要补上：</strong></p>
+<blockquote>
+<p><strong>🔥 改"哪些片元存在"（<code>clip</code> / 透明度测试 / 消融）→ 也必须自己写 <code>ShadowCaster</code>。</strong><br>
+否则<strong>"被挖掉的区域照样投出实心阴影"</strong> —— 这在视觉上是"影子比物体大一块"，穿帮得非常明显。</p>
+</blockquote>
+<p><strong>补完之后的完整版：</strong></p>
+<table>
+<thead>
+<tr>
+<th>你改了什么</th>
+<th>需要自定义 <code>ShadowCaster</code> 吗</th>
+<th>不写的后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>顶点位置</strong>（动画、形变、波浪）</td>
+<td>✅ <strong>必须</strong></td>
+<td>影子不跟着动（11.3 的坑）</td>
+</tr>
+<tr>
+<td><strong>片元存亡</strong>（<code>clip</code>、透明测试、消融）</td>
+<td>✅ <strong>必须</strong></td>
+<td>被挖掉的区域照样投影 → 实心阴影</td>
+</tr>
+<tr>
+<td><strong>颜色 / 光照模型 / 高光</strong></td>
+<td>❌ 不用，<code>Fallback</code> 借</td>
+<td>无（借来的正好对）</td>
+</tr>
+<tr>
+<td><strong>只是加描边 Pass</strong></td>
+<td>❌ 不用</td>
+<td>无</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>这就是"知识生长"的样子</strong>：上一段我只有两条，这一节给了第三条，<strong>而第三条恰好是"前两条的跨界"（它改的是"片元层面的存亡"，不是"顶点"，也不是"颜色"）。</strong> <strong>好笔记应该长出这种"分支"，而不是把书上每句话抄一遍。</strong></p>
+</blockquote>
+<hr>
+<h2>十、噪声纹理：书里直接给了图，没讲怎么来</h2>
+<blockquote>
+<p>在本例中，我们使用的噪声纹理（对应本书资源的 <code>Assets/Textures/Chapter15/Burn_Noise.png</code>）<strong>如图 15.2 所示</strong>。把它拖曳到材质的 <code>_BurnMap</code> 属性上，再调整材质的 <code>_BurnAmount</code> 属性，就可以看到<strong>木箱逐渐消融</strong>的效果。在本书资源的实现中，我们实现了<strong>一个辅助脚本</strong>，用来<strong>随时间调整材质的 <code>_BurnAmount</code></strong> 值，因此，当读者单击运行后，也可以看到消融的<strong>动画效果</strong>。</p>
+</blockquote>
+<p><strong>图 15.2（书页 301）</strong> 是一张灰白色的<strong>分形噪声</strong>（Perlin/fBM 那种）：大块的亮区、小块的暗区、边缘模糊、没有明显的格子感。</p>
+<p><strong>注意作者的三个动作，这是一个完整的"演示闭环"：</strong></p>
+<ol>
+<li><strong>给图</strong>（美术资源）；</li>
+<li><strong>拖到属性上</strong>（手动调参）；</li>
+<li><strong>加一个脚本自动拖</strong>（<code>_BurnAmount += Time.deltaTime / duration</code>）—— <strong>让它动起来</strong>。</li>
+</ol>
+<p><strong>第 3 步很容易被忽略，但它是"效果"和"Demo"的分界线</strong>：一个静态的"烧了一半的箱子"证明不了什么；<strong>"火焰在蔓延"才是玩家会看到的东西。</strong></p>
+<blockquote>
+<p>⚠️📌 <strong>这本书在这里有一个"断点"：它直接给了一张噪声图，但没有讲"这张图怎么生成"。</strong></p>
+<p>你照抄完了，会想"那我想要自己的噪声怎么办？"——书里没答案。<strong>常见出路（我补上）：</strong><br>
+- <strong>程序化</strong>：Perlin 噪声 / Simplex / Worley（细胞噪声）/ 分形叠加（<code>fbm</code>，把多个频率的噪声叠加，就是图 15.2 那种"有大小尺度"的质感）；<br>
+- <strong>Photoshop</strong>：<code>滤镜 → 渲染 → 云彩</code>（Clouds）+ <code>分层云彩</code>（Difference Clouds），能快速出 fBM 效果；<br>
+- <strong>Substance Designer / Blender</strong>：节点化生成；<br>
+- <strong>免费资源</strong>：<code>noise texture</code> 搜一下一大堆。</p>
+<p><strong>选哪种取决于你要"无缝平铺"还是"单张大图"</strong> —— 消融通常需要<strong>无缝平铺</strong>（因为 <code>Tiling 0.5</code> 会平铺），所以别随便用一张 PS 云彩（它不无缝，接缝处会看出"直线烧痕"）。</p>
+<p>最后作者补了一句"经验之谈"：</p>
+<p>使用不同的噪声和纹理属性（即材质面板上纹理的 Tiling 和 Offset 值）都会得到不同的消融效果。因此，要想得到好的消融效果，也需要<strong>美术人员提供合适的噪声纹理</strong>来配合。</p>
+</blockquote>
+<p><strong>这句话很实在：这个效果的"好坏"90% 取决于那张噪声图，而不是 Shader。</strong> Shader 只负责"用阈值去切"，<strong>切出来的形状好不好看，是美术的事。</strong></p>
+<blockquote>
+<p>🎯 <strong>这又是一个"Shader 只是工具"的例子。</strong> 和第 14 章"素描像不像手绘取决于 TAM 纹理"是同一个道理：<strong>NPR 和噪声类的效果，都是"美术资产驱动"的</strong> —— 代码写得再漂亮，图不对就是不对。</p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>章首那句话是本章的纲领</strong>：<strong>"向规则的事物里添加一些杂乱无章的效果，往往会有意想不到的效果。"</strong> <strong>规则 = 前 14 章的一切（光滑连续），杂乱无章 = 噪声，效果 = 火/水/雾/锈/云。</strong> <strong>因为真实世界从不光滑，一点噪声就让塑料玩具变旧、变脏、变活。</strong></li>
+<li>📌 <strong>本章三节是一个"介入深度"的梯度</strong>：<strong>15.1 噪声决定"像素存不存在"（最浅）→ 15.2 决定"法线朝哪"（影响外观）→ 15.3 决定"密度"（进框架）</strong>。</li>
+<li>🔥🔥 <strong>15.1 的核心一招：把 <code>clip</code> 里的"alpha"换成"噪声"</strong> —— 第 8 章 8.2 是 <code>clip(texColor.a - _Cutoff)</code>，这里是 <code>clip(burn.r - _BurnAmount)</code>，<strong>结构一模一样，只是"谁决定像素存亡"从"美术画的 alpha"变成了"噪声值 + 一个阈值"。</strong></li>
+<li>🎯🔥 <strong>为什么这个替换这么值</strong>：<strong>用 alpha 挖洞，洞的形状是画死的；用噪声 + 阈值，洞的形状 = "噪声低于阈值的所有地方"，而阈值一动，洞就"长大"</strong> —— <strong>一张静态噪声 + 一个从 0 拖到 1 的滑条 = 火焰蔓延。</strong> <strong>不是画了 100 帧，是一个数字在变。</strong></li>
+<li>⚠️ <strong>为什么不能用"从下往上烧"（<code>clip(worldPos.y - Amount)</code>）</strong>：<strong>能跑，但边界是水平直线（像切割机），而且没有"先啃小洞、小洞连片、最后剩孤岛"的过程。</strong> <strong>火的形态需要"多尺度"。</strong></li>
+<li>🎯 <strong>噪声不是"随机"，是"有结构的随机"</strong>：<strong>纯 <code>random()</code> 每像素都不同 → 电视雪花；噪声"相邻相似、远处不相关" → 自然团块。</strong> <strong>"相关长度"就是"尺度"。</strong></li>
+<li>📌 <strong>焦边是三层结构</strong>：<strong>正常色 │ 烧焦带（<code>_LineWidth</code> 宽）│ 已被 clip（不存在）</strong>；<strong>焦边就是"噪声值刚刚超过阈值的那些像素"，一圈沿噪声等值线走的不规则环。</strong></li>
+<li>🔥 <strong><code>_BurnAmount</code> 的 <code>Range(0,1)</code> 是被噪声值域绑死的</strong>：<strong>噪声在 <code>[0,1]</code>，超过 1 全 clip 光、小于 0 一个都不 clip</strong> —— <strong>范围不是随便卡的，是"正好覆盖全部可能"</strong>（和第 14 章 <code>_SpecularScale</code> 卡 0.1 同类）。</li>
+<li>⚠️📌 <strong>书里的笔误：<code>_BurnFirstColor</code> 和 <code>_BurnSecondColor</code> 默认值都是 <code>(1,0,0,1)</code></strong> —— <strong>几乎肯定是复制粘贴没改</strong>；<strong>两个都红 → <code>lerp</code> 出来还是红 → 焦边没有渐变，像涂了口红</strong>。<strong>应改成一亮橙一暗红。</strong></li>
+<li>🔥🔥 <strong><code>Cull Off</code> 是本节最实用的铁律：只要你会"挖洞"，就必须双面渲染。</strong> <strong>因为挖洞必然暴露内部，而内部面是"背面"；只画正面 → 洞的背后什么都没有 → 像"贴纸剪了个洞"，不像"球被烧穿"。</strong> <strong>代价是片元工作量翻倍，但消融只用在少数物体上，值得。</strong></li>
+<li>📌 <strong>推广</strong>：<strong>任何让视线穿进物体内部的效果都要 <code>Cull Off</code></strong> —— 消融、切割、半透明、玻璃、破碎。<strong>第 8 章 8.7"透明要看背面"是同一道理的另一种表现。</strong></li>
+<li>📌 <strong>三个 UV 分开存，因为三张纹理的 Tiling/Offset 可以不同</strong> —— <strong>图 15.1 里 <code>Burn Map</code> 的 Tiling 是 <code>0.5/0.5</code>（故意把噪声放大两倍）</strong>；<strong>噪声的"平铺次数" = "火焰团块大小"，这是个很实用的旋钮。</strong></li>
+<li>🔥 <strong><code>TANGENT_SPACE_ROTATION</code> + <code>ObjSpaceLightDir</code> 是 7.2 凹凸映射的原件</strong> —— <strong>切线空间的光照方向对所有片元一样（平行光），顶点算一次插值传下去最省</strong>（又是"顶点算 + 插值比片元算便宜"）。⚠️ <strong>但这里少了 <code>_BumpScale</code>，法线强度不可调。</strong></li>
+<li>📌 <strong>漫反射用普通兰伯特 <code>max(0, dot)</code>，不是半兰伯特</strong> —— <strong>因为这是"正常物体 + 额外效果"，不是卡通风格</strong>；<strong>同一个 <code>dot</code> 两种处理，选哪个看风格（呼应 14.1"分岔口只有一行"）。</strong></li>
+<li>🔥🔥 <strong><code>t = 1 - smoothstep(0, _LineWidth, burn.r - _BurnAmount)</code> 是全段最容易读反的一行</strong>：<strong><code>smoothstep</code> 是"越远越大"，<code>1 -</code> 之后变成"越近越大"</strong>；<strong>紧贴洞口 <code>t≈1</code>（最焦）、离洞远 <code>t≈0</code>（正常）</strong>。<strong><code>t</code> 的语义就是"烧焦程度"。</strong></li>
+<li>⚠️🔥 <strong><code>pow(burnColor, 5)</code> 在默认值下完全没生效</strong>：<strong><code>pow</code> 对 <code>[0,1]</code> 是压暗，但 <code>1^5 = 1</code></strong> —— <strong>纯红 <code>(1,0,0)</code> 的 <code>R</code> 分量压不动</strong>。<strong>这是"默认值笔误"的连锁反应：颜色设错了，<code>pow</code> 又正好对 1 无效 → 你调参数没反应，可能是另一处把效果抵消了。</strong> <strong>换成 <code>(1,0.5,0.2)</code> 立刻见效。</strong></li>
+<li>🔥🔥 <strong><code>step(0.0001, _BurnAmount)</code> 是"归零兜底"，和第 14 章那个一模一样</strong>：<strong><code>_BurnAmount=0</code> 时 <code>t = 1 - smoothstep(0, LineWidth, burn.r)</code>，噪声暗区 <code>t≈1</code> → 满身红斑</strong>。<strong>乘一个 <code>step</code> 当总开关。</strong></li>
+<li>🎯 <strong>心法（本笔记第一个跨章节复用的代码模式）</strong>：<strong>只要参数会被拖到 0 表示"关闭"，而 0 又落在 <code>smoothstep</code> 的过渡区里，就必须加 <code>step(epsilon, param)</code> 总开关。</strong> <strong>14.1 的 <code>_SpecularScale</code>、15.1 的 <code>_BurnAmount</code>，两次同病同药。</strong></li>
+<li>🔥🔥 <strong><code>ShadowCaster</code> 必须自己写：否则被挖掉的区域照样投出实心阴影</strong> —— <strong>"箱子明明是空的，地上却是一块实心阴影"，穿帮极明显。</strong> <strong>药方：在自己的 <code>ShadowCaster</code> 里也 <code>clip</code> 一次，把"同样的剔除逻辑"复制过去。</strong></li>
+<li>⚠️🔥 <strong>两套阴影宏名字极像、作用相反，是本节最易混的地方</strong>：<strong>接收阴影 = <code>SHADOW_COORDS</code> + <code>TRANSFER_SHADOW</code> + <code>UNITY_LIGHT_ATTENUATION</code>（吃）</strong>；<strong>投射阴影 = <code>V2F_SHADOW_CASTER</code> + <code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code> + <code>SHADOW_CASTER_FRAGMENT</code>（吐）</strong>。<strong>记忆钩子："CASTER"结尾的是投射者。</strong> <strong>混了不报错，只是影子莫名不对。</strong></li>
+<li>📌 <strong><code>NORMALOFFSET</code> = "法线偏移"，治的是"自阴影/阴影痤疮"</strong>：<strong>阴影图分辨率有限，表面会采样到自己 → 一片片黑条纹</strong>；<strong>把顶点沿法线推一点（相当于扩大投射体）就避开了。</strong> <strong>这就是为什么这个宏需要 <code>v.normal</code>。</strong></li>
+<li>📌 <strong><code>appdata_base</code> 就是"最小顶点结构"</strong>：<code>vertex</code>、<code>normal</code>、<code>texcoord</code> 三样，<strong>正好是宏要的三样</strong>。⚠️ <strong>宏是"按名字找变量"的（<code>v.vertex</code>/<code>v.normal</code>/<code>v.texcoord</code>），你自己定义结构体时字段名必须对上。</strong> <strong>要做 Bump/描边就得自己加 <code>tangent</code>。</strong></li>
+<li>🎯🔥 <strong>我上一段那个判断标准要打补丁</strong>：<strong>改顶点位置 → 必须自己写 <code>ShadowCaster</code></strong>；<strong>改片元存亡（<code>clip</code>/透明测试/消融）→ 也必须自己写</strong>（否则"影子比物体大一块"）；<strong>改颜色/光照模型 → <code>Fallback</code> 借来就对</strong>。<strong>"知识生长"就是这样长出来的 —— 第三条恰好是前两条的跨界。</strong></li>
+<li>🎯 <strong>演示闭环三步：给图 → 拖到属性手动调 → 加脚本自动拖。</strong> <strong>第三步是"效果"和"Demo"的分界线</strong>：<strong>静态的"烧了一半"证明不了什么，"火焰在蔓延"才是玩家看到的。</strong></li>
+<li>⚠️📌 <strong>本书在这里有个"断点"：直接给噪声图，没讲怎么生成</strong> —— <strong>你抄完会想"我要自己的噪声怎么办"，书里没答案。</strong> <strong>出路：Perlin/Simplex/Worley/<code>fbm</code> 程序化、PS 云彩、Substance、免费素材。</strong> ⚠️ <strong>消融要"无缝平铺"（Tiling 0.5 会重复），PS 云彩不无缝 → 接缝处看出直线烧痕。</strong></li>
+<li>🎯🔥 <strong>"这个效果的好坏 90% 取决于那张噪声图，不是 Shader"</strong> —— <strong>Shader 只负责"用阈值去切"，切出来的形状好不好看是美术的事。</strong> <strong>和第 14 章"素描像不像取决于 TAM 纹理"同一个道理：NPR 和噪声效果都是"美术资产驱动"的。</strong></li>
+<li><strong>下一段（15.2 水波）预告</strong>：<strong>噪声纹理当"高度图" → 生成法线 → 扰动反射（Cubemap）和折射（GrabPass）→ 用菲涅耳系数动态混合</strong>；<strong>和 10.2.2 玻璃的区别：法线来自噪声、随时间平移（波光粼粼）、混合系数不是定值而是菲涅耳</strong>。<strong><code>fresnel = pow(1 - max(0, v·n), 4)</code> —— 视角越斜、反射越强，这就是"边缘光"的物理来源。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_62.html" rel="noopener noreferrer">上一篇：素描渲染与色调艺术映射</a>　·　<a href="posts-draft_unity_shader_64.html" rel="noopener noreferrer">下一篇：噪声水波、法线与菲涅耳</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_64.html">‹ <!-- -->Unity Shader 入门精要 · 64｜噪声水波、法线与菲涅耳</a><a href="posts-draft_unity_shader_62.html">Unity Shader 入门精要 · 62｜素描渲染与色调艺术映射<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

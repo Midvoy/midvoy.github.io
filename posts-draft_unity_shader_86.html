@@ -1,0 +1,318 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 86｜Unity 5 的光照、插值寄存器与固定管线变化 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_86"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 86｜Unity 5 的光照、插值寄存器与固定管线变化</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 86 段 · 原书第 19 章《Unity 5 更新了什么》</p>
+<p><strong>先纠正我自己上一段的预告</strong>：我说第 19 章会讲"<code>Standard Shader</code> 接口变化、<code>GI</code> 系统重做、<code>_LightColor0</code> 宏"。<strong>读完发现猜大了</strong> —— 这一章其实很"轻"，<strong>只有四节、三页纸（书页 365~367）</strong>，讲的是一件更具体、更"疼"的事：</p>
+<p><strong>"你把 <code>Unity 4</code> 的 <code>shader</code> 代码贴到 <code>Unity 5</code> 里，为什么结果变了、为什么编译不过、为什么法线歪了、为什么那个 <code>shader</code> 不存在了。"</strong></p>
+<p><strong>四个改动，四种"疼法"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>节</th>
+<th>改了什么</th>
+<th>你的代码会怎样</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>19.1</strong></td>
+<td><strong>光照强度自动翻倍</strong></td>
+<td><strong>场景突然变亮</strong>（因为你多乘了一个 <code>2</code>）</td>
+</tr>
+<tr>
+<td><strong>19.2</strong></td>
+<td><strong>表面着色器背后算得更多</strong></td>
+<td><strong>编译不过</strong>（"插值寄存器超限"）</td>
+</tr>
+<tr>
+<td><strong>19.3</strong></td>
+<td><strong>非统一缩放不再由 CPU 预处理</strong></td>
+<td><strong>法线歪了</strong>（<code>unity_Scale</code> 没了）</td>
+</tr>
+<tr>
+<td><strong>19.4</strong></td>
+<td><strong>固定管线着色器退场</strong></td>
+<td><strong><code>shader</code> 直接不存在了</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>这一章的价值不在"新知识"，在"考古"</strong> —— <strong>它把前面 18 章里出现的每一个"魔法数字"和"古怪写法"，都解释成了"某个历史时期的补丁"。</strong> <strong>读完你会发现：<code>Unity Shader</code> 的代码史，就是一部"打补丁史"。</strong></p>
+</blockquote>
+<hr>
+<h2>一、19.1 场景"更亮了"：那个"乘 2"</h2>
+<p><strong>书（书页 365）开门第一句就把矛头指向一段"人人抄过"的代码：</strong></p>
+<blockquote>
+<p>如果你曾经学习或阅读过 <code>Unity 5</code> 之前的一些 <code>Shader</code> 源码的话，<strong>往往会在计算漫反射时发现类似下面的代码</strong>：</p>
+<p><code>hlsl
+// Unity 5之前的shader经常包含了类似下面的代码，
+// 而在 Unity 5中，我们不需要再进行x2的操作
+c.rgb = s.Albedo * _LightColor0.rgb * (diff * atten * 2);</code></p>
+<p><strong>这类代码通常会在光照结果的最后乘以系数 2，而作者往往解释说，因为不乘以 2 的话场景看起来会很暗。</strong></p>
+<p>🎯🔥 <strong>"作者往往解释说，因为不乘 2 的话场景会很暗" —— 这句话是全书最诚实的一句"吐槽"。</strong></p>
+<p><strong>注意它的措辞：不是"因为光照模型需要乘 2"，是"因为不乘会暗"。</strong> <strong>换句话说：</strong> <strong>没有人知道为什么，只知道"不乘就不好看"。</strong></p>
+<p>📌 <strong>这就是"魔法数字"（<code>magic number</code>）的标准形态：</strong> <strong>数字有、效果对、原因没有。</strong> <strong>它会在代码里活十年，被抄一百遍，直到某天引擎"改正了那个错误"，它就突然变成"bug"。</strong></p>
+</blockquote>
+<p><strong>然后是"官方判决"，书里说得很明确：</strong></p>
+<blockquote>
+<p>但是，<strong>如果我们仍然在 <code>Unity 5</code> 中编写类似上面的代码，场景就会看起来变亮了，这通常不是我们希望看到的。</strong></p>
+<p><strong><code>Unity 5</code> 之前的 <code>Shader</code> 中需要乘以 2 是一个历史遗留原因，并最终在 <code>Unity 5</code> 中得到了修正。</strong></p>
+<p><strong>在 <code>Unity 5</code> 中，光照的强度被自动增强到原来的两倍。这意味着，如果我们在场景中放置一个纯白色的平面，同时让一个平行光从它的正上方垂直照射到它的表面，那么平面得到的漫反射光照结果就是平行光本身的颜色。</strong></p>
+<p><strong>而在 <code>Unity 5</code> 之前的版本中，上述的平面并不会得到和光源颜色一致的结果。</strong></p>
+<p>🎯🔥🔥 <strong>"纯白平面 + 平行光从正上方垂直照射 → 结果应该等于平行光的颜色" —— 这是一个"免费的自检工具"，比什么都好用。</strong></p>
+<p><strong>为什么？</strong> <strong>因为漫反射的 <code>Lambert</code> 项 <code>max(0, n·l)</code> 在这里正好等于 <code>1</code></strong>（法线和光线方向一致），<strong>白平面的 <code>Albedo</code> 也正好是 <code>1</code></strong> → <strong>于是"光照结果 = 光源颜色 × 1 × 1 = 光源颜色"。</strong></p>
+<p><strong>任何一处多乘了系数（<code>2</code>、<code>π</code>、<code>0.5</code>、<code>1/π</code>），这个测试都会立刻露馅</strong> —— <strong>要么整块白得发亮、要么灰一档。</strong></p>
+<p>📌 <strong>这就是第 79 段说的"过亮/过暗 3 倍，先去找 <code>π</code>"的同款方法</strong>：<strong>"纯白 + 单灯 + 垂直"是 <code>PBR</code> 的"白色炉子测试"（<code>white furnace test</code>）的最简版。</strong> <strong>（严格版是"白球放进均匀白光环境里，应该看不见它"—— 用来验能量守恒。）</strong></p>
+<p>🎯 <strong>那"历史遗留"到底是怎么回事？</strong> <strong>书里没细说，我补一句"为什么当年要乘 2"的常见解释：</strong></p>
+<p><strong><code>Unity 4</code> 的前向渲染里，<code>_LightColor0</code> 对"平行光"给出的值只有"光源颜色 × 强度"的一半</strong>（当年为了兼容"双 <code>lightmap</code>"和"旧的光照衰减"那套遗留设计，光照强度被拆成了两半传递）。</p>
+<p><strong>所以"想让画面看起来正常"的人，就在最后乘回 <code>2</code>。</strong> <strong>于是这个 <code>2</code> 成了"行业惯例"，而不是"物理要求"。</strong></p>
+<p><strong><code>Unity 5</code> 重写了光照系统（<code>Enlighten</code> + 新的前向/延迟），顺手把这个 <code>2</code> 补回去了</strong> → <strong>于是"乘 2"从"补丁"变成了"错误"。</strong></p>
+<p>📌 <strong>教训（可以直接用在任何引擎/框架上）：</strong> <strong>"为了看起来对而加的系数，迟早会变成 bug。"</strong> <strong>所以——加魔法数字的时候，一定要写清楚"为什么"（哪怕是"因为引擎 4.x 的 <code>_LightColor0</code> 只有一半"）。</strong></p>
+</blockquote>
+<p><strong>最后是"迁移指令"，一句话：</strong></p>
+<blockquote>
+<p>因此，<strong>如果读者直接从之前的项目中使用现成的 <code>Shader</code> 代码并把它移植到 <code>Unity 5</code> 中，需要去掉光照计算中乘以 2 的部分，来得到和之前一致的光照结果。</strong></p>
+<p>📌 <strong>注意这句的"方向"：书里说的是"为了让升级后</strong>和之前一致<strong>，要减掉 2"。</strong></p>
+<p><strong>但如果你</strong>不<strong>减呢？</strong> <strong>画面会比 <code>Unity 4</code> 亮一倍</strong>（过曝）。<strong>这时候很多人的第一反应是"去把 <code>light</code> 的 <code>Intensity</code> 调成 <code>0.5</code>"</strong> —— <strong>结果是"光对了、但 <code>GI</code>/探针/自发光全错"</strong>（因为它们不吃那个 <code>0.5</code>）。</p>
+<p><strong>所以正确做法只有一个：删代码里的 <code>2</code>，别去动光源参数。</strong></p>
+</blockquote>
+<hr>
+<h2>二、19.2 表面着色器更容易"报错了"：插值寄存器被吃光</h2>
+<p><strong>书（书页 365）：</strong></p>
+<blockquote>
+<p>如果读者把一些老版本下使用的表面着色器代码直接粘贴到 <code>Unity 5</code> 中使用，<strong>可能会发现原本并没有报错的代码在 <code>Unity 5</code> 下报错了</strong>，<strong>这些报错信息通常是指 <code>Shader</code> 中的数学指令或插值寄存器的数目超过了限制，并提示需要使用更高的 <code>Shader Model</code>，如 <code>SM 3.0</code>。</strong></p>
+<p>🎯 <strong>先把这个报错"翻译成人话"：</strong> <strong>"你想在顶点和片元之间传的东西太多了，硬件排队排不下。"</strong></p>
+<p><strong>所谓"插值寄存器"（<code>interpolator</code>），就是"顶点着色器 → 片元着色器"的传送带</strong>：<strong>每个寄存器能装 4 个 <code>float</code>（<code>xyzw</code>）</strong>，<strong><code>SM 2.0</code> 只给 <code>8</code> 条（<code>TEXCOORD0~7</code>），<code>SM 3.0</code> 给 <code>10</code> 条。</strong></p>
+<p>📌 <strong>所以"超限"不是"你写了太多变量"，是"</strong>引擎替你生成的代码<strong>把传送带占满了"</strong> —— <strong>这就是表面着色器最反直觉的地方（第 17 章埋的伏笔）。</strong></p>
+</blockquote>
+<p><strong>书里接着解释了"为什么 <code>Unity 5</code> 吃得更多"：</strong></p>
+<blockquote>
+<p>这些报错信息的出现，<strong>是因为 <code>Unity 5</code> 的表面着色器在背后进行了更多的计算。</strong> 我们在第 17 章中解释过表面着色器的实现原理，<strong>概括来说就是 <code>Unity</code> 会在背后把表面着色器转换成对应的顶点/片元着色器。</strong></p>
+<p><strong>这些转换过程通常都是有规律可循的，而在 <code>Unity 5</code> 中，<code>Unity</code> 在转换过程中使用了更多的计算和插值寄存器，从而造成一些自定义的表面着色器可能会在新版本中报错。</strong></p>
+<p><strong>这些新添加的计算和插值寄存器通常是为了计算阴影、雾效、非统一缩放模型的法线变换矩阵。</strong></p>
+<p><strong>在 <code>Unity 5</code> 之前，如果需要使用法线纹理，<code>Unity</code> 会把观察方向和光照方向在顶点着色器中变换到切线空间下再传递给片元着色器，但 <code>Unity 5</code> 则选择首先在顶点着色器中计算从切线空间到世界空间的变换矩阵，再在片元着色器中把法线变换到世界空间下，从而需要使用更多的插值寄存器来存储变换矩阵。</strong></p>
+<p><strong>由于 <code>Unity</code> 默认的 <code>Shader Model</code> 版本为 2.0，这些新添加的计算再加上一些自定义的变量和计算就很有可能会超过 <code>SM 2.0</code> 中对计算指令和插值寄存器数目的限制。</strong></p>
+<p>🎯🔥 <strong>这段话里最值得记住的，是一个"技术路线的转变"：</strong></p>
+<p><strong>老办法（<code>Unity 4</code>）</strong>：<strong>"把</strong>视角<strong>和</strong>光<strong>搬到切线空间"</strong> —— <strong>每个像素传 <code>2~3</code> 个 <code>float3</code>（<code>viewDir</code>、<code>lightDir</code>）；</strong><br>
+<strong>新办法（<code>Unity 5</code>）</strong>：<strong>"把</strong>切线空间到世界空间<strong>的矩阵搬到片元"</strong> —— <strong>传一个 <code>3×3</code>（<code>float3x3</code>，占 3 条传送带），然后在片元里自己乘。</strong></p>
+<p><strong>为什么换？</strong> <strong>因为老办法"每个像素都要在两个空间之间搬来搬去"，而新办法"一次搬矩阵，之后随便用"。</strong></p>
+<p>📌 <strong>这笔账是这样的：</strong> <strong>老办法传 <code>2</code> 条、新办法传 <code>3</code> 条 —— 单看"数量"新办法还多了一条</strong>；<strong>但老办法在片元里要"把 <code>viewDir</code> 和 <code>lightDir</code> 都从切线空间再变回世界空间"（或者全都留在切线空间做），"矩阵乘法"次数更多</strong>。</p>
+<p><strong><code>Unity 5</code> 选了"多占一条传送带、少算几次矩阵"</strong> —— <strong>在"片元比顶点贵得多"的移动平台上，这是划算的</strong>（第 16 章那条"片元是两座大山之一"）。<strong>但代价就是"传送带不够用了"。</strong></p>
+</blockquote>
+<p><strong>然后是两条解法，书里给得很具体：</strong></p>
+<blockquote>
+<p>对上述问题的<strong>解决方法也很简单</strong>。<strong>一种方法是直接使用更高的 <code>Shader Model</code></strong>，例如，在 <code>Shader</code> 中添加如下代码来指明使用 <code>SM 3.0</code>：</p>
+<p>```hlsl</p>
+<h1>pragma target 3.0</h1>
+<p>```</p>
+<p><strong>另一个方法是减少表面着色器背后的计算，这可以通过表面着色器的编译指令来实现。</strong> 例如，我们可以通过类似下面的编译指令，<strong>来指明不需要为该物体计算阴影纹理坐标（不接收阴影）、光照纹理坐标以及雾效</strong>：</p>
+<p>```hlsl</p>
+<h1>pragma surface surfaceFunction lightModel noshadow nolightmap nofog</h1>
+<p>```</p>
+<p>🎯🔥 <strong>两条解法，本质是"两种谈判方式"，选哪条取决于"你要什么"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>解法</th>
+<th>干什么</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>#pragma target 3.0</code></strong></td>
+<td><strong>提高硬件门槛</strong>（<code>SM 3.0</code> = 2004 年后的显卡/<code>GLES 2.0</code> 以上）</td>
+<td><strong>老设备跑不了</strong>（2016 年要小心，今天基本无所谓）</td>
+</tr>
+<tr>
+<td><strong><code>noshadow nolightmap nofog</code></strong></td>
+<td><strong>关掉功能，腾出寄存器</strong></td>
+<td><strong>这个物体不接收阴影、不用 <code>lightmap</code>、不吃雾</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>实用建议：</strong> <strong>先试 <code>noshadow nolightmap nofog</code>（不抬门槛、不牺牲兼容）</strong>，<strong>如果关完还是超 → 再上 <code>target 3.0</code></strong>；<strong>而如果这个物体"必须接收阴影" → 那你只能上 <code>target 3.0</code>。</strong></p>
+<p><strong>另外补一句书里没提的：</strong> <strong><code>#pragma target 3.0</code> 会连带"编译时间变长、变体变多"</strong> —— <strong><code>shader</code> 变体数量是第 16 章那个"变体爆炸"的来源之一。</strong></p>
+<p>🎯 <strong>这一节最该带走的一个"认知"：</strong> <strong>表面着色器的"30 行"，是一份"浮动合同"。</strong></p>
+<p><strong>你今天写 30 行能编过，不代表明年还能编过</strong> —— <strong>因为"引擎替你生成的那部分"会随版本膨胀</strong>。<strong>第 17 章说"抽象是单向的"，这一节给了一个"血淋淋的例子"。</strong></p>
+<p>📌 <strong>所以"表面着色器适合什么"这句话可以更精确了：</strong> <strong>"适合</strong>不追求极致控制、也不在意跨版本稳定<strong>的场景"</strong> —— <strong>教程、原型、小项目。</strong> <strong>商业项目要从"手写顶点/片元"开始</strong>（这也是第 17 章那句"<code>Shaders must die</code>"的现实版）。</p>
+</blockquote>
+<hr>
+<h2>三、19.3 <code>unity_Scale</code> 死了：非统一缩放回到你手里</h2>
+<p><strong>书（书页 366）：</strong></p>
+<blockquote>
+<p><code>Unity 5</code> 的另一个重要的改进是，<strong>非统一缩放的网格不再由 <code>Unity</code> 提前在 <code>CPU</code> 中处理了。</strong></p>
+<p>我们曾在 4.7 节讲到过非统一缩放对法线变换的影响，<strong>非统一缩放的网格需要使用原变换矩阵的逆转置矩阵来变换法线才可得到正确的变换结果。</strong></p>
+<p><strong>然而，在 <code>Unity 5</code> 之前的版本中，我们并不需要在 <code>shader</code> 中考虑非统一缩放带来的种种影响，因为传到 <code>Shader</code> 中的数据已经不存在非统一缩放了。</strong></p>
+<p>🎯 <strong>先把"为什么法线要特殊处理"用一句话说清（4.7 节那套，这里复习）：</strong></p>
+<p><strong>顶点是"位置"，缩放 <code>(1,2,1)</code> 把它拉长，直接乘矩阵就对了</strong>；<br>
+<strong>法线是"朝向"（严格说是"余切向量"），缩放 <code>(1,2,1)</code> 会让"原本垂直于表面的方向"变得</strong>不再垂直**** → <strong>必须乘"原矩阵的逆转置"，才能把"垂直关系"保住。</strong></p>
+<p>📌 <strong>这就是"逆转置"（<code>inverse transpose</code>）的来历</strong> —— <strong>不是数学游戏，是"垂直这件事必须在变换后仍然成立"。</strong></p>
+</blockquote>
+<p><strong>然后是 <code>Unity 4</code> 那个"绕过去"的办法，书里讲得很有画面感：</strong></p>
+<blockquote>
+<p>那么，这是如何做到的呢？<strong><code>Unity 5</code> 之前的版本会在 <code>CPU</code> 中把涉及非统一缩放的模型变换成统一缩放的模型</strong>，也就是说，<strong><code>Unity</code> 会在 <code>CPU</code> 中再创建一个和非统一缩放模型空间大小相同，但只包含统一缩放的模型。</strong></p>
+<p>因此，<strong>我们常常会在一些较旧的 <code>shader</code> 版本中看到类似下面的代码</strong>：</p>
+<p><code>hlsl
+// #define SCALED_NORMAL (v.normal * unity_Scale.w)
+float3 worldNormal = mul((float3x3)_Object2World, SCALED_NORMAL);</code></p>
+<p><strong>上面的代码把法线从模型空间变换到世界空间下，由于只包含统一缩放，因此，代码首先使用统一缩放系数 <code>unity_Scale.w</code>（在 <code>Unity 4.x</code> 中，该值表示的值为 <code>1/统一缩放系数</code>）来得到归一化后的法线，然后再使用模型空间到世界空间的变换矩阵直接变换法线方向。</strong></p>
+<p><strong><code>Unity 5</code> 之前采用的这种做法的好处是，我们不需要在渲染中考虑非统一缩放的影响，而它的缺点是，<code>CPU</code> 的计算消耗会更大，而且需要占用更多内存空间来存储这些重新缩放的模型。</strong></p>
+<p>📌 <strong>书里这段代码有个"抄的时候要注意"的地方</strong>：<strong><code>#define SCALED_NORMAL ...</code> 是被注释掉的</strong>（<code>//</code>），<strong>但下一行又用了 <code>SCALED_NORMAL</code></strong>。</p>
+<p><strong>这在真实 <code>shader</code> 里当然编不过</strong> —— <strong>作者只是用一个注释"示意"那个宏的存在</strong>（因为不同版本/不同写法里这行略有差异）。<strong>照抄会报"未定义标识符"，别以为是书印错了。</strong></p>
+<p>🎯🔥 <strong>"CPU 里再创建一个模型" —— 这个做法听着就很离谱，但它解释了 <code>Unity 4</code> 时代的一个真实开销：</strong></p>
+<p><strong>你有一个 <code>(1, 2, 1)</code> 拉长的角色</strong> → <strong><code>Unity</code> 在背后"再生成一个 <code>(1,1,1)</code> 的替身"</strong> → <strong>渲染时用替身</strong> → <strong>法线就不用管了。</strong></p>
+<p><strong>代价是"内存翻倍 + 加载时多一遍 CPU 顶点处理"</strong> —— <strong>在"手机 512MB 内存"的年代，这是真金白银的成本。</strong></p>
+<p>📌 <strong>所以这条改动可以概括成一句话：</strong> <strong>"当年为了省 <code>shader</code> 的脑子，花了 <code>CPU</code> 和内存；现在内存和 <code>GPU</code> 都便宜了，就把这活还给 <code>shader</code>。"</strong> <strong>（和第 85 段"<code>HDR</code> 用浮点缓冲换正确性"是同一种交易。）</strong></p>
+</blockquote>
+<p><strong>然后是 <code>Unity 5</code> 的处理和"后果"：</strong></p>
+<blockquote>
+<p><strong><code>Unity 5</code> 正式放弃了之前的做法，它直接将原顶点信息和包含非统一缩放的矩阵传递给 <code>Shader</code>，因此，<code>unity_Scale</code> 也就没有意义了。</strong></p>
+<p><strong>如果我们需要在顶点/片元着色器中变换顶点法线，就需要时刻小心非统一缩放的影响，以及需要对变换后的法线进行手动归一化的操作。</strong></p>
+<p>🎯🔥 <strong>"<code>unity_Scale</code> 没有意义了" + "要手动归一化" —— 这两句合起来，就是"升级必改清单"的一条：</strong></p>
+<p><strong>老代码：</strong> <code>mul((float3x3)_Object2World, v.normal * unity_Scale.w)</code><br>
+<strong>新代码：</strong> <code>normalize(mul(v.normal, (float3x3)unity_WorldToObject))</code></p>
+<p><strong>注意三个变化：</strong><br>
+1. <strong><code>unity_Scale.w</code> 删掉</strong>（它现在是 <code>1</code>，乘了也没用 —— 但别指望它"没副作用"，<code>unity_Scale</code> 在 <code>Unity 5</code> 里被设成 <code>(1,1,1,1)</code>，<strong>乘 <code>1</code> 是安全的，但"逻辑上已经错了"</strong>）；<br>
+2. <strong>矩阵换成"逆转置"</strong>：<strong><code>mul(n, unity_WorldToObject)</code>（向量在左）</strong> 等价于 <strong><code>mul(transpose(unity_WorldToObject), n)</code></strong> —— <strong><code>unity_WorldToObject</code> 的转置，正好就是"世界→模型的逆转置"的替身</strong>（因为"世界→模型"是"模型→世界"的逆）；<br>
+3. <strong>必须 <code>normalize()</code></strong> —— <strong>法线经过非统一缩放会被拉长/压扁，"方向对了但长度不对"</strong> → <strong>不归一化，点乘结果就错</strong>（<code>n·l</code> 会大于 <code>1</code> 或小于应有的值）。</p>
+<p>📌 <strong>今天的内置函数 <code>UnityObjectToWorldNormal()</code> 干的就是这三件事</strong>（内部实现就是"乘 <code>unity_WorldToObject</code> 再 <code>normalize</code>"）—— <strong>所以"新代码里直接用它"最稳。</strong></p>
+<p>⚠️ <strong>症状对照：</strong> <strong>"模型被拉长/压扁之后，光照方向不对"</strong>（<strong>亮面跑到侧面、暗面发亮</strong>）→ <strong>八成是"法线没按逆转置变换"或"忘了 <code>normalize</code>"。</strong> <strong>这也是 <code>19.3</code> 这一节在实战里唯一的"报警灯"。</strong></p>
+</blockquote>
+<hr>
+<h2>四、19.4 固定管线着色器：一个"翻译层"的退场</h2>
+<p><strong>书（书页 366~367）：</strong></p>
+<blockquote>
+<p>我们在 3.4.3 节中讲到，<strong><code>Unity</code> 支持的着色器形式包含了固定管线的着色器类型。固定管线着色器是在可编程着色器出现之前，<code>GPU</code> 大量使用的着色器形式。它的工作方式就像是一个包含了很多开关和配置的黑盒子，我们可以通过开启或关闭某些功能来让 <code>GPU</code> 进行相应的渲染。</strong></p>
+<p><strong>在 <code>Unity</code> 最开始出现的时期里（2005 年 6 月，<code>Unity 1.0.1</code> 发布），使用固定管线的 <code>GPU</code> 还占据了一定的市场份额，因此，<code>Unity</code> 从那时开始就始终坚持编写固定管线的着色器。</strong></p>
+<p>🎯 <strong>"像是一个包含了很多开关和配置的黑盒子" —— 这个比喻很准。</strong></p>
+<p><strong>固定管线（<code>fixed function</code>）时代的 <code>shader</code>，长这样：</strong><br>
+<strong><code>SetTexture</code>、<code>ColorMaterial</code>、<code>Lighting On</code>、<code>SeparateSpecular On</code>……</strong></p>
+<p><strong>你不能写"光照方程"，你只能"打开某个开关"</strong>（"我要漫反射 + 高光 + 雾"）→ <strong>GPU 里有一块"硬连线电路"负责算。</strong></p>
+<p>📌 <strong>这就是为什么它"效果非常有限"</strong>：<strong>开关是固定的那几个，你不能自己发明一个新的光照模型。</strong> <strong>而可编程着色器的出现（2001 年 <code>DirectX 8</code>），本质是"把这块电路换成了可编程的处理器"。</strong></p>
+</blockquote>
+<p><strong>然后是"为什么不支持了"：</strong></p>
+<blockquote>
+<p>然而，<strong>实际上很多平台早已不支持固定管线着色器。例如，<code>OpenGL 1.5</code> 是最后一个使用固定管线编程的 <code>OpenGL</code> 版本，从 <code>OpenGL 2.0</code>（2004 年发布）开始，就只支持可编程管线的着色器。</strong></p>
+<p><strong><code>Unity</code> 仍然保留对固定管线着色器的支持，是出于两个主要原因：</strong> <strong>首先，有很多项目和资源包都大量使用了固定管线着色器，其次是固定管线着色器的代码通常要比实现相同功能的顶点/片元着色器少很多。</strong></p>
+<p><strong>现在 <code>Unity</code> 支持的绝大多数平台实际已经完全不再支持固定管线编程，<code>Unity</code> 需要在背后把我们编写的固定管线着色器转换成相应的可编程管线着色器。</strong></p>
+<p>🎯 <strong>"保留它，是因为老资源多 + 代码短" —— 这是"兼容性"的经典理由，也是"技术债"的经典开端。</strong></p>
+<p><strong>注意 <code>Unity</code> 干了什么：</strong> <strong>它自己写了一个"翻译器"</strong> —— <strong>你写"开关"，它翻译成"顶点/片元着色器"。</strong></p>
+<p>📌 <strong>这个"翻译层"的存在，解释了为什么"固定管线着色器在新平台上还能跑"</strong> —— <strong>跑的不是你的代码，是"它翻出来的代码"。</strong></p>
+</blockquote>
+<p><strong>然后是"翻译层的两个版本"（这一段是全节最技术的地方）：</strong></p>
+<blockquote>
+<p>但是，<strong>这样的做法有很多弊端。</strong></p>
+<p><strong>首先，诸如 <code>PS4</code> 和 <code>XboxOne</code> 这样的平台并不支持 <code>Unity</code> 的固定管线着色器（这点在 <code>Unity 5.2</code> 中得到了改善），这主要是因为想要在这些平台上实时生成着色器代码是很困难的。</strong></p>
+<p><strong>其次，虽然固定管线着色器代码比较简单，但这些着色器能够实现的效果非常有限，最后，我们往往仍然需要使用灵活性更高的顶点/片元着色器来替代。</strong></p>
+<p><strong><code>Unity 5.x</code> 版本对固定管线着色器的导入和编译进行了优化。截止到 <code>Unity 5.2</code> 版本，所有固定管线着色器都会在导入时被转换成真正的顶点/片元着色器，并且已经支持所有平台，包括游戏机平台。</strong></p>
+<p><strong>我们还可以在 <code>shader</code> 的导入面板中查看固定管线着色器生成的顶点/片元着色器，如图 19.1 所示。</strong></p>
+</blockquote>
+<p><strong>图 19.1</strong>（书页 367）：<code>shader</code> 资源在 <code>Inspector</code> 里的导入面板，<strong>上面有一行 <code>Fixed function</code>，右边一个 <code>Show generated code</code> 按钮</strong> —— <strong>点它就能看到"Unity 替你翻译出来的顶点/片元代码"。</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>"运行时实时生成" → "导入时转换一次" —— 这个变化小，但意义大，因为它就是第 16 章那条元规律的又一次出现：</strong></p>
+<p><strong>"优化 = 把运行时的活搬到之前。"</strong>（第 16 章那八项技术全是这个）</p>
+<p><strong>"实时生成 <code>shader</code> 代码"要在</strong>每台机器、每次加载<strong>时做一次编译</strong> → <strong>在 <code>PS4</code>/<code>XboxOne</code> 上"根本做不到"</strong>（<strong>主机不允许运行时装 <code>shader</code> 编译器</strong>，所有 <code>shader</code> 必须"离线编译好")。</p>
+<p><strong>改成"导入时转换"</strong> → <strong>编译期一次，运行时零成本</strong> → <strong>顺便解决了"主机支持"</strong>。<strong>这就是 <code>Unity 5.2</code> 那个"改善"的技术实质。</strong></p>
+<p>📌 <strong>这和 <code>lightmap</code>（烘焙）、反射探针（<code>Bake</code>）、<code>mipmap</code>（导入时生成）是同一个思路</strong> —— <strong>"能在编辑器里算的，别留到运行时"。</strong></p>
+</blockquote>
+<p><strong>最后是"被抛弃的东西"和"结论"：</strong></p>
+<blockquote>
+<p>但缺点是，<strong>以前一些固定管线着色器的功能，例如，使用 <code>TexGen</code> 命令来生成纹理坐标以及进行纹理坐标变换的矩阵操作等，已经被抛弃了。</strong></p>
+<p><strong>而且，我们也不可以再在脚本中使用类似 <code>new Material("fixed function shader string")</code> 的代码来实时创建一个固定管线的着色器。</strong></p>
+<p><strong>除此之外，我们也不可以再混用可编程和固定管线的着色器。</strong></p>
+<p><strong>实际上，由于 <code>Unity</code> 目前支持的所有平台都已经抛弃了固定管线着色器，我们已经没有必要再使用固定管线着色器来进行渲染了。</strong> 如果读者希望了解更多 <code>Unity 5</code> 对固定管线的优化，<strong>可以参见 <code>Unity</code> 图形工程师 <code>Aras</code> 的博客。</strong></p>
+<p>🎯 <strong>"三条被砍掉的能力"，翻译一下：</strong></p>
+<ol>
+<li><strong><code>TexGen</code>（自动生成纹理坐标，如球面/立方体投影）没了</strong> → <strong>要自己写 <code>TRANSFORM_TEX</code>、自己算投影坐标</strong>（第 7 章那套）；</li>
+<li><strong><code>new Material("fixed function shader string")</code> 没了</strong> → <strong>不能在运行时"用字符串造 <code>shader</code>"</strong>（这条其实是"安全/性能"的胜利：运行时编译 <code>shader</code> 是"卡顿"和"平台不支持"的双重来源）；</li>
+<li><strong>不能混用</strong>（一个 <code>SubShader</code> 里不能既有固定管线 <code>Pass</code> 又有可编程 <code>Pass</code>）→ <strong>要迁移就"整份迁移"，不能"一半一半"。</strong></li>
+</ol>
+<p>📌 <strong>而书里的结论非常干脆：</strong> <strong>"所有平台都已抛弃固定管线，我们已经没有必要再用了。"</strong></p>
+<p><strong>今天看这句话是"预言成真"</strong>：<strong><code>Built-in</code> 里还留着 <code>Legacy Shaders/VertexLit</code> 之类的"化石"，但 <code>URP</code>/<code>HDRP</code> 里彻底没有了</strong> —— <strong>这条路是真的关上了。</strong></p>
+</blockquote>
+<hr>
+<h2>五、第 19 章章末回望（第 12 次自建）</h2>
+<p><strong>说明</strong>：第 19 章在 <code>19.4</code> 讲完就直接进第 20 章了，<strong>没有"本章小结"</strong>（这本书从第 8 章起就这样）。<strong>这一章只有三页，所以回望也写短一点。</strong></p>
+<h3>5.1 一句话</h3>
+<p><strong>第 19 章 = "四张收据"</strong> —— <strong>四个"当年为了绕过一个限制而写的补丁"，在 <code>Unity 5</code> 里被"结算"了。</strong></p>
+<h3>5.2 四张收据</h3>
+<table>
+<thead>
+<tr>
+<th>补丁</th>
+<th>当年为什么打</th>
+<th><code>Unity 5</code> 怎么结算</th>
+<th>你现在要做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>乘 <code>2</code></strong></td>
+<td><strong><code>Unity 4</code> 的 <code>_LightColor0</code> 只有一半强度</strong></td>
+<td><strong>光照强度自动翻倍</strong></td>
+<td><strong>删掉代码里的 <code>2</code>，别动光源参数</strong></td>
+</tr>
+<tr>
+<td><strong>表面着色器"能编过"</strong></td>
+<td><strong>引擎生成的代码还比较省</strong></td>
+<td><strong>阴影/雾/<code>T2W</code> 矩阵吃掉插值寄存器</strong></td>
+<td><strong><code>#pragma target 3.0</code> 或 <code>noshadow nolightmap nofog</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>unity_Scale.w</code> 归一化</strong></td>
+<td><strong><code>CPU</code> 在背后"生成统一缩放的替身模型"</strong></td>
+<td><strong>不再预处理，原矩阵直接给你</strong></td>
+<td><strong>删 <code>unity_Scale</code>，法线用"逆转置 + <code>normalize</code>"</strong></td>
+</tr>
+<tr>
+<td><strong>固定管线"黑盒子"</strong></td>
+<td><strong>2005 年还有市场，代码又短</strong></td>
+<td><strong>导入时翻译成顶点/片元，<code>TexGen</code> 等被砍</strong></td>
+<td><strong>别再用了，直接写可编程</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>5.3 一条"元规律"（这一章真正的知识点）</h3>
+<blockquote>
+<p><strong>🔥 引擎每"修正一次历史错误"，都会让"抄来的代码"崩一次。</strong></p>
+</blockquote>
+<p><strong><code>Unity 5</code> 修正了"光照强度只有一半"</strong> → <strong>全世界抄来的 <code>× 2</code> 全部过曝</strong>；<br>
+<strong><code>Unity 5</code> 让表面着色器多算了几样</strong> → <strong>一批老 <code>shader</code> 编译不过</strong>；<br>
+<strong><code>Unity 5</code> 把非统一缩放还给 <code>shader</code></strong> → <strong>一批老法线变换全歪</strong>。</p>
+<p>📌 <strong>所以"能跑"不等于"对"，"对"也不等于"会一直对"。</strong> <strong>对"魔法数字"唯一的防御是：写清楚它为什么在那儿。</strong>（<strong>哪怕注释只有一句"<code>Unity 4</code> 的 <code>_LightColor0</code> 只有一半"</strong> —— <strong>五年后救你自己。</strong>）</p>
+<h3>5.4 一份"<code>Unity 4</code> → <code>Unity 5</code> 迁移清单"（实战用）</h3>
+<ol>
+<li><strong>搜 <code>* 2</code></strong>（尤其是光照计算的末尾）→ <strong>确认是不是那个历史遗留的 <code>2</code></strong>；</li>
+<li><strong>搜 <code>unity_Scale</code></strong> → <strong>全部删掉</strong>，法线改用 <code>UnityObjectToWorldNormal()</code>（或手写"逆转置 + <code>normalize</code>"）；</li>
+<li><strong>表面着色器报"插值寄存器超限"</strong> → <strong>先加 <code>noshadow nolightmap nofog</code>，不行再 <code>#pragma target 3.0</code></strong>；</li>
+<li><strong>搜 <code>Shader "..." { ... Fixed function ... }</code></strong> → <strong>整份重写成顶点/片元</strong>（不能混用）；</li>
+<li><strong><code>Color Space</code> 顺手切到 <code>Linear</code></strong>（第 83 段）—— <strong>反正都要改，一次改到位</strong>；</li>
+<li><strong>跑一次"纯白平面 + 垂直平行光"自检</strong>（19.1 那个判据）→ <strong>确认"结果 = 光源颜色"。</strong></li>
+</ol>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>本章很"轻"：只有 19.1~19.4 四节、三页纸（书页 365~367），没有本章小结。</strong> <strong>它不是"新技术介绍"，是"考古"</strong> —— <strong>把前 18 章那些"古怪写法"解释成"某个历史时期的补丁"。</strong></li>
+<li>🎯🔥 <strong>19.1 <code>c.rgb = ... * (diff * atten * 2)</code> —— 那个 <code>2</code> 是"魔法数字"的活教材。</strong> <strong>书里那句"作者往往解释说：不乘 2 场景会很暗"</strong> —— <strong>没有人知道原因，只知道"不乘就不好看"。</strong></li>
+<li>📌 <strong><code>Unity 4</code> 的 <code>_LightColor0</code> 只给"一半强度"</strong>（历史遗留的双 <code>lightmap</code>/旧衰减设计），<strong>所以大家乘回 <code>2</code>；<code>Unity 5</code> 修正后，"乘 2"从补丁变成 bug。</strong></li>
+<li>🎯🔥🔥 <strong>书里给了一个"免费自检工具"</strong>：<strong>"纯白平面 + 平行光正上方垂直照射 → 结果应等于光源颜色"</strong> —— <strong>任何多乘的系数（<code>2</code>/<code>π</code>/<code>0.5</code>）都会立刻露馅。</strong> <strong>这就是"白色炉子测试"的最简版。</strong></li>
+<li>📌 <strong>迁移方向要记对</strong>：<strong>"为了让升级后和之前一致，删掉代码里的 <code>2</code>"</strong>，<strong>而不是"去把光源 <code>Intensity</code> 调成 <code>0.5</code>"</strong> —— <strong>后者会连带把 <code>GI</code>/探针/自发光全搞错。</strong></li>
+<li>🎯 <strong>19.2 "插值寄存器超限"翻译成人话</strong>：<strong>"你想在顶点和片元之间传的东西太多，传送带不够了"</strong>（<code>SM 2.0</code> 只有 <code>8</code> 条 <code>TEXCOORD</code>，<code>SM 3.0</code> 有 <code>10</code> 条，每条装 4 个 <code>float</code>）。</li>
+<li>📌 <strong><code>Unity 5</code> 为什么吃得多</strong>：<strong>它把"在顶点里把 <code>viewDir</code>/<code>lightDir</code> 变到切线空间"改成了"传一个 <code>T2W</code> 矩阵、在片元里把法线变到世界空间"</strong> → <strong>多占传送带，但少算矩阵。</strong> <strong>在"片元比顶点贵"的平台上，这是划算的。</strong></li>
+<li>🎯 <strong>两条解法的取舍</strong>：<strong><code>noshadow nolightmap nofog</code>（不抬门槛，牺牲功能）优先</strong>；<strong>必须接收阴影时才 <code>#pragma target 3.0</code>（抬硬件门槛、加编译时间和变体）。</strong></li>
+<li>📌🔥 <strong>这一节给"表面着色器"下了一个更精确的判断</strong>：<strong>它的"30 行"是一份"浮动合同"</strong> —— <strong>引擎替你生成的部分会随版本膨胀。</strong> <strong>适合"教程/原型/小项目"，商业项目该从"手写顶点/片元"开始。</strong></li>
+<li>🎯 <strong>19.3 非统一缩放</strong>：<strong><code>Unity 4</code> 在 <code>CPU</code> 里"再生成一个统一缩放的替身模型"</strong> → <strong><code>shader</code> 不用管，但"内存翻倍 + 加载时多一遍 CPU 顶点处理"</strong>。</li>
+<li>📌 <strong>所以 <code>19.3</code> 也是一笔交易</strong>：<strong>"当年花 <code>CPU</code> 和内存，省 <code>shader</code> 的脑子；现在内存和 GPU 便宜了，把活还给 <code>shader</code>"</strong> —— <strong>和第 85 段"<code>HDR</code> 用浮点缓冲换正确性"同一种交易。</strong></li>
+<li>🎯🔥 <strong><code>unity_Scale</code> 死了之后，法线变换要改三处</strong>：<strong>① 删 <code>unity_Scale.w</code>；② 改用"逆转置"（<code>mul(n, unity_WorldToObject)</code>，向量在左 = 转置）；③ 必须 <code>normalize()</code>。</strong> <strong>今天直接 <code>UnityObjectToWorldNormal()</code> 最稳。</strong></li>
+<li>⚠️ <strong>症状对照：</strong> <strong>"模型拉长/压扁后光照方向不对（亮面跑到侧面）" → 法线没按逆转置变换 / 忘了 <code>normalize</code>。</strong></li>
+<li>📌 <strong>书里那段 <code>SCALED_NORMAL</code> 代码，宏定义是被注释掉的</strong> —— <strong>作者只是示意，照抄会报"未定义标识符"，别以为是印错。</strong></li>
+<li>🎯 <strong>19.4 固定管线 = "包含很多开关的黑盒子"</strong>（<code>SetTexture</code>/<code>ColorMaterial</code>/<code>Lighting On</code>）—— <strong>你不能写光照方程，只能"开开关"。</strong> <strong>可编程着色器（<code>DX8</code>，2001）本质是"把硬连线电路换成可编程处理器"。</strong></li>
+<li>📌 <strong>它退场的时间线</strong>：<strong><code>OpenGL 1.5</code> 是最后一个固定管线版本，<code>OpenGL 2.0</code>（2004）起只支持可编程</strong>；<strong><code>Unity</code> 因为"老资源多 + 代码短"一直留着，靠"背后翻译成可编程"续命。</strong></li>
+<li>🎯🔥🔥 <strong><code>Unity 5.2</code> 的关键改动是"实时生成" → "导入时转换"</strong>（图 19.1 那个 <code>Show generated code</code> 按钮能看到翻译结果）—— <strong>因为 <code>PS4</code>/<code>XboxOne</code> <strong>不允许运行时装 <code>shader</code> 编译器</strong>，"实时生成"在主机上根本做不到。</strong></li>
+<li>📌 <strong>这又是第 16 章那条元规律</strong>：<strong>"优化 = 把运行时的活搬到之前"</strong> —— <strong>和 <code>lightmap</code>、探针 <code>Bake</code>、导入时生成 <code>mipmap</code> 是同一个思路。</strong></li>
+<li>⚠️ <strong>三条被砍掉的能力</strong>：<strong><code>TexGen</code>（自动生成纹理坐标）</strong>、<strong><code>new Material("fixed function shader string")</code>（运行时造 <code>shader</code>）</strong>、<strong>"混用可编程与固定管线"</strong> → <strong>迁移只能"整份重写"，不能"一半一半"。</strong></li>
+<li>🎯 <strong>四张收据（本章全貌）</strong>：<strong>乘 <code>2</code>（光强翻倍）/ 表面着色器报错（插值寄存器）/ <code>unity_Scale</code>（非统一缩放还给 <code>shader</code>）/ 固定管线（导入时翻译）。</strong></li>
+<li>🎯🔥 <strong>本章唯一的"元规律"：</strong> <strong>"引擎每修正一次历史错误，都会让抄来的代码崩一次。"</strong> <strong>对"魔法数字"唯一的防御是"写清楚它为什么在那儿"</strong> —— <strong>五年后救你自己。</strong></li>
+<li>📌 <strong>迁移清单六步已写进笔记</strong>：<strong>搜 <code>* 2</code> → 搜 <code>unity_Scale</code> → 表面着色器超限先关功能 → 固定管线整份重写 → 顺手切 <code>Linear</code> → 跑"纯白 + 垂直平行光"自检。</strong></li>
+<li><strong>下一段（第 20 章：还有更多内容吗）预告</strong>：<strong>这是全书的最后一章、只有两页（书页 368~369），是作者的"推荐书单 + 告别"</strong> —— <code>OpenGL</code> 红宝书/蓝宝书、<code>GPU 精粹</code>/<code>GPU Pro</code>/<code>ShaderX</code>、<code>Physically Based Rendering</code>（<code>PBRT</code>）、<code>Real-Time Rendering</code>、<code>SIGGRAPH</code>/<code>GDC</code>/<code>SIGGRAPH Course</code> 这些"该往哪儿走"；<strong>还有 20.2 那一节很动人的劝告 —— "不要让语言成为阻碍你前进的绊脚石"</strong>。<strong>讲完第 20 章，我们再把整本书（20 章、86 段）做一次"全书总回望"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_85.html" rel="noopener noreferrer">上一篇：HDR、PBS 的取舍与物理渲染回顾</a>　·　<a href="posts-draft_unity_shader_87.html" rel="noopener noreferrer">下一篇：继续学习渲染的路线与全书回望</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_87.html">‹ <!-- -->Unity Shader 入门精要 · 87｜继续学习渲染的路线与全书回望</a><a href="posts-draft_unity_shader_85.html">Unity Shader 入门精要 · 85｜HDR、PBS 的取舍与物理渲染回顾<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

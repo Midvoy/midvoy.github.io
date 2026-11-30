@@ -1,0 +1,246 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 22｜纹理属性与单张纹理采样 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_22"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 22｜纹理属性与单张纹理采样</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 22 段 · 原书第 7 章《基础纹理》</p>
+<h2>先更正我上一条的错误</h2>
+<p>⚠️ <strong>我在上一段结尾说"下一段讲 6.7 答疑解惑 + 6.8 扩展阅读"——这是我说错了。</strong><br>
+我把目录翻回去核对了：<strong>第 6 章到 6.6「召唤神龙：使用 Unity 内置的函数」就结束了，根本没有 6.7 和 6.8。</strong> 所以<strong>第 6 章在上一段已经全部讲完 ✅</strong>，这一段直接进入第 7 章。特此更正，抱歉。</p>
+<hr>
+<h2>第 7 章导言</h2>
+<blockquote>
+<p><strong>纹理最初的目的就是使用一张图片来控制模型的外观。</strong><br>
+<strong>使用纹理映射（texture mapping）技术，我们可以把一张图"黏"在模型表面，逐纹素（texel）地控制模型的颜色。</strong></p>
+</blockquote>
+<p>（💡 <strong><code>纹素</code>（texel）= texture element</strong>，作者特意强调"纹素的名字是为了和像素区分"——<strong>像素是屏幕上的点，纹素是贴图里的点</strong>。）</p>
+<blockquote>
+<p>在美术人员建模的时候，<strong>通常会在建模软件中利用纹理展开技术把纹理映射坐标（texture-mapping coordinates）存储在每个顶点上。</strong><br>
+<strong>纹理映射坐标定义了该顶点在纹理中对应的 2D 坐标。通常，这些坐标使用一个二维变量 (u,v) 来表示，其中 u 是横向坐标，而 v 是纵向坐标。因此，纹理映射坐标也被称为 UV 坐标。</strong></p>
+<p><strong>尽管纹理的大小可以是多种多样的，例如可以是 256×256 或者 1024×1024，但顶点 UV 坐标的范围通常都被归一化到 [0,1] 范围内。</strong><br>
+⚠️ <strong>需要注意的是，纹理采样时使用的纹理坐标不一定是在 [0,1] 范围内。实际上，这种不在 [0,1] 范围内的纹理坐标有时会非常有用。</strong><br>
+<strong>与之关系紧密的是纹理的平铺模式，它将决定渲染引擎在遇到不在 [0,1] 范围内的纹理坐标时如何进行纹理采样。</strong> 我们将在 7.1.2 节中更加详细地进行阐述。</p>
+</blockquote>
+<p><strong>还有一个老话题（第 2 章/第 5 章都提过）又出现了：</strong></p>
+<blockquote>
+<p>在本书之前的章节中，我们曾不止一次地提到过 OpenGL 和 DirectX 在二维纹理空间中的坐标系差异问题。<strong>重要的事情要说很多次</strong>，我们再来回顾一下。<br>
+<strong>在 OpenGL 里，纹理空间的原点位于左下角，而在 DirectX 中，原点位于左上角。</strong><br>
+<strong>幸运的是，Unity 在绝大多数情况下（特例情况可以参见 5.6 节）为我们处理好了这个差异</strong>，也就是说，<strong>即便游戏的目标平台可能既有 OpenGL 风格的，也有 DirectX 风格的，但我们在 Unity 中使用的通常只有一种坐标系。</strong><br>
+<strong>Unity 使用的纹理空间是符合 OpenGL 传统的，也就是说，原点位于纹理左下角。</strong></p>
+<p>本章将介绍如何在 Unity 中利用纹理采样来实现更加丰富的视觉效果。在 7.1 节中，我们将学习如何在 Unity Shader 中进行最基本的纹理采样，并介绍纹理的属性等基本概念。7.2 节将介绍游戏中应用广泛的凹凸纹理，还会解释 Unity 中法线纹理的一些实现细节。7.3 节和 7.4 节将分别介绍两类特殊的纹理类型，即渐变纹理和遮罩纹理，这些纹理在游戏中的应用非常广泛。</p>
+</blockquote>
+<p>⚠️ 又是那句提醒（第三次了）：</p>
+<blockquote>
+<p><strong>需要提醒读者注意的是，本章着重讲述纹理采样的原理，因此实现的 Shader 往往并不能直接应用到实际项目中（直接使用的话会缺少阴影、光照衰减等效果）。我们会在 9.5 节给出包含了纹理采样和完整光照模型的可真正使用的 Unity Shader。</strong></p>
+</blockquote>
+<hr>
+<h2>7.1 单张纹理</h2>
+<blockquote>
+<p><strong>我们通常会使用一张纹理来代替物体的漫反射颜色。</strong> 在本节中，我们将学习如何在 Unity Shader 中使用单张纹理来作为模拟的颜色。</p>
+</blockquote>
+<h3>7.1.1 实践</h3>
+<blockquote>
+<p>在本例中，<strong>我们仍然使用 Blinn-Phong 光照模型来计算光照。</strong></p>
+</blockquote>
+<p><strong>准备：</strong></p>
+<blockquote>
+<p>（1）在 Unity 中新建一个场景。<strong>Scene_7_1</strong>。在 Unity 5.2 中，默认情况下场景将包含一个摄像机和一个平行光，并且使用了内置的天空盒子。在 Window -&gt; Lighting -&gt; Skybox 中去掉场景中的天空盒子。<br>
+（2）新建一个材质。<strong>SingleTextureMat</strong>。<br>
+（3）新建一个 Unity Shader。<strong>Chapter7-SingleTexture</strong>。把新的 Unity Shader 赋给第 2 步中创建的材质。<br>
+（4）在场景中创建一个胶囊体，并把第 2 步中的材质赋给该胶囊体。<br>
+（5）保存场景。</p>
+</blockquote>
+<p><strong>（1）名字</strong></p>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 7/Single Texture" {
+</code></pre>
+<p><strong>（2）属性：多了纹理</strong></p>
+<blockquote>
+<p>为了使用纹理，我们需要在 Properties 语义块中添加一个纹理属性：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1,1,1,1)
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _Specular ("Specular", Color) = (1, 1, 1, 1)
+    _Gloss ("Gloss", Range(8.0, 256)) = 20
+}
+</code></pre>
+<blockquote>
+<p>上面的代码声明了一个名为 _MainTex 的纹理，在 3.3.2 节中，我们已经知道 <strong>2D 是纹理属性的声明方式</strong>。<br>
+<strong>我们使用一个字符串后跟一个花括号作为它的初始值，"white" 是内置纹理的名字，也就是一个全白的纹理。</strong><br>
+<strong>为了控制物体的整体色调，我们还声明了一个 _Color 属性。</strong></p>
+</blockquote>
+<p>（<strong>这个 <code>_Color</code> 很实用</strong>：它让你在材质面板上直接"染"整张贴图，不用改图。）</p>
+<p><strong>（3）(4) Pass + LightMode + #pragma</strong></p>
+<pre><code class="language-hlsl">SubShader {
+    Pass {
+        Tags { "LightMode"="ForwardBase" }
+</code></pre>
+<pre><code class="language-hlsl">CGPROGRAM
+
+#pragma vertex vert
+#pragma fragment frag
+</code></pre>
+<p><strong>（5）包含文件</strong></p>
+<pre><code class="language-hlsl">#include "Lighting.cginc"
+</code></pre>
+<p><strong>（6）四个变量 + 一个"神秘的 _ST"（本节最容易懵的地方）</strong></p>
+<pre><code class="language-hlsl">fixed4 _Color;
+sampler2D _MainTex;
+float4 _MainTex_ST;
+fixed4 _Specular;
+float _Gloss;
+</code></pre>
+<blockquote>
+<p><strong>与其他属性类型不同的是，我们还需要为纹理类型的属性声明一个 float4 类型的变量 _MainTex_ST。</strong><br>
+<strong>其中，_MainTex_ST 的名字不是任意起的。在 Unity 中，我们需要使用「纹理名_ST」的方式来声明某个纹理的属性。</strong><br>
+<strong>其中，ST 是缩放（scale）和平移（translation）的缩写。_MainTex_ST 可以让我们得到该纹理的缩放和平移（偏移）值，_MainTex_ST.xy 存储的是缩放值，而 _MainTex_ST.zw 存储的是偏移值。这些值可以在材质面板的纹理属性中调节。</strong></p>
+</blockquote>
+<p>🔥 <strong>一句话解释这个命名约定</strong>：<br>
+<strong><code>_MainTex_ST</code> 不是你自己算出来的，是 Unity 自动把材质面板上 Tiling（缩放）和 Offset（偏移）两个值塞进这个 float4 里的</strong>——<code>.xy</code> 是 Tiling，<code>.zw</code> 是 Offset。<strong>名字必须以 <code>_ST</code> 结尾，Unity 才认。</strong></p>
+<p><strong>（7）结构体：多了 UV</strong></p>
+<pre><code class="language-hlsl">struct a2v {
+    float4 vertex : POSITION;
+    float3 normal : NORMAL;
+    float4 texcoord : TEXCOORD0;
+};
+
+struct v2f {
+    float4 pos : SV_POSITION;
+    float3 worldNormal : TEXCOORD0;
+    float3 worldPos : TEXCOORD1;
+    float2 uv : TEXCOORD2;
+};
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们首先在 a2v 结构体中使用 TEXCOORD0 语义声明了一个新的变量 texcoord，这样 Unity 就会将模型的第一组纹理坐标存储到该变量中。</strong><br>
+<strong>然后，我们在 v2f 结构体中添加了用于存储纹理坐标的变量 uv，以便在片元着色器中使用该坐标进行纹理采样。</strong></p>
+</blockquote>
+<p><strong>（8）顶点着色器：注意那行 UV 变换</strong></p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.worldNormal = UnityObjectToWorldNormal(v.normal);
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+
+    o.uv = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+    // Or just call the built-in function
+    // o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p><strong>在顶点着色器中，我们使用纹理的属性值 _MainTex_ST 来对顶点纹理坐标进行变换，得到最终的纹理坐标。</strong><br>
+<strong>计算过程是，首先使用缩放属性 _MainTex_ST.xy 对顶点纹理坐标进行缩放，然后再使用偏移属性 _MainTex_ST.zw 对结果进行偏移。</strong></p>
+<p><strong>Unity 提供了一个内置宏 TRANSFORM_TEX 来帮我们计算上述过程。TRANSFORM_TEX 是在 UnityCG.cginc 中定义的</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">// Transforms 2D UV by scale/bias property
+#define TRANSFORM_TEX(tex,name) (tex.xy * name##_ST.xy + name##_ST.zw)
+</code></pre>
+<blockquote>
+<p><strong>它接受两个参数，第一个参数是顶点纹理坐标，第二个参数是纹理名，在它的实现中，将利用「纹理名_ST」的方式来计算变换后的纹理坐标。</strong></p>
+</blockquote>
+<p>（📌 <strong>实战建议：永远用 <code>TRANSFORM_TEX(v.texcoord, _MainTex)</code>，别手写</strong>——手写容易漏 <code>_ST</code>，而且<strong>用了宏之后，把纹理名改掉也不会漏改一行</strong>。）</p>
+<p><strong>（9）片元着色器：<code>tex2D</code> 登场</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+
+    // Use the texture to sample the diffuse color
+    fixed3 albedo = tex2D(_MainTex, i.uv).rgb * _Color.rgb;
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+    fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(worldNormal, worldLightDir));
+
+    fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
+    fixed3 halfDir = normalize(worldLightDir + viewDir);
+    fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
+
+    return fixed4(ambient + diffuse + specular, 1.0);
+}
+</code></pre>
+<blockquote>
+<p>上面的代码首先计算了世界空间下的法线方向和光照方向。<strong>然后，使用 CG 的 tex2D 函数对纹理进行采样。</strong><br>
+<strong>它的第一个参数是需要被采样的纹理，第二个参数是一个 float2 类型的纹理坐标，它将返回计算得到的纹素值。</strong><br>
+<strong>我们使用采样结果和颜色属性 _Color 的乘积来作为材质的反射率 albedo，并把它和环境光照相乘得到环境光部分。随后，我们使用 albedo 来计算漫反射光照的结果，并和环境光照、高光反射光照相加后返回。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>albedo</code> 这个词很重要</strong>：它就是"这个点的固有色"，<strong>漫反射里原本的 <code>_Diffuse</code> 被 <code>albedo</code> 取代了</strong>——<strong>这就是"用贴图代替纯色"的本质：把常数换成了逐像素查表。</strong></p>
+<p><strong>（10）兜底 + 赋值贴图</strong></p>
+<pre><code class="language-hlsl">Fallback "Specular"
+</code></pre>
+<blockquote>
+<p>保存后返回 Unity 中查看。在 SingleTextureMat 的面板上，<strong>我们使用本书资源中的 Brick_Diffuse.jpg 纹理对 Main Tex 属性进行赋值。</strong></p>
+</blockquote>
+<h3>7.1.2 纹理的属性（这一节全是"面板上的开关"，但很实用）</h3>
+<blockquote>
+<p>虽然很多资料把 Unity 的纹理映射描述得很简单——<strong>声明一个纹理变量，再使用 tex2D 函数采样</strong>。<br>
+<strong>实际上，在渲染流水线中，纹理映射的实现远比我们想象的复杂。</strong> 本书不会过多涉及一些具体的实现细节，但要解释一些我们认为读者必须要知道的事情。</p>
+<p>在我们向 Unity 导入一张纹理资源后，可以在它的材质面板上调整其属性。</p>
+</blockquote>
+<h4>① Texture Type（纹理类型）</h4>
+<blockquote>
+<p>纹理面板中的<strong>第一个属性是纹理类型</strong>。在本节中，我们使用的是 <strong>Texture 类型</strong>，在下面的法线纹理一节中，我们会使用 <strong>Normal map 类型</strong>。而在后面的章节中，我们还会看到 <strong>Cubemap</strong> 等高级纹理类型。<br>
+<strong>我们之所以要为导入的纹理选择合适的类型，是因为只有这样才能让 Unity 知道我们的意图，为 Unity Shader 传递正确的纹理，并在一些情况下可以让 Unity 对该纹理进行优化。</strong></p>
+</blockquote>
+<h4>② Alpha from Grayscale</h4>
+<blockquote>
+<p>当把纹理类型设置成 Texture 后，下面会有一个 <strong>Alpha from Grayscale 复选框</strong>，<strong>如果勾选了它，那么透明通道的值将会由每个像素的灰度值生成。</strong> 关于透明效果，我们会在第 8 章中讲到。在这里我们不需要勾选它。</p>
+</blockquote>
+<h4>③ Wrap Mode（平铺模式）——决定"超出 [0,1] 怎么办"</h4>
+<blockquote>
+<p>下面一个属性<strong>非常重要——Wrap Mode。它决定了当纹理坐标超过 [0,1] 范围后将会如何被平铺。</strong><br>
+<strong>Wrap Mode 有两种模式：</strong><br>
+- <strong>一种是 Repeat</strong>，在这种模式下，<strong>如果纹理坐标超过了 1，那么它的整数部分将会被舍弃，而直接使用小数部分进行采样，这样的结果是纹理将会不断重复</strong>；<br>
+- <strong>另一种是 Clamp</strong>，在这种模式下，<strong>如果纹理坐标大于 1，那么将会截取到 1，如果小于 0，那么将会截取到 0。</strong></p>
+<p>图 7.5 展示了在纹理的<strong>平铺（Tiling）属性为 (3,3)</strong> 时分别使用两种 Wrap Mode 的结果。<br>
+<strong>左图使用了 Repeat 模式，在这种模式下纹理将会不断重复；右图使用了 Clamp 模式，在这种模式下超出范围的部分将会截取到边界值，形成一个条形结构。</strong></p>
+</blockquote>
+<p>⚠️ <strong>一个必须知道的因果链：</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>想要让纹理得到这样的效果，我们必须使用纹理的属性（例如上面的 _MainTex_ST 变量）在 Unity Shader 中对顶点纹理坐标进行相应的变换。</strong><br>
+也就是说，<strong>代码中需要包含类似下面的代码</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">o.uv = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+// Or just call the built-in function
+// o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+</code></pre>
+<p>（<strong>说人话</strong>：<strong>你在面板上把 Tiling 改成 (3,3)，Shader 里如果没有 <code>_ST</code> 那一步，画面根本不会变</strong>——面板只是"填值"，真正的"用值"要靠你写那行乘法。<strong>这是新手最常见的困惑："我改了 Tiling 怎么没反应？"</strong>）</p>
+<blockquote>
+<p>我们还可以在材质面板中调整纹理的偏移量，图 7.6 给出了两种模式下调整纹理偏移量的一个例子（偏移属性为 (0.2, 0.6)）。</p>
+</blockquote>
+<h4>④ Filter Mode（滤波模式）——决定"放大缩小怎么糊"</h4>
+<blockquote>
+<p>纹理导入面板中的<strong>下一个属性是 Filter Mode 属性，它决定了当纹理由于变换而产生拉伸时将会采用哪种滤波模式。</strong><br>
+<strong>Filter Mode 支持 3 种模式：Point、Bilinear 以及 Trilinear。它们得到的图片滤波效果依次提升，但需要耗费的性能也依次增大。</strong><br>
+<strong>纹理滤波会影响放大或缩小纹理时得到的图片质量。</strong> 例如，<strong>当我们把一张 64×64 大小的纹理贴在一个 512×512 大小的平面上时，就需要放大纹理。</strong></p>
+<p><strong>纹理缩小的过程比放大更加复杂一些，此时原纹理中的多个像素将会对应一个目标像素。</strong><br>
+<strong>纹理缩放更加复杂的原因在于我们往往需要处理抗锯齿问题，一个最常使用的方法就是使用多级渐远纹理（mipmapping）技术。</strong></p>
+</blockquote>
+<p><strong>关于 mipmap，作者讲了个有趣的词源：</strong></p>
+<blockquote>
+<p>其中 <strong>"mip" 是拉丁文 "multum in parvo" 的缩写，它的意思是"在一个小空间中有许多东西"。</strong><br>
+<strong>如同它的名字，多级渐远纹理技术将原纹理提前用滤波处理来得到很多更小的图像，形成了一个图像金字塔，每一层都是对上一层图像降采样的结果。</strong><br>
+<strong>这样在实时运行时，就可以快速得到结果像素，例如当物体远离摄像机时，可以直接使用较小的纹理。</strong><br>
+<strong>但缺点是需要使用一定的空间用于存储这些多级渐远纹理，通常会多占用 33% 的内存空间。这是一种典型的用空间换时间的方法。</strong></p>
+<p>在 Unity 中，<strong>我们可以在纹理导入面板中，首先将纹理类型（Texture Type）选择成 Advanced，再勾选 Generate Mip Maps 即可开启多级渐远纹理技术。</strong> 同时，我们还可以选择生成多级渐远纹理时是否使用线性空间（用于伽玛校正，详见 18.4.2 节）以及采用的滤波器等。</p>
+</blockquote>
+<p><strong>三种滤波到底差在哪（这段讲得很透）：</strong></p>
+<blockquote>
+<p><strong>在内部实现上，Point 模式使用了最近邻（nearest neighbor）滤波</strong>，在放大或缩小时，<strong>它的采样像素数目通常只有一个</strong>，因此<strong>图像会看起来有种像素风格的效果</strong>。<br>
+<strong>而 Bilinear 滤波则使用了线性滤波，对于每个目标像素，它会找到 4 个邻近像素，然后对它们进行线性插值混合后得到最终像素</strong>，因此<strong>图像看起来像被模糊了</strong>。<br>
+<strong>而 Trilinear 滤波几乎是和 Bilinear 一样的，只是 Trilinear 还会在多级渐远纹理之间进行混合。</strong><br>
+<strong>如果一张纹理没有使用多级渐远纹理技术，那么 Trilinear 得到的结果和 Bilinear 就是一样的。</strong></p>
+</blockquote>
+<p>📌 <strong>记忆口诀</strong>：<br>
+- <strong>Point = 像素风 / 硬边（复古游戏就用它）</strong><br>
+- <strong>Bilinear = 4 邻域插值，放大后糊</strong><br>
+- <strong>Trilinear = Bilinear + 在 mipmap 层级之间再插值（远景不闪烁）</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>纹理 = 用图片逐"纹素"控制颜色</strong>；UV 坐标（u 横向、v 纵向）通常归一化到 <strong>[0,1]</strong>，但<strong>超出 [0,1] 也是合法的</strong>，怎么处理由 <strong>Wrap Mode</strong> 决定。</li>
+<li><strong>Unity 的纹理原点在左下角</strong>（跟 OpenGL 一致），DirectX 那边是左上角——<strong>Unity 已经帮你抹平了这个差异</strong>（特例见 5.6 节）。</li>
+<li><strong><code>_MainTex_ST</code> 是命名的硬约定</strong>：<code>.xy</code> = 缩放（Tiling），<code>.zw</code> = 偏移（Offset）；<strong>改名就必须跟着改后缀</strong>，否则 Unity 不认识。</li>
+<li><strong>UV 变换必须自己写</strong>：<code>o.uv = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;</code> 或直接用 <strong><code>TRANSFORM_TEX(v.texcoord, _MainTex)</code></strong>——<strong>面板改了 Tiling 没反应，就是漏了这行</strong>。</li>
+<li><strong><code>tex2D(_MainTex, i.uv)</code> 返回这个点的纹素</strong>；把它的结果当 <code>albedo</code> 用，<strong>等于把"纯色漫反射"升级成"逐像素贴图漫反射"</strong>。</li>
+<li><strong>三个纹理面板开关</strong>：<strong>Texture Type</strong>（告诉 Unity 你的意图，法线图要用 Normal map）、<strong>Wrap Mode</strong>（Repeat 平铺 / Clamp 拉伸边缘）、<strong>Filter Mode</strong>（Point 像素风 / Bilinear 模糊 / Trilinear 带 mipmap 过渡）。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_21.html" rel="noopener noreferrer">上一篇：Phong、Blinn-Phong 与高光反射</a>　·　<a href="posts-draft_unity_shader_23.html" rel="noopener noreferrer">下一篇：高度纹理、法线纹理与切线空间</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_23.html">‹ <!-- -->Unity Shader 入门精要 · 23｜高度纹理、法线纹理与切线空间</a><a href="posts-draft_unity_shader_21.html">Unity Shader 入门精要 · 21｜Phong、Blinn-Phong 与高光反射<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,339 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 10｜用矩阵描述平移、旋转和缩放 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_10"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 10｜用矩阵描述平移、旋转和缩放</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 10 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<p>先补一条上一段漏掉的、非常实用的官方说明（在 4.4.5 末尾）：</p>
+<blockquote>
+<p><strong>在 Unity 中，常规做法是把矢量放在矩阵的右侧，即把矢量转换成列矩阵来进行运算。因此，在本书后面的内容中，如无特殊情况，我们都将使用列矩阵。这意味着，我们的矩阵乘法通常都是右乘</strong>，例如：<br>
+<strong>CBAv = (C(B(Av)))</strong><br>
+<strong>使用列向量的结果是，我们的阅读顺序是从右到左，即先对 v 使用 A 进行变换，再使用 B 进行变换，最后使用 C 进行变换。</strong></p>
+</blockquote>
+<p>同一节的末尾还有 4.4.6 练习题（判断矩阵乘法是否存在并计算、判断是不是正交矩阵、以及"同一个矢量分别当行矩阵/列矩阵乘同一个矩阵，结果一样吗"），老规矩——<strong>留到章末一起揭晓</strong>。</p>
+<hr>
+<h2>4.5 矩阵的几何意义：变换</h2>
+<p>这一节开头，作者把初学者最常见的一堆疑问列了出来，我一条条抄下来，因为<strong>你现在心里大概也是这些问题</strong>：</p>
+<blockquote>
+<ul>
+<li>点和矢量都可以在图像中画出来，那么矩阵可以吗？</li>
+<li>我听说矩阵和线性变换、仿射变换有关，这些变换到底是什么意思呢？</li>
+<li>我总是听到齐次坐标这个名词，它是什么意思呢？</li>
+<li>变换和矩阵的关系又是什么呢？或者说，给定一个变换，我如何得到它对应的矩阵呢？</li>
+</ul>
+<p>在学习完本节后，希望读者们能够回答出这些问题。</p>
+</blockquote>
+<p><strong>第一个问题（矩阵能画出来吗）</strong>——注意，答案不是"不能"，而是"能"：</p>
+<blockquote>
+<p>对于第一个问题，在三维渲染中矩阵可以可视化吗？幸运的是，<strong>答案是可以的。这个可视化的结果就是变换</strong>。<br>
+因此，如果读者在后面的内容中看到了一个矩阵，那么<strong>你可以认为你看到的就是一个变换</strong>（当然，在线性代数中矩阵的用处不仅是用于变换，但本书的讨论范围仅在于此）。</p>
+</blockquote>
+<p><strong>游戏开发者真正关心的问题</strong>：</p>
+<blockquote>
+<p>在游戏的世界中，<strong>这些变换一般包含了旋转、缩放和平移</strong>。游戏开发人员希望给定一个点或矢量，再给定一个变换（比如把点平移到另一个位置，把矢量的方向旋转 30° 等），就可以通过某个数学运算来求得新的点和矢量。<br>
+<strong>聪明的先人们发现，可以使用矩阵来完美地解决这个问题。那么问题就变成了，我们如何使用矩阵来表示这些变换？</strong></p>
+</blockquote>
+<h3>4.5.1 什么是变换</h3>
+<blockquote>
+<p><strong>变换（transform），指的是我们把一些数据，如点、方向矢量甚至是颜色等，通过某种方式进行转换的过程。</strong></p>
+<p>尽管通过变换我们能够进行的操作是有限的，但<strong>这些操作已经足够奠定变换在图形学领域举足轻重的地位了</strong>。</p>
+</blockquote>
+<h3>先认识"线性变换"</h3>
+<blockquote>
+<p>我们先来看一个非常常见的变换类型——<strong>线性变换（linear transform）</strong>。<strong>线性变换指的是那些可以保留矢量加和标量乘的变换</strong>。</p>
+<p>用数学公式来表示这两个条件就是：<br>
+<strong>f(x) + f(y) = f(x + y)</strong><br>
+<strong>kf(x) = f(kx)</strong></p>
+</blockquote>
+<p><strong>哪些变换属于线性变换？</strong></p>
+<blockquote>
+<p>上面的式子看起来很抽象。<strong>缩放（scale）就是一种线性变换</strong>。例如，<strong>f(x)=2x</strong>，可以表示一个<strong>大小为 2 的统一缩放</strong>，即经过变换后矢量 x 的模将被放大两倍。可以发现，f(x)=2x 是满足上面的两个条件的。<br>
+同样，<strong>旋转（rotation）也是一种线性变换</strong>。对于线性变换来说，<strong>如果我们要对一个三维的矢量进行变换，那么仅仅使用 3×3 的矩阵就可以表示所有的线性变换。</strong></p>
+<p>线性变换除了包括<strong>旋转和缩放</strong>外，还包括<strong>错切（shear）、镜像（mirroring，也被称为 reflection）、正交投影（orthographic projection）</strong> 等，<strong>但本书着重讲述��转和缩放</strong>。</p>
+</blockquote>
+<h3>⚠️ 但只有线性变换是不够的</h3>
+<blockquote>
+<p>但是，仅有线性变换是不够的。我们来考虑<strong>平移变换，例如 f(x) = x + (1,2,3)</strong>。<strong>这个变换就不是一个线性变换，它满足标量乘法，但不满足矢量加法。</strong></p>
+</blockquote>
+<p>作者验证了一遍（我照抄，因为这个反例很漂亮）：</p>
+<blockquote>
+<p>如果我们令 <strong>x</strong>=(1,1,1)，那么：<br>
+<strong>f(x) + f(x) = (4,6,8)</strong><br>
+<strong>f(x+x) = (3,4,5)</strong></p>
+<p><strong>可见，两个运算得到的结果是不一样的。因此，我们不能用一个 3×3 的矩阵来表示一个平移变换。</strong>这是我们不希望看到的，<strong>毕竟平移变换是非常常见的一种变换</strong>。</p>
+</blockquote>
+<h3>于是就有了"仿射变换"</h3>
+<blockquote>
+<p>这样，就有了<strong>仿射变换（affine transform）</strong>。<strong>仿射变换就是合并线性变换和平移变换的变换类型。</strong><br>
+<strong>仿射变换可以使用一个 4×4 的矩阵来表示</strong>，为此，<strong>我们需要把矢量扩展到四维空间下，这就是齐次坐标空间（homogeneous space）</strong>。</p>
+</blockquote>
+<p><strong>表 4.1 常见的变换种类和它们的特性</strong>（N = 不满足，Y = 满足）：</p>
+<table>
+<thead>
+<tr>
+<th>变换名称</th>
+<th>是线性变换吗</th>
+<th>是仿射变换吗</th>
+<th>是可逆矩阵吗</th>
+<th>是正交矩阵吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>平移矩阵</td>
+<td><strong>N</strong></td>
+<td>Y</td>
+<td>Y</td>
+<td><strong>N</strong></td>
+</tr>
+<tr>
+<td>绕坐标轴旋转的旋转矩阵</td>
+<td>Y</td>
+<td>Y</td>
+<td>Y</td>
+<td>Y</td>
+</tr>
+<tr>
+<td>绕任意轴旋转的旋转矩阵</td>
+<td>Y</td>
+<td>Y</td>
+<td>Y</td>
+<td>Y</td>
+</tr>
+<tr>
+<td>按坐标轴缩放的缩放矩阵</td>
+<td>Y</td>
+<td>Y</td>
+<td>Y</td>
+<td><strong>N</strong></td>
+</tr>
+<tr>
+<td>错切矩阵</td>
+<td>Y</td>
+<td>Y</td>
+<td>Y</td>
+<td>N</td>
+</tr>
+<tr>
+<td>镜像矩阵</td>
+<td>Y</td>
+<td>Y</td>
+<td>Y</td>
+<td>N</td>
+</tr>
+<tr>
+<td>正交投影矩阵</td>
+<td>Y</td>
+<td>Y</td>
+<td><strong>N</strong></td>
+<td>N</td>
+</tr>
+<tr>
+<td>透视投影矩阵</td>
+<td>N</td>
+<td>N</td>
+<td>N</td>
+<td>N</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>在下面的内容中，我们将学习其中一些基本的变换类型：<strong>旋转，缩放和平移</strong>。对于正交投影和透视投影，我们将在 4.6.7 节中给出它们的表示方法。</p>
+</blockquote>
+<p>📌 这张表其实就是"哪些能求逆、哪些能用转置代替求逆"的速查表，<strong>记不住没关系，回头查</strong>。</p>
+<h3>4.5.2 齐次坐标</h3>
+<blockquote>
+<p>我们知道，由于 <strong>3×3 矩阵不能表示平移操作</strong>，我们就把其扩展到了 <strong>4×4 的矩阵</strong>（是的，只要多一个维度就可以实现对平移的表示）。<br>
+为此，我们还需要把原来的<strong>三维矢量转换成四维矢量，也就是我们所说的齐次坐标（homogeneous coordinate）</strong>。<br>
+（事实上<strong>齐次坐标的维度可以超过四维，但本书中所说的齐次坐标将泛指四维齐次坐标</strong>。）<br>
+<strong>我们可以发现，齐次坐标并没有神秘的地方，它只是为了方便计算而使用的一种表示方式而已。</strong></p>
+</blockquote>
+<p>🔥 <strong>最关键的一步操作——怎么把一个三维矢量"升级"成四维？</strong></p>
+<blockquote>
+<p>如上所说，齐次坐标是一个四维矢量。那么，我们如何把三维矢量转换成齐次坐标呢？<br>
+<strong>对于点，从三维坐标转换成齐次坐标是把其 w 分量设为 1</strong>；<strong>而对于方向矢量来说，需要把其 w 分量设为 0</strong>。</p>
+</blockquote>
+<p><strong>为什么要这样设？（这是全书最妙的一个设计）</strong></p>
+<blockquote>
+<p>这样的设置会导致，<strong>当用一个 4×4 矩阵对一个点进行变换时，平移、旋转、缩放都会施加于该点</strong>。<br>
+<strong>但是如果是用于变换一个方向矢量，平移的效果就会被忽略。</strong> 我们可以从下面的内容中理解这些差异的原因。</p>
+</blockquote>
+<p>👉 用大白话总结：<strong>w=1 表示"这是个位置，请连同平移一起变换我"；w=0 表示"这只是个方向，别把平移加到我身上"。</strong>（回忆第 2 章：法线、光源方向这些是"方向"，它们本来就没有位置。）</p>
+<h3>4.5.3 分解基础变换矩阵</h3>
+<blockquote>
+<p>我们已经知道，可以使用一个 <strong>4×4</strong> 的矩阵来表示<strong>平移、旋转和缩放</strong>。我们把表示<strong>纯平移、纯旋转和纯缩放的变换矩阵叫做基础变换矩阵</strong>。<br>
+这些矩阵具有一些共同点，<strong>我们可以把一个基础变换矩阵分解成 4 个组成部分</strong>：</p>
+</blockquote>
+<pre><code>[ M3×3   t3×1 ]
+[ 0      1    ]
+</code></pre>
+<blockquote>
+<p>其中，<strong>左上角的矩阵 M3×3 用于表示旋转和缩放，t3×1 用于表示平移，01×3 是零矩阵</strong>，即 01×3 = [0 0 0]，<strong>右下角的元素就是标量 1</strong>。</p>
+</blockquote>
+<p>🔥 <strong>这个 4 块结构请务必记住</strong>：<br>
+- <strong>左上 3×3</strong> = 旋转 + 缩放（"形变"）；<br>
+- <strong>右上 3×1</strong> = 平移（"位置"）；<br>
+- <strong>左下 = 0</strong>（保证仿射性）；<br>
+- <strong>右下 = 1</strong>。</p>
+<p>（这也是为什么"平移矩阵不是正交矩阵"——它的左下不是 0 那块结构被破坏了，表 4.1 里也是 N。）</p>
+<h3>4.5.4 平移矩阵</h3>
+<p>对点进行平移：</p>
+<pre><code>[ 1  0  0  tx ]   [ x ]   [ x + tx ]
+[ 0  1  0  ty ] · [ y ] = [ y + ty ]
+[ 0  0  1  tz ]   [ z ]   [ z + tz ]
+[ 0  0  0   1 ]   [ 1 ]   [   1    ]
+</code></pre>
+<blockquote>
+<p>从结果来看我们可以很容易看出<strong>为什么这个矩阵有平移的效果</strong>：<strong>点的 x、y、z 分量分别增加了一个位置偏移</strong>。<br>
+在 3D 中的可视化效果是，<strong>把点 (x,y,z) 在空间中平移了 (tx,ty,tz) 个单位</strong>。</p>
+</blockquote>
+<p><strong>但如果是对一个方向矢量做平移呢？</strong>（注意 w=0）</p>
+<blockquote>
+<p>有趣的是，如果我们对一个方向矢量进行平移变换，结果如下：</p>
+</blockquote>
+<pre><code>[ 1  0  0  tx ]   [ x ]   [ x ]
+[ 0  1  0  ty ] · [ y ] = [ y ]
+[ 0  0  1  tz ]   [ z ]   [ z ]
+[ 0  0  0   1 ]   [ 0 ]   [ 0 ]
+</code></pre>
+<blockquote>
+<p>可以发现，<strong>平移变换不会对方向矢量产生任何影响</strong>。<br>
+这点很容易理解，我们在学习矢量的时候就说过了：<strong>矢量没有位置属性</strong>，也就是说<strong>它可以位于空间中的任意一点</strong>，因此<strong>对位置的改变（即平移）不应该对四维矢量产生影响</strong>。</p>
+</blockquote>
+<p><strong>怎么构造平移矩阵？</strong></p>
+<blockquote>
+<p>现在，读者应该明白当给定一个平移操作时如何构建一个平移矩阵：<strong>基础变换矩阵中的 t3×1 矢量对应了平移矢量，左上角的矩阵 M3×3 为单位矩阵 I3</strong>。</p>
+</blockquote>
+<p><strong>逆矩阵 = 反向平移</strong>（把 t 变成 -t）。作者顺带提醒：</p>
+<blockquote>
+<p>可以看出，<strong>平移矩阵并不是一个正交矩阵</strong>。</p>
+</blockquote>
+<h3>4.5.5 缩放矩阵</h3>
+<pre><code>[ kx  0   0   0 ]   [ x ]   [ kx·x ]
+[ 0   ky  0   0 ] · [ y ] = [ ky·y ]
+[ 0   0   kz  0 ]   [ z ]   [ kz·z ]
+[ 0   0   0   1 ]   [ 1 ]   [  1   ]
+</code></pre>
+<blockquote>
+<p>如果缩放系数 <strong>kx = ky = kz</strong>，我们把这样的缩放称为<strong>统一缩放（uniform scale）</strong>，否则称为<strong>非统一缩放（nonuniform scale）</strong>。</p>
+</blockquote>
+<p><strong>两者的区别（重要）：</strong></p>
+<blockquote>
+<p>从外观上看，<strong>统一缩放是扩大整个模型，而非统一缩放会拉伸或挤压模型</strong>。<br>
+<strong>更重要的是，统一缩放不会改变角度和比例信息，而非统一缩放会改变与模型相关的角度和比例。</strong></p>
+</blockquote>
+<p>🔥 <strong>一条极其重要的警告（第 7 章法线纹理会还债）</strong>：</p>
+<blockquote>
+<p>例如<strong>在对法线进行变换时，如果存在非统一缩放，直接使用用于变换顶点的变换矩阵的话，就会得到错误的结果</strong>。正确的变换方法可参见 4.7 节。</p>
+</blockquote>
+<p><strong>逆矩阵</strong>：用<strong>缩放系数的倒数</strong>。</p>
+<blockquote>
+<p><strong>缩放矩阵一般不是正交矩阵。</strong></p>
+</blockquote>
+<p><strong>还有一个限制</strong>：</p>
+<blockquote>
+<p>上面的矩阵<strong>只适用于沿坐标轴方向</strong>进行缩放。如果我们希望在<strong>任意方向上</strong>进行缩放，就需要<strong>使用一个复合变换</strong>。其中一种方法的主要思想就是：<strong>先将缩放轴变换成标准坐标轴，然后进行沿坐标轴的缩放，再使用逆变换得到原来的缩放轴朝向。</strong></p>
+</blockquote>
+<h3>4.5.6 旋转矩阵</h3>
+<blockquote>
+<p><strong>旋转是三种常见的变换矩阵中最复杂的一种。</strong><br>
+我们知道，<strong>旋转操作需要指定一个旋转轴，这个旋转轴不一定是空间中的坐标轴</strong>，但<strong>本节所讲的旋转就是指绕着空间中的 x 轴、y 轴或 z 轴进行旋转</strong>。</p>
+</blockquote>
+<p><strong>绕 x 轴旋转 θ 度</strong>：</p>
+<pre><code>Rx(θ) = [ 1    0       0      0 ]
+        [ 0   cosθ   -sinθ    0 ]
+        [ 0   sinθ    cosθ    0 ]
+        [ 0    0       0      1 ]
+</code></pre>
+<p><strong>绕 y 轴</strong>（注意 sin 的位置和 x/z 是反的，这不是笔误）：</p>
+<pre><code>Ry(θ) = [ cosθ   0   sinθ   0 ]
+        [   0    1     0     0 ]
+        [ -sinθ  0   cosθ   0 ]
+        [   0    0     0     1 ]
+</code></pre>
+<p><strong>绕 z 轴</strong>：</p>
+<pre><code>Rz(θ) = [ cosθ  -sinθ   0   0 ]
+        [ sinθ   cosθ   0   0 ]
+        [   0      0     1   0 ]
+        [   0      0     0   1 ]
+</code></pre>
+<p>三条性质：</p>
+<blockquote>
+<p><strong>旋转矩阵的逆矩阵是旋转相反角度得到的变换矩阵。</strong><br>
+<strong>旋转矩阵是正交矩阵</strong>，而且<strong>多个旋转矩阵之间的串接同样是正交的</strong>。</p>
+</blockquote>
+<p>💡 这最后一句非常有用：<strong>纯旋转的复合仍然是正交矩阵</strong>，所以求它的逆只需要转置——这就是为什么"把世界坐标转回模型坐标"这类操作可以很便宜。</p>
+<h3>4.5.7 复合变换</h3>
+<blockquote>
+<p>我们可以把<strong>平移、旋转和缩放组合起来，来形成一个复杂的变换过程</strong>，例如，<strong>可以对一个模型先进行大小为 (2,2,2) 的缩放，再绕 y 轴旋转 30°，最后向 z 轴平移 4 个单位</strong>。<strong>复合变换可以通过矩阵的串联来实现。</strong> 上面的变换过程可以使用下面的公式来计算：</p>
+</blockquote>
+<pre><code>Pnew = Mtranslation · Mrotation · Mscale · Pold
+</code></pre>
+<blockquote>
+<p><strong>由于上面我们使用的是列矩阵，因此阅读顺序是从右到左，即先进行缩放变换，再进行旋转变换，最后进行平移变换。</strong></p>
+</blockquote>
+<p>⚠️ <strong>顺序为什么这么重要？</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>变换的结果是依赖于变换顺序的</strong>，由于<strong>矩阵乘法不满足交换律</strong>，因此<strong>矩阵的乘法顺序很重要</strong>。<br>
+也就是说，<strong>不同的变换顺序得到的结果可能是不同的</strong>。</p>
+</blockquote>
+<p>作者举了个生活化的例子：</p>
+<blockquote>
+<p>想象一下，<strong>如果让读者向前一步然后左转，记住此时的位置。然后回到原位，这次先左转再向前走一步，得到的位置和上一次是不一样的</strong>。<br>
+<strong>究其本质，是因为矩阵的乘法不满足交换律，因此不同的乘法顺序得到的结果是不一样的。</strong></p>
+</blockquote>
+<p>📌 <strong>行业约定（背下来）</strong>：</p>
+<blockquote>
+<p>在绝大多数情况下，<strong>我们约定变换的顺序就是先缩放，再旋转，最后平移</strong>。</p>
+</blockquote>
+<p><strong>为什么是这个顺序？</strong>（书里用牛姐姐解释，我觉得比公式直观得多）</p>
+<blockquote>
+<p>因为我们：<strong>因为这样的变换顺序是我们需要的</strong>。想象我们对奶牛姐姐进行一个复合变换。<br>
+<strong>如果我们按先平移、再缩放的顺序进行变换，假设初始情况下姐姐位于原点，我们先按 (0,0,5) 平移它，现在它距离原点 5 个单位。然后再将它放大 2 倍，这样所有的坐标都变成了原来的 2 倍，而这意味着姐姐现在的位置是 (0,0,10)，这不是我们希望有的。</strong><br>
+<strong>正确的做法是，先缩放再平移。也就是说，我们先在原点对姐姐进行 2 倍的缩放，再进行平移，这样姐姐的大小正确了，位置也正确了。</strong></p>
+</blockquote>
+<p>（一句话：<strong>缩放会连"位置"一起放大</strong>，所以必须先缩放再平移，否则偏移量会被缩放污染。）</p>
+<p><strong>从数学上看</strong>：先缩放、再旋转、最后平移，得到的矩阵长这样：</p>
+<pre><code>Mtranslation · Mrotation · Mscale
+= [ kx·cosθ    0   kz·sinθ   tx ]
+  [   0        ky     0       ty ]
+  [ -kx·sinθ   0   kz·cosθ   -tz ]   ← 书里展开的一行（注意这里示意了结构）
+  [   0        0      0       1  ]
+</code></pre>
+<blockquote>
+<p><strong>而如果我们使用了其他变换顺序，例如先平移，再缩放，最后旋转，那么得到的变换矩阵是：</strong><br>
+（书里也给出了展开式）<strong>从两个结果可以看出，得到的变换矩阵是不一样的。</strong></p>
+</blockquote>
+<h4>旋转顺序也有讲究</h4>
+<blockquote>
+<p>除了需要注意不同类型的变换顺序外，<strong>我们有时还需要小心旋转的变换顺序</strong>。<br>
+在 4.5.6 节中，我们给出了分别绕 x 轴、y 轴和 z 轴旋转的变换矩阵。<strong>一个问题是，如果我们需要同时绕着 3 个轴进行旋转，是先绕 x 轴、再绕 y 轴最后绕 z 轴旋转还是按其他的旋转顺序呢？</strong></p>
+<p>当我们直接给出 (θx, θy, θz) 这样的旋转角度时，<strong>需要定义一个旋转顺序</strong>。</p>
+</blockquote>
+<p>🔥 <strong>Unity 里的约定</strong>：</p>
+<blockquote>
+<p><strong>在 Unity 中，这个旋转顺序是 zxy</strong>，这在旋转相关的 API 文档中都有说明。这意味着，<strong>当给定 (θx, θy, θz) 这样的旋转角度时，得到的组合旋转变换矩阵是</strong>：</p>
+</blockquote>
+<pre><code>MrotationZ · MrotationX · MrotationY
+</code></pre>
+<p><strong>还有一个"看起来自相矛盾"的地方，作者专门解释（这段挺关键）：</strong></p>
+<blockquote>
+<p>一些读者会有疑问：<strong>上面的公式书写顺序是不是反了？不是说列矩阵要从右往左读吗？这样一来的顺序不就颠倒了吗？</strong><br>
+实际上，<strong>有一个非常重要的东西我们没有说明白，那就是旋转时使用的坐标系</strong>。<br>
+给定一个旋转顺序（例如这里的 zxy），以及它们对应的旋转角度 (θx,θy,θz)，<strong>有两种坐标系可以选择</strong>：</p>
+<ul>
+<li><strong>绕坐标系 E 下的 z 轴旋转 θz，绕坐标系 E 下的 y 轴旋转 θy，绕坐标系 E 下的 x 轴旋转 θx，即进行一次旋转时一起旋转当前坐标系。</strong></li>
+<li><strong>绕坐标系 E 下的 z 轴旋转 θz，在坐标系 E 下再绕 z 轴旋转 θz 后的新坐标系 E′ 下的 y 轴旋转 θy，在坐标系 E′ 下再绕 y 轴旋转 θy 后的新坐标系 E″ 下的 x 轴旋转 θx，即在旋转时，把坐标系一起转动。</strong></li>
+</ul>
+<p>很容易知道，<strong>这两种选择的结果是不一样的</strong>。但<strong>如果把它们旋转顺序颠倒一下，它们得到的结果就会是一样的</strong>！<br>
+说得明白点，<strong>在第一种情况下，按 zxy 顺序旋转和在第二种情况下按 yxz 顺序旋转是一样的</strong>。而 <strong>Unity 文档中说明的旋转顺序指的是在第一种情况下的顺序</strong>。</p>
+</blockquote>
+<p>👉 说白了：<strong>"绕世界轴依次转"和"每转一次就带着坐标系一起转"，是两套读法，顺序反着写才能对上。Unity 用的是前者（绕固定坐标系），顺序 zxy。</strong></p>
+<h3>4.5.8 练习题（继续留到章末）</h3>
+<p>（书里给了对应的练习，包括"复合变换顺序"的验证题。）</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>矩阵可以"看"</strong>——它的可视化结果就是<strong>变换</strong>；游戏里最常用的三种：<strong>平移、旋转、缩放</strong>。</li>
+<li><strong>线性变换</strong>（保留矢量加和标量乘）→ 用 <strong>3×3</strong> 就能表示；<strong>但平移不是线性变换</strong>（<code>f(x)+f(x) ≠ f(x+x)</code>），所以需要 <strong>4×4 + 齐次坐标</strong>，这种变换叫<strong>仿射变换</strong>。</li>
+<li><strong>齐次坐标的 w 是关键</strong>：<strong>点 w=1（平移生效）</strong>，<strong>方向矢量 w=0（平移被忽略）</strong>——这就是"矢量没有位置"的数学体现。</li>
+<li><strong>4×4 基础变换矩阵的 4 块结构</strong>：左上 3×3 = 旋转/缩放，右上 3×1 = 平移，左下 = 0，右下 = 1。</li>
+<li><strong>复合变换顺序约定：先缩放 → 再旋转 → 最后平移</strong>（否则缩放会把平移量一起放大）；<strong>旋转顺序 Unity 用 zxy</strong>；矩阵<strong>不满足交换律</strong>，所以顺序错了结果就全错。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_09.html" rel="noopener noreferrer">上一篇：矩阵运算与特殊矩阵</a>　·　<a href="posts-draft_unity_shader_11.html" rel="noopener noreferrer">下一篇：模型、世界与坐标空间</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_11.html">‹ <!-- -->Unity Shader 入门精要 · 11｜模型、世界与坐标空间</a><a href="posts-draft_unity_shader_09.html">Unity Shader 入门精要 · 09｜矩阵运算与特殊矩阵<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

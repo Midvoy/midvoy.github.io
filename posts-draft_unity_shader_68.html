@@ -1,0 +1,456 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 68｜静态批处理、动态批处理与 Draw Call · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_68"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 68｜静态批处理、动态批处理与 Draw Call</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 68 段 · 原书第 16 章《Unity 中的渲染优化技术》</p>
+<p>上一段我们用 Frame Debugger 看到：一个"3 个体"的场景居然要 10 个 draw call，其中 8 个是阴影和深度的代价。<strong>这一节要解决的是"能不能少一点"</strong>。</p>
+<p>作者开篇第一句话，是整节的纲领（书页 314 底部）：</p>
+<blockquote>
+<p>读者最常看到的优化技术大概就是<strong>批处理（batching）</strong>了。批处理的<strong>实现原理就是为了减少每一帧需要的 draw call 数目</strong>。为了把一个对象渲染到屏幕上，<strong>CPU 需要检查哪些光源影响了该物体，绑定 shader 并设置它的参数，再把渲染命令发送给 GPU</strong>。当场景中包含了大量对象时，这些操作就会非常耗时。<strong>一个极端的例子是，如果我们需要渲染一千个三角形，把它们按一千个单独的网格进行渲染所花费的时间要远远大于渲染一个包含了一千个三角形的网格。</strong> 在这两种情况下，<strong>GPU 的性能消耗其实并没有多大的区别，但 CPU 的 draw call 数目就会成为性能瓶颈</strong>。因此，<strong>批处理的思想很简单，就是在每次面对 draw call 时尽可能多地处理多个物体</strong>。</p>
+</blockquote>
+<p><strong>这段话里有一句必须读懂、否则整节都白看：</strong></p>
+<blockquote>
+<p><strong>"GPU 的性能消耗其实并没有多大的区别，但 CPU 的 draw call 数目就会成为性能瓶颈。"</strong></p>
+</blockquote>
+<p><strong>一千个三角形：</strong><br>
+- <strong>合成一个网格画</strong> → <strong>1 个 draw call</strong>，GPU 画 1000 个三角形；<br>
+- <strong>拆成一千个网格画</strong> → <strong>1000 个 draw call</strong>，GPU 还是画那 1000 个三角形。</p>
+<p><strong>GPU 干的活一模一样，差别全在 CPU 那边。</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>所以批处理优化的从来不是"GPU 画得慢"，而是"CPU 说了太多遍"。</strong></p>
+<p><strong>这就是为什么批处理在移动端特别重要 —— 不是因为手机 GPU 弱，是因为手机 CPU 更弱</strong>（而且没有 PC 那样的多线程驱动优化）。<strong>很多手游"帧率卡但画面不复杂"，罪魁祸首就是 draw call 数量。</strong></p>
+<p>📌 <strong>记住这个判断：如果一个场景"画质很低但还是卡" → 八成是 draw call；如果"降分辨率就流畅" → 是 GPU/带宽。</strong> <strong>这两个病，药完全不同。</strong></p>
+</blockquote>
+<hr>
+<h2>一、"使用同一个材质"，是什么意思？（最容易误解的点）</h2>
+<blockquote>
+<p>那么，<strong>什么样的物体可以一起处理呢？答案就是使用同一个材质的物体。</strong> 这是因为，对于使用同一个材质的物体，<strong>它们之间的不同仅仅在于顶点数据的差别</strong>。我们可以把这些顶点数据<strong>合并在一起</strong>，再一起发送给 GPU，就可以完成一次批处理。</p>
+</blockquote>
+<p><strong>这句话有一个巨大的陷阱：</strong> "同一个材质"到底是什么？</p>
+<p><strong>很多人的理解是"用了同一个 Shader"。这是错的。</strong> 作者在 16.4.3 专门澄清了：</p>
+<blockquote>
+<p>但是，<strong>不管是动态批处理还是静态批处理，它们的前提都是要使用同一个材质。是同一个，而不是使用了同一种 Shader 的材质</strong>，也就是说<strong>它们指向的材质必须是同一个实体</strong>。这意味着，<strong>只要调整了参数，就会影响到所有使用这个材质的对象</strong>。</p>
+<p>🔥🔥 <strong>"同一个实体"（the same material instance），不是"同一种 Shader"。</strong></p>
+<p><strong>举个具体的：</strong><br>
+- <strong>一个材质 <code>RedMat</code></strong>，赋给 100 个球 → <strong>可以批处理</strong>（它们是"同一个实体"）；<br>
+- <strong>100 个材质</strong>，每个都 <code>new Material(sameShader)</code>、都设成红色 → <strong>不能批处理</strong>（它们是 100 个不同的实体，哪怕参数完全一样）。</p>
+<p><strong>这在 Unity 里有一个非常具体的后果</strong>：<strong>你在脚本里 <code>renderer.material.color = red</code> —— 那一瞬间，这个物体的材质就"脱钩"变成了一个副本，从此再也不能和别的物体批处理了。</strong> 这个坑我下面单独讲。</p>
+</blockquote>
+<p><strong>从"数据"的角度看，为什么"同材质"是必须的？</strong> 因为<strong>批处理做的事就是"把顶点数据拼起来"</strong>：</p>
+<pre><code>物体 A 的顶点（位置/法线/UV）
+物体 B 的顶点（位置/法线/UV）
+物体 C 的顶点（位置/法线/UV）
+        ↓ 拼成
+[1000 万字节的大 VBO]
+        ↓ 一次
+   1 个 draw call（用一个材质、一个 Shader、一套 uniform）
+</code></pre>
+<p><strong>如果材质不同（比如 A 是红的 B 是蓝的），那"一个 Shader 一套 uniform"就不成立了</strong> —— 你得在中间改参数，那就不是"一次提交"了。</p>
+<hr>
+<h2>二、两种批处理，两种"门票"</h2>
+<blockquote>
+<p>Unity 中支持<strong>两种批处理方式：一种是动态批处理，另一种是静态批处理</strong>。</p>
+<p>对于<strong>动态批处理</strong>来说，<strong>优点是一切处理都是 Unity 自动完成的，不需要我们自己做任何操作，而且物体是可以移动的</strong>，但<strong>缺点是限制很多，可能一不小心就会破坏了这种机制</strong>，导致 Unity 无法动态批处理一些使用了相同材质的物体。</p>
+<p>而<strong>对于静态批处理</strong>来说，<strong>它的优点是自由度很高，限制很少</strong>；但<strong>缺点是可能会占用更多的内存，而且经过静态批处理后的所有物体都不可以再移动了</strong>（即使在脚本中尝试改变物体的位置也是无效的）。</p>
+</blockquote>
+<p><strong>这张"门票表"我先摆出来，后面逐个展开：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>动态批处理</th>
+<th>静态批处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>你要做什么</strong></td>
+<td><strong>什么都不用做</strong>（自动）</td>
+<td><strong>勾 <code>Static</code></strong></td>
+</tr>
+<tr>
+<td><strong>能不能移动</strong></td>
+<td>✅ <strong>能</strong>（每帧重新合并）</td>
+<td>❌ <strong>绝对不能</strong>（合并在启动时做）</td>
+</tr>
+<tr>
+<td><strong>顶点数限制</strong></td>
+<td><strong>900 顶点属性</strong>（有硬上限）</td>
+<td><strong>无限制</strong>（任何大小）</td>
+</tr>
+<tr>
+<td><strong>内存代价</strong></td>
+<td><strong>小</strong>（每帧临时合并）</td>
+<td><strong>大</strong>（每个物体一份网格副本）</td>
+</tr>
+<tr>
+<td><strong>何时生效</strong></td>
+<td><strong>运行时，每帧</strong></td>
+<td><strong>构建/启动时，一次性</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>一句话记：动态批处理用"CPU 每帧的活"换"内存"，静态批处理用"内存 + 不能动"换"CPU"。</strong></p>
+<p><strong>两者都在"减少 draw call"，但成本落在不同地方。</strong></p>
+</blockquote>
+<hr>
+<h2>三、动态批处理：全自动，但门票很贵</h2>
+<blockquote>
+<p>如果场景中有一些模型<strong>共享了同一个材质并满足一些条件</strong>，Unity 就可以<strong>自动把它们进行批处理</strong>，从而<strong>只需要花费一个 draw call 就可以渲染所有的模型</strong>。</p>
+<p><strong>动态批处理的基本原理是，每一帧可以把进行批处理的模型网格进行合并，再把合并后模型数据传递给 GPU，然后使用同一个材质对其渲染。</strong></p>
+<p>除了<strong>实现方便</strong>，动态批处理的<strong>另一个好处是，经过批处理的物体仍然可以移动</strong>，这是由于<strong>在处理每帧时 Unity 都会重新合并一次网格</strong>。</p>
+</blockquote>
+<p><strong>"每一帧都重新合并"</strong> —— 这句话信息量很大：</p>
+<ul>
+<li><strong>好处</strong>：<strong>物体可以动</strong>（因为每帧都重算，位置变了也没关系）；</li>
+<li><strong>代价</strong>：<strong>每帧都有 CPU 开销</strong>（拼接顶点数据是 <code>memcpy</code>，不是免费的）。</li>
+</ul>
+<p><strong>所以"900 限制"的根源就在这里</strong> —— <strong>每帧拼 100 万个顶点，CPU 会先崩。</strong> <strong>批处理能省的是"提交次数"，但它自己也要花"拼接成本"，所以要有个上限。</strong></p>
+<h3>那四条限制（书页 315）</h3>
+<blockquote>
+<p>虽然 Unity 的动态批处理不需要我们进行任何额外工作，但<strong>只有满足条件的模型和材质才可以被动态批处理</strong>。需要注意的是，<strong>随着 Unity 版本的变化，这些条件也有一些改变</strong>。在本节中，我们给出一些主要的条件限制。</p>
+</blockquote>
+<p><strong>① 顶点属性规模 &lt; 900</strong></p>
+<blockquote>
+<p>能够进行动态批处理的<strong>网格的顶点属性规模要小于 900</strong>。例如，如果 shader 中需要使用<strong>顶点位置、法线和纹理坐标这 3 个顶点属性</strong>，那么要想让模型能够被动态批处理，<strong>它的顶点数目不能超过 300</strong>。需要注意的是，<strong>这个数字在未来有可能会发生变化，因此不要依赖这个数据</strong>。</p>
+</blockquote>
+<p><strong>② 缩放尺度</strong></p>
+<blockquote>
+<p>一般来说，<strong>所有对象都需要使用同一个缩放尺度</strong>（可以是 <code>(1,1,1)</code>、<code>(1,2,3)</code>、<code>(1.5,1.4,1.3)</code> 等，<strong>但必须都一样</strong>）。<strong>一个例外情况是，如果所有的物体都使用了不同的非统一缩放，那么它们也是可以被动态批处理的。</strong> 但在 Unity 5 中，<strong>这种对模型缩放的限制已经不存在了</strong>。</p>
+</blockquote>
+<p><strong>③ 光照纹理（lightmap）</strong></p>
+<blockquote>
+<p>使用<strong>光照纹理（lightmap）</strong>的物体需要<strong>小心处理</strong>。这些物体需要<strong>额外的渲染参数</strong>，例如在光照纹理上的<strong>索引、偏移量和缩放信息</strong>等。因此，为了<strong>让这些物体可以被动态批处理</strong>，我们需要<strong>保证它们指向光照纹理中的同一个位置</strong>。</p>
+</blockquote>
+<p><strong>④ 多 Pass 的 shader 会中断批处理</strong></p>
+<blockquote>
+<p><strong>多 Pass 的 shader 会中断批处理。</strong> 在<strong>前向渲染</strong>中，我们有时需要使用<strong>额外的 Pass</strong> 来为模型<strong>添加更多的光照效果</strong>，但这样一来<strong>模型就不会被动态批处理了</strong>。</p>
+<p>⚠️ <strong>第 ③ 条特别隐蔽</strong>：<strong>用了烘焙光照（lightmap）的物体，动态批处理基本没戏</strong> —— 因为每个物体的光照信息都指向光照图上的不同区域，没法共用一套参数。<strong>这就是为什么"烘焙场景里批处理数字总是很难看"。</strong></p>
+<p>📌 <strong>第 ④ 条是本节后面那个"2 变 8"的直接原因，我下面单独讲。</strong></p>
+</blockquote>
+<hr>
+<h2>四、那 900 到底是什么？—— 算一遍 Teapot</h2>
+<p><strong>"900"经常被误传成"900 个顶点"。不是。是"900 个顶点属性（vertex attributes）"。</strong></p>
+<p><strong>算法是：<code>顶点数 × 每个顶点用到的属性数 ≤ 900</code>。</strong></p>
+<p><strong>作者在静态批处理那节给了两个具体数字，正好能对上：</strong></p>
+<p><strong>例一（3 个属性）</strong>：</p>
+<blockquote>
+<p>如果 shader 中需要使用<strong>顶点位置、法线和纹理坐标这 3 个顶点属性</strong>，那么顶点数目<strong>不能超过 300</strong>。<br>
+<code>300 × 3 = 900</code> ✅</p>
+</blockquote>
+<p><strong>例二（4 个属性）—— Teapot</strong>：</p>
+<blockquote>
+<p>尽管 3 个 Teapot 模型使用了相同的材质，但<strong>它们仍然没有被动态批处理</strong>。这是因为，<strong>Teapot 模型包含的顶点数目是 393</strong>，而它们使用的 shader 中需要使用 <strong>4 个顶点属性（顶点位置、法线方向、切线方向和纹理坐标）</strong>，<strong>超过了动态批处理中限定的 900 限制</strong>。<br>
+<code>393 × 4 = 1572 &gt; 900</code> ❌</p>
+<p>🔥 <strong>所以"900 顶点属性"翻译成人话：</strong></p>
+<table>
+<thead>
+<tr>
+<th>每个顶点用几个属性</th>
+<th>顶点数上限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>3 个</strong>（位置 + 法线 + UV）</td>
+<td><strong>300</strong></td>
+</tr>
+<tr>
+<td><strong>4 个</strong>（+ 切线，做 Bump 就要）</td>
+<td><strong>225</strong></td>
+</tr>
+<tr>
+<td><strong>2 个</strong>（只要位置 + UV）</td>
+<td><strong>450</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>一个 300 面的模型就超标了。</strong> <strong>这就是为什么动态批处理在真实项目里几乎只能覆盖"金币、子弹、草叶"这种小道具</strong> —— <strong>稍微正常一点的模型都进不去。</strong></p>
+<p>📌 <strong>顺带：这也解释了为什么"给 Shader 少用一个属性"能提升批处理成功率</strong> —— <strong>你砍掉切线（不做 Bump），上限就从 225 涨到 300。</strong> <strong>属性数量是"乘数"，比顶点数的杀伤力更大。</strong></p>
+</blockquote>
+<hr>
+<h2>五、加一个点光源，Batches 从 2 变 8：多 Pass 的代价</h2>
+<p><strong>书里做了一组非常漂亮的对照实验，我把两次的数字摆出来：</strong></p>
+<p><strong>场景 <code>Scene_16_3_1</code></strong>：<strong>3 个立方体（同一材质）+ 1 个球体（另一材质）+ 一个平行光，且关掉阴影</strong>（作者特意说明"以避免阴影计算对批处理数目的影响" —— <strong>这就是上一段我们学到的"阴影会产生额外 draw call"，他把它排除掉了，只看批处理本身</strong>）。</p>
+<p><strong>实验一：只有平行光</strong>（图 16.4，书页 315）</p>
+<blockquote>
+<p>从图 16.4 中可以看出，要渲染这样一个包含了 <strong>4 个物体</strong>的场景<strong>共需要两个批处理</strong>。其中，<strong>一个批处理用于绘制经过动态批处理合并后的 3 个立方体网格</strong>，<strong>另一个批处理用于绘制球体</strong>。我们可以从 <strong><code>Save by batching</code></strong> 看出<strong>批处理帮我们节省了两个 draw call</strong>。</p>
+</blockquote>
+<p><strong>数据：<code>Batches = 2</code>，<code>Save by batching = 2</code>。</strong><br>
+（4 个物体 → 3 个立方体合并成 1 批 + 球体 1 批 = 2 批；如果没有批处理就是 4 批，<strong>省了 2</strong>。）</p>
+<p><strong>实验二：再加一个点光源</strong>（图 16.5，书页 316）</p>
+<blockquote>
+<p>现在，我们再向场景中<strong>添加一个点光源</strong>，并调整它的位置使它<strong>可以照亮场景中的 4 个物体</strong>。由于<strong>场景中的物体都使用了多个 Pass 的 shader</strong>，因此<strong>点光源会对它们产生光照影响</strong>。图 16.5 给出了添点光源后的渲染统计数据。</p>
+<p>从图 16.5 中可以看出，<strong>渲染一帧所需的批处理数目增大到了 8，而 <code>Save by batching</code> 的数目也变成了 0</strong>。这是因为，<strong>使用了多个 Pass 的 shader 在需要应用多个光照的情况下，破坏了动态批处理的机制</strong>，导致 Unity <strong>不能对这些物体进行动态批处理</strong>。而由于<strong>平行光和点光源需要对 4 个物体分别产生影响</strong>，因此需要 <strong><code>2×4</code> 个批处理操作</strong>。</p>
+</blockquote>
+<p><strong>数据：<code>Batches = 8</code>，<code>Save by batching = 0</code>。</strong></p>
+<p><strong>我来把这个 8 拆开：</strong></p>
+<pre><code>4 个物体 × 2 个 Pass = 8 次绘制
+  ├─ Base Pass（平行光）：4 次（本来能合并成 2 次，现在不能了）
+  └─ Add Pass（点光源）：4 次（本来就不能合并）
+</code></pre>
+<blockquote>
+<p>🔥🔥 <strong>注意这个"连锁反应"：不是"只有 Add Pass 不能批处理"，而是"整个 Shader 都不能被动态批处理了"。</strong></p>
+<p><strong>一个点光源，就把 <code>Save by batching</code> 从 2 打成 0。</strong> <strong>这就是第 ④ 条限制的杀伤力。</strong></p>
+</blockquote>
+<p><strong>然后作者补了一个非常实用的细节：</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>只有物体在点光源的影响范围内，Unity 才会调用额外的 Pass 来处理它</strong>。因此，<strong>如果场景中点光源距离物体很远，那么它们仍然会被动态批处理的</strong>。</p>
+<p>🎯 <strong>这是一个"免费的优化"：把点光源的 <code>Range</code> 调小，让物体落在范围外，批处理就回来了。</strong></p>
+<p><strong>原理就在第 31 段（9.1 渲染路径）那里</strong>：<strong>前向渲染的光照是"逐物体"判断的</strong> —— 每个物体只处理"影响它的光源"。<strong>所以"减少每个物体的受光数量"，既省了 Add Pass 的 shader 计算，又救回了批处理。</strong></p>
+<p>📌 <strong>实践结论：<code>Range</code> 能小就小，别用一个"照亮整个关卡"的点光源。</strong> <strong>它会让全场景所有物体都多一个 Add Pass。</strong></p>
+</blockquote>
+<hr>
+<h2>六、静态批处理：用"内存 + 不能动"换"draw call"</h2>
+<blockquote>
+<p>Unity 提供了另一种批处理方式，即静态批处理。<strong>相比于动态批处理来说，静态批处理适用于任何大小的几何模型。</strong> 它的实现原理是，<strong>只在运行开始阶段</strong>，把需要进行静态批处理的模型<strong>合并到一个新的网格结构中</strong>，这意味着<strong>这些模型不可以在运行时刻被移动</strong>。</p>
+<p>由于<strong>它只需要进行一次合并操作</strong>，因此<strong>比动态批处理更加高效</strong>。静态批处理的<strong>另一个缺点在于，它往往需要占用更多的内存来存储合并后的几何结构</strong>。这是因为，<strong>如果在静态批处理前一些物体共享了相同的网格，那么在内存中每一个物体都会对应一个该网格的复制品</strong>，即<strong>一个网格会变成多个网格再发送给 GPU</strong>。</p>
+<p>如果这类<strong>使用同一网格的对象很多</strong>，那么这就会成为一个<strong>性能瓶颈</strong>。例如，<strong>如果在一个使用了 1000 个相同树模型的森林中使用静态批处理，那么就会多使用 1000 倍的内存</strong>，这会造成<strong>严重的内存影响</strong>。这时候，<strong>解决方法要么忍受这种牺牲内存换取性能的方法，要么不要使用静态批处理，而使用动态批处理技术</strong>（但要小心控制模型的顶点属性数目），或者<strong>自己编写批处理的方法</strong>。</p>
+</blockquote>
+<p><strong>"1000 棵树"这个例子，是本节最重要的一个反例。</strong></p>
+<p><strong>为什么"同一个网格用 1000 次"会变成"1000 份内存"？</strong> 因为静态批处理做的是"<strong>把顶点数据搬到世界空间并拼成一个大网格</strong>"：</p>
+<ul>
+<li><strong>不批处理时</strong>：1000 个物体<strong>共享同一份网格数据</strong>（各自有一个 transform 矩阵"指向"它）→ <strong>内存 = 1 份</strong>；</li>
+<li><strong>静态批处理后</strong>：1000 个物体的顶点<strong>被"烘焙"成世界坐标、拼进大网格</strong> → <strong>每个物体的顶点都要各存一份</strong> → <strong>内存 = 1000 份</strong>。</li>
+</ul>
+<blockquote>
+<p>🔥 <strong>这就是静态批处理的"内存放大"：<code>内存 = 网格大小 × 实例数</code>。</strong> <strong>实例数越多，放大越厉害。</strong></p>
+<p><strong>所以静态批处理的适用场景是"少数大物体、每个只出现一次"</strong>（比如关卡里的墙、地板、建筑），<strong>不是"大量相同的小物体"</strong>（树、草、石头）。</p>
+</blockquote>
+<p><strong>而作者给的三个"出路"里，第三个"自己编写批处理的方法"—— 就是后来 Unity 5.4 引入的 <code>GPU Instancing</code>。</strong> <strong>书里没讲（这本书基于 5.2），我下面补上。</strong></p>
+<h3>实操：勾 <code>Static</code>，然后"运行才看得见效果"</h3>
+<blockquote>
+<p>静态批处理的实现非常简单，<strong>只需要把物体面板上的 <code>Static</code> 复选框勾选上即可</strong>（实际上我们<strong>只需要勾选 <code>Batching Static</code> 即可</strong>），如图 16.7 所示。</p>
+<p>这时，我们再观察<strong>渲染统计窗口中的批处理数目，还是没有变化</strong>。但是<strong>不要急，运行程序后，变化就出现了</strong>，如图 16.8 所示。</p>
+<p>⚠️ <strong>这个细节非常实用，也是很多人以为"勾了 Static 没用"的原因</strong>：<strong>静态批处理的合并发生在"构建时/启动时"，所以编辑器"非运行"状态下 Stats 数字不会变</strong> —— <strong>你必须在 Play 模式下看，或者打包后才生效。</strong></p>
+<p>📌 <strong>换句话说：勾了 <code>Static</code> 之后，编辑器里的"实时预览"是</strong>不准的<strong>（它还在用原来的网格），但运行起来是对的。</strong> <strong>这也意味着"勾 Static 后场景看起来对，打包后可能出问题"的排查，要在真机上做。</strong></p>
+</blockquote>
+<hr>
+<h2>七、4 个物体、2 种材质，为什么能合并成"1 个网格"？</h2>
+<p><strong>这是本节最反直觉的地方。</strong> 上一节说"必须同一个材质才能批处理"，可这里 4 个物体里有 3 个 Teapot（同一材质）+ 1 个立方体（不同材质），<strong>它们却合并成了一个 <code>Combined Mesh</code>。</strong></p>
+<p><strong>作者自己提出了这个疑问：</strong></p>
+<blockquote>
+<p>如果我们在运行时查看每个模型使用的网格，会发现它们都变成了一个名为 <strong><code>Combined Mesh (root: scene)</code></strong> 的东西，如图 16.9 所示。这个网格是 Unity <strong>合并了所有被标识为 <code>Static</code> 的物体</strong>的结果，在我们的例子里，就是 <strong>3 个 Teapot 和一个立方体</strong>。</p>
+<p>读者可能会有一个疑问，<strong>这 4 个对象明明不是都使用了一个材质，为什么可以合并成一个呢？</strong> 如果你仔细观察图 16.9 的结果，会发现<strong>在图 16.9 的右下方标明了 "4 submeshes"</strong>，也就是说，<strong>这个合并后的网格其实包含了 4 个子网格</strong>，即场景中的 4 个对象。<strong>对于合并后的网格，Unity 会判断其中使用同一个材质的子网格，然后对它们进行批处理。</strong></p>
+</blockquote>
+<p><strong>"4 submeshes" 就是答案。</strong></p>
+<p><strong>所以"合并"和"批处理"是两件事：</strong></p>
+<pre><code>第一步：合并（几何层面）
+  4 个物体的顶点 → 1 个网格（含 4 个 submesh，按材质分组）
+  ← 这一步不需要同材质
+
+第二步：批处理（材质层面）
+  在合并后的网格里，把"同一个材质"的 submesh 合成一次 draw call
+  ← 3 个 Teapot 的 submesh 同材质 → 1 次
+     立方体的 submesh 不同材质 → 1 次
+  总共 2 次
+</code></pre>
+<p><strong>这解释了 <code>Batches = 2</code>（图 16.8）。</strong></p>
+<p><strong>然后是作者对"内部实现"的说明，很关键：</strong></p>
+<blockquote>
+<p>在内部实现上，Unity <strong>首先把这些静态物体变换到世界空间下</strong>，然后<strong>为它们构建一个更大的顶点和索引缓存</strong>。<strong>对于使用了同一材质的物体，Unity 只需要调用一个 draw call 就可以绘制全部物体。而对于使用了不同材质的物体，静态批处理同样可以提升渲染性能。尽管这些物体仍然需要调用多个 draw call，但静态批处理可以减少这些 draw call 之间的状态切换，而这些切换往往是费时的操作。</strong></p>
+<p>🔥 <strong>这句话非常重要，它解释了"为什么静态批处理即使不能合并 draw call 也有用"：</strong></p>
+<p><strong>因为"状态切换"（第 66 段那个 <code>SetPass</code>）被减少了。</strong> <strong>你合并成一个网格后，同一个材质的 submesh 是"连着画"的，驱动不需要在它们之间反复切换材质。</strong></p>
+<p>📌 <strong>所以静态批处理有"两重收益"</strong>：<strong>① 同材质 → 减少 draw call 数量；② 不同材质但相邻 → 减少状态切换次数。</strong> <strong>后者才是它"适用于任何大小几何模型"的真正普适性来源。</strong></p>
+</blockquote>
+<p><strong>还有一个"内存放大"的证据：</strong></p>
+<blockquote>
+<p>从合并后的网格结构中我们还可以发现，<strong>尽管 3 个 Teapot 对象使用了同一个网格，但合并后却变成了 3 个独立网格</strong>。而且我们可以从 Unity 的分析器中观察到应用静态批处理前后 <strong>VBO total</strong> 的变化，图 16.10 中可以看出，<strong>VBO（Vertex Buffer Object，顶点缓冲对象）的数目变大了</strong>。<strong>这正是因为静态批处理会占用更多内存的缘故</strong>，正如本节一开头所讲，静态批处理<strong>需要占用更多的内存来存储合并后的几何结构</strong>，<strong>如果一些物体共享了相同的网格，那么在内存中每一个物体都会对应一个该网格的复制品</strong>。</p>
+</blockquote>
+<p><strong>图 16.10</strong>（书页 317）前后对比，<code>VBO Total</code> 从 <code>21.6 KB</code> 涨到 <code>59.0 KB</code> —— <strong>3 个 Teapot 各复制一份，涨了将近 3 倍。</strong> <strong>这就是"内存换 draw call"的账单。</strong></p>
+<h3>加光源后：静态批处理"只丢一半"</h3>
+<blockquote>
+<p>如果场景中包含了<strong>除了平行光以外的其他光源</strong>，并且在 <strong>shader 中定义了额外的 Pass 来处理它们</strong>，<strong>这些额外的 Pass 部分是不会被批处理的</strong>。图 16.11 显示了在场景中添加了一个会影响 4 个物体的点光源之后，渲染统计窗口的数据变化。</p>
+<p><strong>但是，处理平行光的 Base Pass 部分仍然会被静态批处理，因此我们仍然可以节省两个 draw call。</strong></p>
+</blockquote>
+<p><strong>这是静态批处理和动态批处理最大的差异，我做成对照表：</strong></p>
+<table>
+<thead>
+<tr>
+<th>加一个点光源后</th>
+<th>动态批处理</th>
+<th>静态批处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Base Pass（平行光）</strong></td>
+<td>❌ <strong>也失效了</strong>（整个 Shader 都不能批）</td>
+<td>✅ <strong>仍然批处理</strong>（省 2 个 draw call）</td>
+</tr>
+<tr>
+<td><strong>Add Pass（点光源）</strong></td>
+<td>❌ 从不批处理</td>
+<td>❌ 从不批处理</td>
+</tr>
+<tr>
+<td><strong>结果</strong></td>
+<td><strong><code>Save by batching</code> 归零</strong></td>
+<td><strong>只丢 Add Pass 那一半</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>所以"多 Pass Shader + 多光源"这个组合里，静态批处理是更稳的选择。</strong> <strong>动态批处理是"要么全成、要么全废"，静态批处理是"能批的批、不能批的算了"。</strong></p>
+</blockquote>
+<hr>
+<h2>八、16.4.3 共享材质：图集 + 顶点色</h2>
+<blockquote>
+<p>从之前的内容可以看出，<strong>无论是动态批处理还是静态批处理，都要求模型之间需要共享同一个材质</strong>。但<strong>不同的模型之间总会需要有不同的渲染属性</strong>，例如使用<strong>不同的纹理、颜色</strong>等。这时，我们需要一些策略来<strong>尽可能地合并材质</strong>。</p>
+</blockquote>
+<p><strong>两个经典策略：</strong></p>
+<p><strong>① 图集（atlas）—— 解决"纹理不同"</strong></p>
+<blockquote>
+<p>如果两个材质之间<strong>只有使用的纹理不同</strong>，我们可以<strong>把这些纹理合并到一张更大的纹理中</strong>，这张更大的纹理被称为是<strong>一张图集（atlas）</strong>。<strong>一旦使用了同一张纹理，我们就可以使用同一个材质，再使用不同的采样坐标对纹理采样即可。</strong></p>
+</blockquote>
+<p><strong>这就是第 62 段（14.2 素描）那个"6 张 hatch 打进一张"的通用解法</strong> —— <strong>把"多张小图"变成"一张大图 + 不同 UV 区域"，材质就统一了。</strong></p>
+<p><strong>② 顶点色（vertex color）—— 解决"参数不同"</strong></p>
+<blockquote>
+<p>但有时，<strong>除了纹理不同外，不同的物体在材质上还有一些微小的参数变化</strong>，例如<strong>颜色不同、某些浮点属性不同</strong>。但是，<strong>不管是动态批处理还是静态批处理，它们的前提都是要使用同一个材质</strong>。……</p>
+<p>那么<strong>想要微小的调整怎么办？一种常用的方法就是使用网格的顶点数据（最常见的就是顶点颜色数据）来存储这些参数。</strong></p>
+<p>前面说过，经过批处理后的物体会被处理成<strong>更大的 VBO 发送给 GPU</strong>，<strong>VBO 中的数据可以作为输入传递给顶点着色器</strong>，因此，我们可以<strong>巧妙地对 VBO 中的数据进行控制，从而达到不同效果的目的</strong>。<strong>一个例子是，森林场景中所有的树使用了同一种材质</strong>，我们希望它们可以通过批处理来减少 draw call，但<strong>不同树的颜色可能不同</strong>。这时，我们可以<strong>利用网格的顶点的颜色数据来调整</strong>。</p>
+<p>🔥🔥 <strong>"把参数藏进顶点数据里"是批处理时代最常用的一招。</strong></p>
+<p><strong>为什么可行？</strong> 因为<strong>顶点数据是"每个物体自己的"，不参与材质共享</strong> —— <strong>材质是"一套参数"，但顶点色是"每个顶点各自的"</strong>。<strong>于是"想要每个树不同颜色"这件事，就从"改材质"（破坏批处理）变成了"改顶点色"（不影响批处理）。</strong></p>
+<p><strong>顶点色能装什么？</strong> <code>float4</code>（RGBA）—— <strong>R/G/B 可以当三个 0~1 的浮点数，A 当第四个。</strong> 所以你能编码：<br>
+- <strong>颜色</strong>（RGB）；<br>
+- <strong>随风摆动的相位/强度</strong>（A）；<br>
+- <strong>粗糙度、金属度、自发光强度</strong>（拆成四个通道）。</p>
+<p>📌 <strong>DOTS / ECS 时代的"per-instance 数据"（<code>UNITY_INSTANCING_BUFFER</code>）本质上就是这件事的现代化版本</strong> —— <strong>从"塞进顶点色"进化成"塞进实例缓冲区"。</strong></p>
+</blockquote>
+<h3><code>material</code> vs <code>sharedMaterial</code>：一个会"泄漏"的坑</h3>
+<blockquote>
+<p>需要注意的是，<strong>如果我们需要在脚本中访问共享材质，应该使用 <code>Renderer.sharedMaterial</code> 来保证修改的是和其他物体共享的材质</strong>，但<strong>这意味修改会应用到所有使用该材质的物体上</strong>。<strong>另一个类似的 API 是 <code>Renderer.material</code>，如果使用 <code>Renderer.material</code> 来修改材质，Unity 会创建一个该材质的复制品，从而破坏批处理在该物体上的应用</strong>，这可能并不是我们希望看到的。</p>
+<p>⚠️🔥 <strong>这段是全书最"救命"的几句话之一，我要把它讲得更狠一点：</strong></p>
+<p><strong><code>renderer.material</code> = "给我一个这个物体专用的材质副本"。</strong></p>
+<p><strong>它干了三件坏事：</strong><br>
+1. <strong>创建副本</strong> → <strong>破坏批处理</strong>（从此这个物体是"独立材质"了）；<br>
+2. <strong>副本不会被自动销毁</strong> → <strong>内存泄漏</strong>（如果每帧都调 <code>renderer.material.color = ...</code>，<strong>每帧 new 一个材质</strong>）；<br>
+3. <strong><code>Destroy</code> 时容易忘记回收</strong> → 场景切换后堆着几百个材质。</p>
+<p><strong>而 <code>renderer.sharedMaterial</code> = "给我那个共享的材质本体"，改了影响所有用它的人。</strong></p>
+<p>🎯 <strong>正确姿势：</strong><br>
+- <strong>要"所有物体一起变色"</strong> → <code>sharedMaterial</code>（省内存、保批处理）；<br>
+- <strong>要"这个物体单独变色"</strong> → <strong>本来就该单独</strong>（那你接受破坏批处理），但<strong>记得只改一次、别每帧改</strong>；<br>
+- <strong>要"每个物体不同但又能批处理"</strong> → <strong>用顶点色 / <code>MaterialPropertyBlock</code> / GPU Instancing</strong>（这才是正解）。</p>
+<p>📌 <strong><code>MaterialPropertyBlock</code> 是书里没提的"第三条路"</strong>：<strong>它能在"不创建材质副本"的前提下，给单个渲染器设置参数</strong> —— 但<strong>它也会破坏批处理</strong>（因为每个渲染器的参数不同了）。<strong>所以"既要每个不同、又要批处理"，只有顶点色和 GPU Instancing 两条路。</strong></p>
+</blockquote>
+<hr>
+<h2>九、16.4.4 注意事项：那个 <code>DisableBatching</code> 的伏笔，在这里闭合了</h2>
+<p><strong>作者的"小建议"四条（书页 318~319）：</strong></p>
+<blockquote>
+<p>在选择使用动态批处理还是静态批处理时，我们有一些小小的建议。<br>
+- <strong>尽可能选择静态批处理</strong>，但得<strong>时刻小心对内存的消耗</strong>，并且<strong>记住经过静态批处理的物体不可以再被移动</strong>。<br>
+- 如果<strong>无法进行静态批处理，而要使用动态批处理</strong>的话，那么请<strong>小心上面提到的各种条件限制</strong>。例如，<strong>尽可能让这样的物体少</strong>并且<strong>尽可能让这些物体包含少量的顶点属性和顶点数目</strong>。<br>
+- <strong>对于游戏中的小道具，例如可以捡拾的金币等，可以使用动态批处理。</strong><br>
+- <strong>对于包含动画的这类物体，我们无法全部使用静态批处理，但其中如果有不动的部分，可以把这部分标识成 <code>Static</code>。</strong></p>
+</blockquote>
+<p><strong>第 4 条很实用</strong>：<strong>一个带动画的角色，身体不能静态批，但"手里的武器如果不动"可以标 Static。</strong> <strong>"部分静态"是个真实可用的技巧。</strong></p>
+<p><strong>然后是那句我在第 46 段就埋下的话：</strong></p>
+<blockquote>
+<p>除了上述提示外，<strong>在使用批处理时还有一些需要注意的地方</strong>。由于<strong>批处理需要把多个模型变换到世界空间下再合并它们</strong>，因此<strong>如果 shader 中存在一些基于模型空间下的坐标的运算，那么往往会得到错误的结果</strong>。<strong>一个解决方法是，在 shader 中使用 <code>DisableBatching</code> 标签来强制使用该 Shader 的材质不会被批处理。</strong></p>
+<p>🔥🔥 <strong>这就是第 46 段（11.3 河流/广告牌）那个 <code>DisableBatching "True"</code> 的完整解释，伏笔闭合了。</strong></p>
+<p><strong>回顾第 46 段</strong>：我们做河流时，顶点动画用的是 <code>v.vertex.xz</code>（<strong>模型空间坐标</strong>）来算波动。<strong>如果 Unity 把这条河和别的物体"合并到世界空间"，那么 <code>v.vertex</code> 就变成了世界坐标</strong> —— <strong>波动的位置就全错了</strong>（河会"歪到别处去抖"）。</p>
+<p><strong>所以 <code>DisableBatching</code> 不是"性能优化开关"，是"正确性开关"</strong> —— <strong>它保护的是"依赖模型空间坐标的 Shader"。</strong> <strong>代价是"永远失去批处理"</strong>（第 67 段我说过：<code>Saved by batching</code> 会因此偏低）。</p>
+<p>📌 <strong>判断标准：你的 Shader 里有没有用 <code>v.vertex</code>（而不是 <code>mul(unity_ObjectToWorld, v.vertex)</code>）做世界空间的事？</strong> <strong>有 → 必须 <code>DisableBatching</code>；没有 → 让它批。</strong></p>
+</blockquote>
+<p><strong>最后两条注意事项：</strong></p>
+<blockquote>
+<p>另一个注意事项是，<strong>使用半透明材质的物体通常需要使用严格的从后往前的绘制顺序来保证透明混合的正确性</strong>。对于这些物体，<strong>Unity 会首先保证它们的绘制顺序，再尝试对它们进行批处理。这意味着，当绘制顺序无法满足时，批处理无法在这些物体上被成功应用。</strong></p>
+<p>⚠️ <strong>这是第 8 章（透明）和第 16 章（批处理）的正面冲突</strong>：<strong>透明要"排序"，批处理要"合并"，而"合并"会让"排序"失效</strong>（合并后就是一批了，没法在中间插队）。<strong>Unity 的选择是"顺序优先"，所以透明物体常常批不了。</strong></p>
+<p><strong>这解释了为什么"特效一大堆半透明粒子"是移动端的噩梦</strong> —— <strong>它们既不能批（要排序）、又产生大量 overdraw、还都跑同一套费钱的片元着色器。</strong></p>
+<p>尽管在 Unity 5.2 中，只实现了对一些渲染部分的批处理。而诸如<strong>渲染摄像机的深度纹理</strong>等部分，还没有实现批处理。但我们相信，在后续的 Unity 版本中，批处理会应用到越来越多的渲染部分中。</p>
+<p>📌 <strong>这句"深度纹理还没批处理"呼应了上一段那个"4 个 draw call 更新深度纹理"</strong> —— <strong>原来这 4 次是没法合并的，所以特别贵。</strong> <strong>这也是为什么"能不开深度就不开"。</strong></p>
+</blockquote>
+<hr>
+<h2>十、书里没有的那一代：GPU Instancing</h2>
+<p><strong>这本书基于 Unity 5.2，<code>GPU Instancing</code> 是 5.4 才引入的，所以书里没有。但它恰好是"1000 棵树"那个问题的正解，我补上：</strong></p>
+<p><strong>问题的本质：</strong><br>
+- <strong>静态批处理</strong>：1 次 draw call ✅，但 <strong>1000 份网格内存</strong> ❌；<br>
+- <strong>动态批处理</strong>：小网格才行，树太大进不去 ❌。</p>
+<p><strong><code>GPU Instancing</code> 的解法：</strong></p>
+<pre><code>一次 draw call + 一份网格数据 + 1000 个实例变换矩阵
+        ↓
+GPU 内部循环 1000 次，每次用不同的矩阵变换同一份顶点
+</code></pre>
+<p><strong>于是：<code>draw call = 1</code>，<code>内存 = 1 份网格 + 1000 个矩阵（每个 64 字节）</code>。</strong> <strong>两个问题同时解决。</strong></p>
+<p><strong>用法（Unity 现代写法）：</strong></p>
+<pre><code class="language-hlsl">#pragma multi_compile_instancing
+
+UNITY_INSTANCING_BUFFER_START(Props)
+    UNITY_DEFINE_INSTANCED_PROP(fixed4, _Color)   // 每个实例自己的颜色！
+UNITY_INSTANCING_BUFFER_END(Props)
+
+// 顶点着色器里
+UNITY_SETUP_INSTANCE_ID(v);
+
+// 片元里取"这个实例"的属性
+fixed4 c = UNITY_ACCESS_INSTANCED_PROP(Props, _Color);
+</code></pre>
+<blockquote>
+<p>🎯 <strong>看这段代码，你会发现它做的正是第 7 节那件事 —— "把每个物体的不同参数（颜色）从'材质'搬到'每实例数据'里"。</strong> <strong><code>UNITY_DEFINE_INSTANCED_PROP</code> 就是"顶点色"的现代化、更干净的版本。</strong></p>
+<p>📌 <strong>三代技术对照：</strong></p>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>一份网格数据画 N 个</th>
+<th>每个不同参数</th>
+<th>内存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>静态批处理</strong></td>
+<td>✅（合并成大网格）</td>
+<td>❌ 只能靠顶点色</td>
+<td><strong>N 份</strong> ❌</td>
+</tr>
+<tr>
+<td><strong>动态批处理</strong></td>
+<td>✅（每帧合并）</td>
+<td>❌ 只能靠顶点色</td>
+<td><strong>1 份</strong> ✅</td>
+</tr>
+<tr>
+<td><strong>GPU Instancing</strong></td>
+<td>✅（GPU 循环）</td>
+<td>✅ <strong>实例缓冲区</strong></td>
+<td><strong>1 份</strong> ✅</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Instancing 是"既要又要"的答案。</strong> <strong>但它的前提是"同一份网格"</strong> —— <strong>1000 棵"形状完全一样"的树可以，1000 棵"各不相同的树"就不行</strong>（那得用 <code>Graphics.DrawMeshInstancedIndirect</code> + 计算着色器做"程序化草地"那一套）。</p>
+</blockquote>
+<p><strong>另外，现代 URP 里"批处理"的格局又变了</strong>：<strong>SRP Batcher（按 Shader 变体合并，几乎对所有同 Shader 物体生效）+ GPU Instancing（同网格）+ 静态批处理</strong>，三者共存、各有适用面。<strong>但底层逻辑还是本节这一句："每次提交尽可能多地处理物体"。</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>批处理优化的从来不是"GPU 画得慢"，是"CPU 说了太多遍"</strong> —— <strong>一千个三角形合成一个网格画（1 次）vs 拆成一千个网格画（1000 次），GPU 干的活一模一样。</strong></li>
+<li>🎯 <strong>"画质低但还是卡" = draw call 问题；"降分辨率就流畅" = GPU/带宽问题。</strong> <strong>两个病，药完全不同。</strong> <strong>手机 CPU 弱，所以 draw call 在移动端是头号瓶颈。</strong></li>
+<li>⚠️🔥 <strong>"同一个材质" = "同一个材质实体（instance）"，不是"同一种 Shader"</strong> —— <strong>100 个球共用一个材质能批；100 个材质（哪怕参数全一样）不能批。</strong> <strong>这是本节最容易误解、后果最大的一点。</strong></li>
+<li>📌 <strong>从数据看为什么必须同材质</strong>：<strong>批处理就是把顶点数据拼成一个大 VBO、用"一套 uniform"一次提交</strong> —— <strong>材质不同 = 参数不同 = 没法一套 uniform。</strong></li>
+<li>🎯 <strong>两种门票</strong>：<strong>动态批处理 = 用"CPU 每帧的活"换"内存"（能移动）</strong>；<strong>静态批处理 = 用"内存 + 不能动"换"CPU"（一次性）。</strong></li>
+<li>🔥 <strong>"每帧重新合并"是动态批处理的机制，也是它的死穴</strong> —— <strong>每帧拼 100 万顶点，CPU 先崩</strong>，所以有 900 限制。<strong>"900"的根源是"每帧拼接成本"。</strong></li>
+<li>⚠️🔥 <strong><code>900</code> 是"顶点属性"不是"顶点数"</strong> —— <strong><code>顶点数 × 属性数 ≤ 900</code></strong>：<strong>3 属性 → 300 顶点</strong>；<strong>4 属性（+切线，做 Bump 就要）→ 225 顶点</strong>；<strong>2 属性 → 450</strong>。<strong>Teapot 393 × 4 = 1572 &gt; 900，进不去。</strong></li>
+<li>📌 <strong>所以动态批处理现实中只能覆盖"金币、子弹、草叶"</strong> —— <strong>正常模型都超标。</strong> <strong>"少用一个属性"（砍切线）能把上限从 225 提到 300，属性数是"乘数"，杀伤力比顶点数大。</strong></li>
+<li>⚠️ <strong>用了 lightmap 的物体基本批不了</strong> —— <strong>每个物体指向光照图的不同区域，没法定一套参数。</strong> <strong>这就是"烘焙场景里批处理数字总难看"的原因。</strong></li>
+<li>🔥🔥 <strong>一个点光源把 <code>Save by batching</code> 从 2 打成 0</strong>：<strong>4 个物体 × 2 个 Pass = 8 次</strong>（Base Pass 也只批了、Add Pass 也不批）。<strong>多 Pass Shader 是"整个 Shader 都不能被动态批处理"，不是"只有 Add Pass 不行"。</strong></li>
+<li>🎯 <strong>免费的优化：把点光源 <code>Range</code> 调小</strong> —— <strong>物体在范围外就不会调用 Add Pass，批处理就回来了。</strong> <strong>原理是第 31 段"前向渲染逐物体判断受光"。</strong> <strong>别用一个"照亮整个关卡"的点光源。</strong></li>
+<li>🔥 <strong>静态批处理的"内存放大"：<code>内存 = 网格大小 × 实例数</code></strong> —— <strong>1000 棵相同的树 → 1000 份顶点（因为顶点被烘焙到世界空间并拼进大网格）。</strong> <strong>它适合"少数大物体、每个只出现一次"（墙、地板、建筑），不适合"大量相同小物体"。</strong></li>
+<li>⚠️ <strong>勾了 <code>Static</code> 编辑器里数字不变，Play 之后才变</strong> —— <strong>因为合并在"构建/启动时"做。</strong> <strong>所以"勾了没用"是错觉；也意味着"编辑器预览不准，得真机验"。</strong></li>
+<li>🔥 <strong>"4 个物体、2 种材质"能合并成 1 个网格，靠的是 <code>4 submeshes</code></strong> —— <strong>"合并"（几何层面，不需要同材质）和"批处理"（材质层面，同材质才合成一次 draw call）是两件事。</strong></li>
+<li>🔥 <strong>静态批处理有"两重收益"</strong>：<strong>① 同材质 → 减少 draw call 数量；② 不同材质但相邻 → 减少状态切换（<code>SetPass</code>）。</strong> <strong>后者才是它"适用于任何大小模型"的普适性来源。</strong></li>
+<li>📌 <strong>图 16.10 的证据</strong>：<strong><code>VBO Total</code> 从 21.6 KB 涨到 59.0 KB</strong>（3 个 Teapot 各复制一份）—— <strong>"内存换 draw call"的账单，能看见。</strong></li>
+<li>🎯 <strong>加光源后的关键差异</strong>：<strong>动态批处理"要么全成、要么全废"（<code>Save</code> 归零）；静态批处理"能批的批、不能批的算了"（Base Pass 仍然批，省 2 个）。</strong> <strong>多 Pass + 多光源时，静态更稳。</strong></li>
+<li>🔥 <strong>两个"合并材质"的招</strong>：<strong>① 图集（纹理不同 → 打进一张图，用不同 UV）</strong>；<strong>② 顶点色（参数不同 → 藏进顶点数据的 RGBA）</strong>。<strong>顶点色能装"颜色/摆动相位/粗糙度/自发光"四个数。</strong></li>
+<li>🎯🔥 <strong>"把参数藏进顶点数据"是批处理时代的核心招式</strong> —— <strong>材质是"一套参数"（共享），顶点数据是"每个顶点自己的"（不共享）。</strong> <strong>"每棵树颜色不同"从"改材质"（破坏批处理）变成"改顶点色"（不影响批处理）。</strong></li>
+<li>📌 <strong>顶点色的现代化版本就是 <code>UNITY_INSTANCING_BUFFER</code>（per-instance 数据）</strong> —— <strong>从"塞进顶点色"进化成"塞进实例缓冲区"。</strong></li>
+<li>⚠️🔥 <strong><code>renderer.material</code> 是全书最"救命"的坑之一</strong>：<strong>它创建"这个物体专用的副本" → ① 破坏批处理；② 副本不自动销毁 → 内存泄漏；③ 每帧调用 = 每帧 new 一个材质。</strong> <strong>改共享的用 <code>sharedMaterial</code>（影响所有用户）。</strong></li>
+<li>🎯 <strong>正确姿势三选一</strong>：<strong>"全体一起变" → <code>sharedMaterial</code></strong>；<strong>"这一个单独变" → <code>material</code>（接受破坏批处理，但只改一次）</strong>；<strong>"每个不同但还要批" → 顶点色 / GPU Instancing</strong>（<code>MaterialPropertyBlock</code> 也会破坏批处理，不是解药）。</li>
+<li>🔥🔥 <strong><code>DisableBatching</code> 的伏笔在这里闭合（第 46 段 → 第 68 段）</strong>：<strong>批处理会把模型"变换到世界空间再合并"，所以"基于模型空间坐标的运算"会算错。</strong> <strong>河流的顶点动画用 <code>v.vertex.xz</code> → 必须 <code>DisableBatching</code>。</strong></li>
+<li>🎯 <strong>所以 <code>DisableBatching</code> 不是"性能开关"，是"正确性开关"</strong> —— <strong>它保护"依赖模型空间坐标的 Shader"，代价是"永远失去批处理"</strong>（第 67 段那个 <code>Saved by batching</code> 偏低的原因）。<strong>判断标准：Shader 里有没有拿 <code>v.vertex</code> 直接做世界空间的事。</strong></li>
+<li>⚠️ <strong>半透明是"排序 vs 批处理"的正面冲突</strong> —— <strong>透明要"从后往前排序"，批处理要"合并"（合并后没法插队）。Unity 选择"顺序优先"，所以透明常常批不了。</strong> <strong>这解释了为什么"一堆半透明粒子"是移动端噩梦：既不能批、又大量 overdraw、还都跑费钱的片元着色器。</strong></li>
+<li>📌 <strong>"深度纹理的渲染还没有批处理"（Unity 5.2）呼应上一段的"4 个 draw call 更新深度纹理"</strong> —— <strong>原来那 4 次没法合并，所以特别贵。</strong> <strong>这也是"能不开深度就不开"的又一个理由。</strong></li>
+<li>🎯🔥 <strong>书里没有的第三代：GPU Instancing</strong>（Unity 5.4+）—— <strong>一次 draw call + 一份网格 + N 个实例矩阵，GPU 内部循环。</strong> <strong><code>draw call = 1</code>，<code>内存 = 1 份网格 + N×64 字节</code>，两个问题同时解决。</strong> <strong>它就是"1000 棵树"的正解。</strong></li>
+<li>📌 <strong>三代技术对照</strong>：<strong>静态批处理（1 份→N 份内存，靠顶点色区分）</strong>、<strong>动态批处理（1 份内存，但小网格才行，靠顶点色区分）</strong>、<strong>GPU Instancing（1 份内存 + 每实例参数，既要又要）</strong>。<strong>Instancing 的前提是"同一份网格形状"。</strong></li>
+<li>📌 <strong>现代 URP 的格局又变了</strong>：<strong>SRP Batcher（按 Shader 变体合并，几乎对所有同 Shader 物体生效）+ GPU Instancing + 静态批处理</strong>三者共存 —— <strong>但底层逻辑还是这一句："每次提交尽可能多地处理物体。"</strong></li>
+<li><strong>下一段（16.5 减少需要处理的顶点数目）预告</strong>：<strong>① 优化几何体（减三角形，但"Unity 显示的顶点数远多于建模软件"——因为 <code>uv splits</code> 和 <code>smoothing splits</code> 会把一个顶点拆成多个）</strong>；<strong>② 模型的 LOD</strong>（远处用低模）；<strong>③ 遮挡剔除（Occlusion Culling）</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_67.html" rel="noopener noreferrer">上一篇：用 Unity 分析工具定位渲染开销</a>　·　<a href="posts-draft_unity_shader_69.html" rel="noopener noreferrer">下一篇：模型顶点数与顶点优化</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_69.html">‹ <!-- -->Unity Shader 入门精要 · 69｜模型顶点数与顶点优化</a><a href="posts-draft_unity_shader_67.html">Unity Shader 入门精要 · 67｜用 Unity 分析工具定位渲染开销<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

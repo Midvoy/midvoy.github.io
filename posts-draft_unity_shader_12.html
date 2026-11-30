@@ -1,0 +1,235 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 12｜观察空间、投影与裁剪空间 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_12"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 12｜观察空间、投影与裁剪空间</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 12 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<h2>4.6.6 观察空间</h2>
+<blockquote>
+<p><strong>观察空间（view space）也被称为摄像机空间（camera space）。</strong><br>
+观察空间可以认为是<strong>模型空间的一个特例</strong>——在所有的模型中有一个非常特殊的模型，即<strong>摄像机</strong>（虽然通常来说摄像机本身是不可见的），<strong>它的模型空间值得我们单独拿出来讨论，也就是观察空间</strong>。</p>
+</blockquote>
+<p>🔥 <strong>这一段正式回答了你第 7 段那三道练习题里的第 3 题：</strong></p>
+<blockquote>
+<p>摄像机决定了我们渲染游戏所使用的视角。<strong>在观察空间中，摄像机位于原点</strong>，其坐标轴的选择是可以任意的，但由于本书讨论的是以 Unity 为主，而 <strong>Unity 中观察空间的坐标轴选择是：+x 轴指向右方，+y 轴指向上方，而 +z 轴指向的是摄像机的后方。</strong></p>
+<p>读者在这里可能觉得很奇怪，<strong>我们之前讨论的模型空间和世界空间中 +z 轴指的都是物体的前方，为什么这里不一样了呢？</strong><br>
+<strong>这是因为，Unity 在模型空间和世界空间中选用的都是左手坐标系，而在观察空间中使用的是右手坐标系。</strong> 这是符合 OpenGL 传统的，<strong>在这样的观察空间中，摄像机的前向指向的是 -z 轴方向。</strong></p>
+</blockquote>
+<p><strong>这个差异要不要担心？</strong></p>
+<blockquote>
+<p><strong>这种左右手坐标系之间的改变很少会对我们在 Unity 中的编程产生影响</strong>，因为 Unity 为我们做了很多渲染的底层工作，包括很多坐标空间的转换。<br>
+<strong>但是，如果读者需要调用类似 <code>Camera.cameraToWorldMatrix</code>、<code>Camera.worldToCameraMatrix</code> 等接口自行计算某模型在观察空间中的位置，就要小心这样的差异。</strong></p>
+</blockquote>
+<p>⚠️ <strong>顺手区分一个容易混的概念</strong>：</p>
+<blockquote>
+<p>最后要提醒读者的一点是，<strong>观察空间和屏幕空间（详见 4.6.8 节）是不同的</strong>。<strong>观察空间是一个三维空间，而屏幕空间是一个二维空间</strong>。<br>
+<strong>从观察空间到屏幕空间的转换需要经过一个操作，那就是投影（projection）。</strong> 我们后面就会讲到。</p>
+<p><strong>顶点变换的第二步，就是将顶点坐标从世界空间变换到观察空间中。这个变换通常叫做观察变换（view transform）。</strong></p>
+</blockquote>
+<h3>农场例子：怎么把姐姐的鼻子变到观察空间</h3>
+<blockquote>
+<p>回到我们的农场游戏。<strong>现在我们需要把姐姐的鼻子从世界空间变换到观察空间中。为此，我们需要知道世界坐标系下摄像机的变换信息。</strong> 这同样可以通过摄像机面板中的 Transform 组件得到。</p>
+<p>为了得到顶点在观察空间中的位置，<strong>我们可以有两种方法</strong>：<br>
+<strong>一种方法是计算观察空间的 3 个坐标轴在世界空间下的表示，然后根据 4.6.2 节中讲到的方法，构建出观察空间变换到世界空间的变换矩阵，再对该矩阵求逆得到从世界空间变换到观察空间的变换矩阵。</strong><br>
+<strong>我们还可以使用另一种方法，即想象平移整个观察空间，让摄像机原点位于世界坐标的原点，坐标轴与世界空间中坐标轴重合即可。这两种方法得到的变换矩阵都是一样的，不同的只是我们思考的方式。</strong></p>
+</blockquote>
+<p>作者选了第二种（更好懂）：</p>
+<blockquote>
+<p>这里我们使用第二种方法。由 Transform 组件可以知道，<strong>摄像机在世界空间中的变换是先按(30, 0, 0)进行旋转，然后按(0, 10, -10)进行了平移</strong>。<br>
+那么，<strong>为了把摄像机重新移回到初始状态（这里指摄像机原点位于世界坐标的原点、坐标轴与世界空间中的坐标轴重合），我们需要进行逆向变换</strong>，<br>
+<strong>即先按(0, -10, 10)平移，以便将摄像机移回到原点，再按(-30, 0, 0)进行旋转，以便让坐标轴重合。</strong></p>
+</blockquote>
+<pre><code>Mview = [ 1 0 0  0 ] [ 1   0      0     0 ] [ 1 0 0  0  ]
+        [ 0 1 0  0 ] [ 0  cosθ  -sinθ   0 ] [ 0 1 0  0  ] ...
+        ...
+       = [ 1   0     0      0   ]
+         [ 0  0.866  0.5   -3.66 ]
+         [ 0  -0.5  0.866  13.66 ]
+         [ 0   0     0      1   ]
+</code></pre>
+<blockquote>
+<p><strong>但是，由于观察空间使用的是右手坐标系，因此需要对 z 分量进行取反操作。</strong> 我们可以通过乘以另一个特殊的矩阵来得到最终的观察变换矩阵：</p>
+</blockquote>
+<pre><code>Mview = Mnegate · Pview
+      = [ 1 0  0  0 ] [ 1   0     0      0   ]
+        [ 0 1  0  0 ] [ 0  0.866  0.5  -3.66 ]
+        [ 0 0 -1  0 ] [ 0  -0.5  0.866 13.66 ]
+        [ 0 0  0  1 ] [ 0   0     0      1   ]
+
+      = [ 1   0     0      0   ]
+        [ 0  0.866  0.5  -3.66 ]
+        [ 0  0.5  -0.866 -13.66]
+        [ 0   0     0      1   ]
+</code></pre>
+<blockquote>
+<p>现在我们可以用它来对姐姐的鼻子进行顶点变换了：</p>
+</blockquote>
+<pre><code>Pview = Mview · Pworld
+      = [ 1   0     0      0   ]   [ 9     ]   [  9     ]
+        [ 0  0.866  0.5  -3.66 ] · [ 4     ] = [  8.84  ]
+        [ 0  0.5  -0.866 -13.66]   [ 18.072]   [-27.31  ]
+        [ 0   0     0      1   ]   [ 1     ]   [  1     ]
+</code></pre>
+<blockquote>
+<p>这样，<strong>我们就得到了观察空间中姐姐鼻子的位置——(9, 8.84, -27.31)</strong>。</p>
+</blockquote>
+<p>📌 <strong>注意那个 -27.31</strong>：摄像机在 z 轴"后方"，鼻子的 z 是负的，而且<strong>绝对值就是到摄像机的距离</strong>——这正好印证了"观察空间里摄像机前向是 -z"。</p>
+<h3>4.6.7 裁剪空间</h3>
+<blockquote>
+<p>顶点接下来要<strong>从观察空间转换到裁剪空间（clip space，也被称为齐次裁剪空间）</strong>中，<strong>这个用于变换的矩阵叫做裁剪矩阵（clip matrix），也被称为投影矩阵（projection matrix）</strong>。</p>
+</blockquote>
+<p><strong>裁剪空间是干嘛的？</strong></p>
+<blockquote>
+<p><strong>裁剪空间的目标是能够方便地对渲染图元进行裁剪</strong>：<br>
+<strong>完全位于这块空间内部的图元将会被保留，完全位于这块空间外部的图元将会被剔除，而与这块空间边界相交的图元就会被裁剪。</strong><br>
+那么，<strong>这块空间是如何决定的呢？答案是由视锥体（view frustum）来决定。</strong></p>
+<p><strong>视锥体指的是空间中的一块区域，这块区域决定了摄像机可以看到的空间。视锥体由六个平面包围而成，这些平面也被称为裁剪平面（clip planes）。</strong></p>
+</blockquote>
+<p><strong>两种投影类型：</strong></p>
+<blockquote>
+<p>视锥体有两种类型，这涉及两种投影类型：<strong>一种是正交投影（orthographic projection），一种是透视投影（perspective projection）</strong>。</p>
+<p>从图中可以发现，<strong>在透视投影中，地板上的平行线并不会保持平行，离摄像机越近网格越大，离摄像机越远网格越小。而在正交投影中，所有的网格大小都一样，而且平行线会一直保持平行。</strong></p>
+<p>可以注意到，<strong>透视投影模拟了人眼看世界的方式，而正交投影则完全保留了物体的距离和角度。</strong><br>
+因此，<strong>在追求真实感的 3D 游戏中我们往往会使用透视投影，而在一些 2D 游戏或渲染小地图等其他 HUD 元素时，我们会使用正交投影。</strong></p>
+</blockquote>
+<p><strong>近/远裁剪平面：</strong></p>
+<blockquote>
+<p>在视锥体的 6 块裁剪平面中，有两块裁剪平面比较特殊，<strong>它们分别被称为近裁剪平面（near clip plane）和远裁剪平面（far clip plane）</strong>。<strong>它们决定了摄像机可以看到的深度范围。</strong></p>
+</blockquote>
+<p><strong>两种视锥体形状：</strong></p>
+<blockquote>
+<p>由图中可以看出，<strong>透视投影的视锥体是一个金字塔形，侧面的 4 个裁剪平面将会在摄像机处相交。它更符合视锥体这个词语。正交投影的视锥体是一个长方体。</strong></p>
+</blockquote>
+<h3>为什么要有"投影矩阵"？</h3>
+<blockquote>
+<p>前面讲到，我们希望根据视锥体围成的区域对图元进行裁剪，但是，<strong>如果直接使用视锥体定义的空间来进行裁剪，那么不同的视锥体就需要不同的处理过程</strong>，<br>
+而且<strong>对于透视投影的视锥体来说，想要判断一个顶点是否处于一个金字塔内部是比较麻烦的</strong>。<br>
+因此，<strong>我们想用一种更加通用、方便和整洁的方式来进行裁剪的工作，这种方式就是通过一个投影矩阵把顶点转换到一个裁剪空间中</strong>。</p>
+</blockquote>
+<p><strong>投影矩阵的两个目的（作者原话，两条）：</strong></p>
+<blockquote>
+<p><strong>首先是��投影做准备。这是个迷惑点，虽然投影矩阵的名称包含了投影二字，但是它并没有进行真正的投影工作，而是在为投影做准备。</strong> 真正的投影发生在后面的<strong>齐次除法（homogeneous division）</strong>过程中。<br>
+而<strong>经过投影矩阵的变换后，顶点的 w 分量将会具有特殊的意义。</strong></p>
+<p><strong>其次是对 x、y、z 分量进行缩放。</strong> 我们上面讲过，直接使用视锥体的 6 个裁剪平面来进行裁剪会比较麻烦。而<strong>经过投影矩阵的缩放后，我们可以直接使用 w 分量作为一个范围值，如果 x、y、z 分量都位于这个范围内，就说明该顶点位于裁剪空间内。</strong></p>
+<p>在裁剪空间之前，虽然我们使用了齐次坐标来表示点和矢量，<strong>但它们的第四个分量都是固定的：点的 w 分量是 1，方向矢量的 w 分量是 0</strong>。<br>
+<strong>经过投影矩阵的变换后，我们就会赋予齐次坐标的第 4 个坐标更加丰富的含义。</strong></p>
+</blockquote>
+<p><strong>关于"投影到底是什么意思"的问答：</strong></p>
+<blockquote>
+<p>读者：<strong>投影到底是什么意思呢？</strong><br>
+我们：<strong>可以理解成是一个空间的降维，例如从四维空间投影到三维空间中。而投影矩阵实际上并不会真的进行这个步骤，它会为真正的投影做准备。真正的投影会在屏幕映射时发生，通过齐次除法来得到二维坐标。</strong></p>
+</blockquote>
+<h3>1. 透视投影</h3>
+<blockquote>
+<p>视锥体的意义在于定义了场景中的一块三维空间。所有位于这块空间内的物体都将会被渲染，否则就会被剔除或裁剪。<br>
+我们已经知道，<strong>这块区域由 6 个裁剪平面定义</strong>，那么<strong>这 6 个裁剪平面又是怎么决定的呢？</strong><br>
+<strong>在 Unity 中，它们由 Camera 组件中的参数和 Game 视图的横纵比共同决定。</strong></p>
+<p>由图可以看出，我们可以<strong>通过 Camera 组件的 Field of View（简称 FOV）属性来改变视锥体竖直方向的张开角度</strong>，而 <strong>Clipping Planes 中的 Near 和 Far 参数可以控制视锥体的近裁剪平面和远裁剪平面距离摄像机的远近</strong>。<br>
+这样，我们可以求出视锥体近裁剪平面和远裁剪平面的高度，也就是：</p>
+</blockquote>
+<pre><code>nearClipPlaneHeight = 2 · Near · tan(FOV/2)
+farClipPlaneHeight  = 2 · Far  · tan(FOV/2)
+</code></pre>
+<blockquote>
+<p>现在我们还缺乏横向的信息。<strong>这可以通过摄像机的横纵比得到。</strong></p>
+</blockquote>
+<pre><code>Aspect = nearClipPlaneWidth / nearClipPlaneHeight
+Aspect = farClipPlaneWidth / farClipPlaneHeight
+</code></pre>
+<p><strong>透视投影矩阵</strong>（已知 Near、Far、FOV、Aspect）：</p>
+<pre><code>Mfrustum = [ cot(FOV/2)/Aspect    0            0                0              ]
+           [        0        cot(FOV/2)        0                0              ]
+           [        0             0      (Far+Near)/(Far-Near)  2·Near·Far/(Far-Near) ]
+           [        0             0            -1                0              ]
+</code></pre>
+<blockquote>
+<p>上面公式的推导部分可以参见本章的扩展阅读部分。<br>
+<strong>需要注意的是，这里的投影矩阵是建立在 Unity 对坐标系的假定上面的</strong>，也就是说，<strong>我们针对的是观察空间为右手坐标系，使用列矩阵在矩阵右侧进行相乘，且变换后 z 分量范围将在 [-w, w] 之间的情况。</strong><br>
+<strong>而在类似 DirectX 这样的图形接口中，它们希望变换后 z 分量范围将在 [0, w] 之间，因此就需要对上面的透视矩阵进行一些更改。</strong> 这不在本书的讨论范围内。</p>
+</blockquote>
+<p><strong>变换结果（关键）：</strong></p>
+<blockquote>
+<p>从结果可以看出，<strong>这个投影矩阵本质就是对 x、y 和 z 分量进行了不同程度的缩放（当然，z 分量还做了一个平移），缩放的目的是为了方便裁剪。</strong><br>
+可以注意到，<strong>此时顶点的 w 分量不再是 1，而是原先 z 分量的取反结果。</strong></p>
+<p>现在，我们就可以按如下不等式来判断一个变换后的顶点是否位于视锥体内。<strong>如果一个顶点在视锥体内，那么它变换后的坐标必须满足：</strong></p>
+</blockquote>
+<pre><code>-w ≤ x ≤ w
+-w ≤ y ≤ w
+-w ≤ z ≤ w
+</code></pre>
+<blockquote>
+<p><strong>任何不满足上述条件的图元都需要被剔除或者裁剪。</strong></p>
+</blockquote>
+<p>⚠️ <strong>一个特别容易忽略但非常重要的副作用</strong>：</p>
+<blockquote>
+<p>从图中还可以注意到，<strong>裁剪矩阵会改变空间的旋向性：空间从右手坐标系变换到了左手坐标系。这意味着，离摄像机越远，z 值将越大。</strong></p>
+</blockquote>
+<p>（第 2 章讲深度缓冲时那句"Unity 里 z 越小越近"——就是从这里来的，但注意这里是<strong>裁剪空间</strong>里的方向，和观察空间的 -z 是两回事，别混。）</p>
+<h3>2. 正交投影</h3>
+<blockquote>
+<p>首先，我们还是先看一下正交投影中的 6 个裁剪平面是如何定义的。和透视投影类似，<strong>在 Unity 中，它们也是由 Camera 组件中的参数和 Game 视图的横纵比共同决定。</strong></p>
+<p>正交投影的视锥体是一个长方体，因此<strong>计算上相比透视投影来说更加简单</strong>。由图可以看出，我们可以<strong>通过 Camera 组件的 Size 属性来改变视锥体竖直方向上高度的一半</strong>，而 <strong>Clipping Planes 中的 Near 和 Far 参数可以控制视锥体的近裁剪平面和远裁剪平面距离摄像机的远近</strong>。<br>
+这样，我们可以求出视锥体近裁剪平面和远裁剪平面的高度，也就是：</p>
+</blockquote>
+<pre><code>nearClipPlaneHeight = 2 · Size
+farClipPlaneHeight  = nearClipPlaneHeight
+</code></pre>
+<blockquote>
+<p>现在我们还缺乏横向的信息。同样，我们可以通过摄像机的横纵比得到：</p>
+</blockquote>
+<pre><code>nearClipPlaneWidth  = Aspect · nearClipPlaneHeight
+farClipPlaneWidth   = nearClipPlaneWidth
+</code></pre>
+<p><strong>正交投影矩阵：</strong></p>
+<pre><code>Mortho = [ 1/(Aspect·Size)   0          0                 0            ]
+         [        0        1/Size        0                 0            ]
+         [        0          0     -2/(Far-Near)   -(Far+Near)/(Far-Near) ]
+         [        0          0          0                 1            ]
+</code></pre>
+<blockquote>
+<p>注意到，<strong>和透视投影不同的是，使用正交投影的投影矩阵对顶点进行变换后，其 w 分量仍然为 1</strong>。<br>
+<strong>本质是因为投影矩阵最后一行的不同，透视投影的投影矩阵的最后一行是 [0 0 -1 0]，而正交投影的投影矩阵的最后一行是 [0 0 0 1]。</strong><br>
+<strong>这样的选择是有原因的，是为了齐次除法做准备。</strong> 具体会在下一节中讲到。</p>
+<p><strong>判断一个变换后的顶点是否位于视锥体内使用的不等式和透视投影中的一样，这种通用性也是为什么要使用投影矩阵的原因之一。</strong></p>
+<p>同样，<strong>裁剪矩阵改变了空间的旋向性。可以注意到，经过正交投影变换后的顶点实际已经位于一个立方体内了。</strong></p>
+<p><strong>希望看到这里读者的脑袋还没有爆炸。</strong> 现在，我们继续来看我们的农场游戏。</p>
+</blockquote>
+<h3>农场例子：姐姐的鼻子进裁剪空间</h3>
+<blockquote>
+<p>在 4.6.6 节的最后，我们已经帮助姐姐确定了它的鼻子在观察空间中的位置——(9, 8.84, -27.31)。现在，我们要计算它在裁剪空间中的位置。</p>
+<p>首先，我们需要知道农场游戏中使用的摄像机类型。<strong>由于农场游戏是一个 3D 游戏，因此这里我们使用了透视摄像机。</strong> 摄像机参数和 Game 视图的横纵比如图 4.42 所示。</p>
+<p>据此，我们可以知道透视投影的参数：<strong>FOV 为 60°，Near 为 5，Far 为 40，Aspect 为 4/3 = 1.333</strong>。那么，对应的投影矩阵就是：</p>
+</blockquote>
+<pre><code>Mfrustum = [ 1.299    0        0         0       ]
+           [   0    1.732      0         0       ]
+           [   0      0     -1.286   -11.429    ]
+           [   0      0       -1         0       ]
+</code></pre>
+<blockquote>
+<p>然后，我们用这个投影矩阵来把姐姐的鼻子从观察空间转换到裁剪空间中：</p>
+</blockquote>
+<pre><code>Pclip = Mfrustum · Pview
+      = [ 1.299   0      0       0     ]   [  9     ]   [ 11.691 ]
+        [   0   1.732    0       0     ] · [  8.84  ] = [ 15.311 ]
+        [   0     0   -1.286 -11.429  ]   [-27.31  ]   [ 23.692 ]
+        [   0     0     -1       0     ]   [  1     ]   [ 27.31  ]
+</code></pre>
+<blockquote>
+<p>这样，我们就求出了姐姐的鼻子在裁剪空间中的位置——<strong>(11.691, 15.311, 23.692, 27.31)</strong>。<br>
+接下来，<strong>Unity 会判断姐姐的鼻子是否需要裁剪</strong>。通过比较得到，姐姐的鼻子满足下面的不等式：</p>
+</blockquote>
+<pre><code>-w ≤ x ≤ w   →   -27.31 ≤ 11.691 ≤ 27.31
+-w ≤ y ≤ w   →   -27.31 ≤ 15.311 ≤ 27.31
+-w ≤ z ≤ w   →   -27.31 ≤ 23.692 ≤ 27.31
+</code></pre>
+<blockquote>
+<p>由此，我们可以判断，<strong>姐姐的鼻子位于视锥体内，不需要被裁剪。</strong></p>
+</blockquote>
+<p>（注意最后那一列：<strong>w 变成了 27.31，正好等于 -z（观察空间里的 -(-27.31)）</strong>。所以"裁剪判断"其实就是<strong>拿 xyz 和 w 比大小</strong>，而 w 本身就编码了"有多远"。）</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>观察空间 = 摄像机的模型空间</strong>：<strong>摄像机在原点</strong>，<strong>+x 右、+y 上、+z 指向摄像机后方</strong>；<strong>它是右手坐标系</strong>（Unity 的模型/世界空间是左手系）。</li>
+<li><strong>观察变换的做法</strong>：把摄像机"搬回原点、转正"——<strong>先反向平移、再反向旋转</strong>；由于观察空间是右手系，还要<strong>对 z 分量取反</strong>（乘一个特殊矩阵）。结果里 <strong>z 是负值，绝对值约等于距离</strong>。</li>
+<li><strong>裁剪空间 = 用一个投影矩阵把视锥体"压"成规则空间</strong>，这样裁剪判断只需要 <code>-w ≤ x,y,z ≤ w</code> ——<strong>通用、方便、整洁</strong>。</li>
+<li><strong>投影矩阵并不做真正的"投影"</strong>，它只做两件事：<strong>为齐次除法铺路（让 w 有意义）+ 缩放 x、y、z</strong>；<strong>真正的投影在屏幕映射时通过齐次除法完成</strong>。</li>
+<li><strong>透视投影</strong>（金字塔，近大远小，用于 3D）vs <strong>正交投影</strong>（长方体，平行线保持平行，用于 2D/小地图/HUD）；<strong>两者变换后都用同一套 -w..w 判断，这就是投影矩阵的价值</strong>。</li>
+<li>⚠️ <strong>两个隐藏细节</strong>：① 透视投影后 <strong>w ≠ 1，而是 -z</strong>；② <strong>裁剪矩阵把右手系变成了左手系，所以距离越远 z 越大</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_11.html" rel="noopener noreferrer">上一篇：模型、世界与坐标空间</a>　·　<a href="posts-draft_unity_shader_13.html" rel="noopener noreferrer">下一篇：从投影到屏幕空间</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_13.html">‹ <!-- -->Unity Shader 入门精要 · 13｜从投影到屏幕空间</a><a href="posts-draft_unity_shader_11.html">Unity Shader 入门精要 · 11｜模型、世界与坐标空间<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

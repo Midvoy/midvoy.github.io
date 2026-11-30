@@ -1,0 +1,269 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 46｜顶点动画做河流，坐标变换做广告牌 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_46"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 46｜顶点动画做河流，坐标变换做广告牌</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 46 段 · 原书第 11 章《让画面动起来》</p>
+<h2>11.3.1 流动的河流</h2>
+<blockquote>
+<p>为此，我们需要进行如下准备工作。<br>
+（1）新建场景 <strong>Scene_11_3_1</strong>，去掉天空盒子。<strong>由于本节模拟的是 2D 效果，因此我们需要把摄像机的投影类型设置为正交投影。</strong><br>
+（2）新建材质 <strong>WaterMat</strong>。<strong>由于本例需要模拟多层水流效果，我们还创建了 WaterMat1 和 WaterMat2 材质。</strong><br>
+（3）新建 Unity Shader <strong>Chapter11-Water</strong>，赋给第 2 步的材质。<br>
+（4）<strong>在场景中创建多个 Water 模型</strong>，调整它们的位置、大小和方向，然后把第 2 步的材质拖曳给它们。</p>
+</blockquote>
+<p>📌 <strong>"创建多个 Water 模型、用三个不同参数的材质"——这就是"多层水流"的做法</strong>，<strong>和第 45 段那个"多层滚动背景"是同一个思路</strong>：</p>
+<blockquote>
+<p><strong>一层水 = 一个 Quad + 一组参数</strong>；<strong>三层水叠在一起 → 波纹互相穿插、错落有致</strong> → <strong>看起来"不那么假"。</strong><br>
+📌 <strong>因为"单一正弦波"太规整了</strong>——<strong>一眼就能看出"这是数学"</strong>；<strong>叠三层不同频率/不同方向的波，才像"真在流"。</strong><br>
+🎯 <strong>这个"叠加多个不同频率的波"的思路，就是后面第 15 章"噪声"的雏形</strong>（<strong>噪声本质上就是"无穷多个不同频率的正弦叠加"</strong>）。</p>
+</blockquote>
+<h3>属性</h3>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _Color ("Color Tint", Color) = (1, 1, 1, 1)
+    _Magnitude ("Distortion Magnitude", Float) = 1
+    _Frequency ("Distortion Frequency", Float) = 1
+    _InvWaveLength ("Distortion Inverse Wave Length", Float) = 10
+    _Speed ("Speed", Float) = 0.5
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>_MainTex 是河流纹理，_Color 用于控制整体颜色，_Magnitude 用于控制水流波动的幅度，_Frequency 用于控制波动频率，_InvWaveLength 用于控制波长的倒数（_InvWaveLength 越大，波长越小），_Speed 用于控制河流纹理的移动速度。</strong></p>
+</blockquote>
+<p>📌 <strong>这四个"波参数"正好对应正弦函数的四个"旋钮"，我把它们和数学对上号</strong>：</p>
+<blockquote>
+<p><strong><code>_Magnitude</code>（幅度）</strong> → <strong><code>sin(...) × _Magnitude</code></strong> → <strong>波有多高</strong>。<br>
+<strong><code>_Frequency</code>（频率）</strong> → <strong><code>_Frequency × _Time.y</code></strong> → <strong>波有多快</strong>（<strong>每秒振几次</strong>）。<br>
+<strong><code>_InvWaveLength</code>（波长倒数）</strong> → <strong><code>位置 × _InvWaveLength</code></strong> → <strong>波有多密</strong>（<strong>值越大，同样距离里塞的波越多</strong>）。<br>
+<strong><code>_Speed</code></strong> → <strong>只管"纹理滚动"</strong>，<strong>不管"顶点起伏"</strong>（<strong>两件事分开控制</strong>）。<br>
+🎯 <strong>记住这个口诀</strong>：<strong>幅度管高矮、频率管快慢、波长管疏密、速度管流向。</strong> <strong>以后所有"波"类效果（水、旗、麦浪、头发），这四个旋钮都一样。</strong></p>
+</blockquote>
+<p>⚠️ <strong>为什么是"波长的倒数"（<code>_InvWaveLength</code>）而不是直接给"波长"？</strong> 这是个很实际的优化：</p>
+<blockquote>
+<p><strong>因为公式里是"位置 × 系数"</strong>：<strong><code>sin(pos * 系数)</code></strong>，<strong>系数越大 → 相位变化越快 → 波长越短。</strong><br>
+<strong>所以"系数"天然就是"1/波长"。</strong><br>
+📌 <strong>如果非要"输入波长"，那就得在 shader 里写 <code>pos / _WaveLength</code></strong> —— <strong>每个顶点一次除法</strong>。<br>
+<strong>而"直接给倒数"，就变成乘法，省了一次除法</strong>（<strong>和第 34 段"用距离平方代替距离"是同一种思路：把除法/开方换成乘法</strong>）。<br>
+🎯 <strong>代价是"参数不直观"</strong> —— <strong>美术填 10 的时候，得知道"波长是 1/10"</strong>。<strong>这是典型的"性能换易用性"取舍。</strong></p>
+</blockquote>
+<h3>关键标签：DisableBatching</h3>
+<blockquote>
+<p>（2）在本例中，我们需要为透明效果设置合适的 SubShader 标签：</p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    // Need to disable batching because of the vertex animation
+    Tags {"Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent"
+    "DisableBatching"="True"}
+</code></pre>
+<blockquote>
+<p>在上面的设置中，<strong>我们除了为透明效果设置 Queue、IgnoreProjector 和 RenderType 外，还设置了一个新的标签——DisableBatching。</strong><br>
+<strong>我们在 3.3.3 节中介绍过该标签的含义：一些 SubShader 在使用 Unity 的批处理功能时会出现问题，这时可以通过该标签来直接指明是否对该 SubShader 使用批处理。</strong><br>
+<strong>而这些需要特殊处理的 Shader 通常就是指包含了模型空间的顶点动画的 Shader。</strong><br>
+<strong>这是因为，批处理会合并所有相关的模型，而这些模型各自的模型空间就会丢失。而在本例中，我们需要在物体的模型空间下对顶点位置进行偏移。因此，在这里需要取消对该 Shader 的批处理操作。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong><code>DisableBatching="True"</code> 是整节最重要的一行，没有它动画就会"错乱"，我必须讲清楚为什么</strong>：</p>
+<blockquote>
+<p><strong>Unity 的"动态批处理（Dynamic Batching）"会做一件事</strong>：<strong>把好几个小物体的顶点"合并成一个大网格"，一次性画完</strong>（<strong>省 DrawCall</strong>）。<br>
+<strong>但合并的时候，它必须"把每个物体的顶点都变换到同一个空间"</strong>（<strong>通常是世界空间</strong>），<strong>否则没法合成一个网格。</strong><br>
+<strong>也就是说</strong>：<strong>批处理之后，<code>v.vertex</code> 里装的已经不是"你这个物体自己的模型空间坐标"，而是"变换过后的坐标"。</strong><br>
+📌 <strong>而我们的波公式里，<code>v.vertex.x * _InvWaveLength</code> 这一项"依赖模型空间"</strong> —— <strong>它是"这个顶点在这个物体上的位置"，用来算"相位差"。</strong><br>
+<strong>一旦被合并，这个"位置"就变成了"在世界里的位置"</strong> → <strong>相位全乱</strong> → <strong>波纹会"错位、抖动、或者干脆不波动"。</strong><br>
+🎯 <strong>所以 <code>DisableBatching</code> 的意思是</strong>：<strong>"别合并我，我需要我的模型空间。"</strong></p>
+</blockquote>
+<p>⚠️ <strong>这个坑的"症状"特别有迷惑性</strong>：</p>
+<blockquote>
+<p><strong>你在场景里只放一个水面时，一切正常</strong>（<strong>因为"一个物体"没什么可批处理的</strong>）。<br>
+<strong>你复制出第二个、第三个水面</strong> → <strong>批处理生效</strong> → <strong>突然"波纹乱掉"</strong>。<br>
+📌 <strong>于是你会怀疑"是不是第二个物体的参数不对"</strong> —— <strong>其实是"它们被合并了"。</strong><br>
+🎯 <strong>所以排查口诀是</strong>：<strong>"顶点动画 + 复制物体后效果异常 = 先查 <code>DisableBatching</code>"</strong>。</p>
+</blockquote>
+<p>📌 <strong>顺带说一句代价</strong>：<strong><code>DisableBatching</code> 意味着"这些水面各自一个 DrawCall"</strong>。</p>
+<blockquote>
+<p><strong>水越多，DrawCall 越多</strong>（<strong>第 16 章会讲 DrawCall 优化</strong>）。<br>
+📌 <strong>所以"顶点动画"和"批处理"天然是敌人</strong>：<strong>你要动形状，就得放弃合并。</strong><br>
+🎯 <strong>这也是为什么"顶点动画"在移动端要谨慎</strong>：<strong>不是算不动，是"每个都要单独一次提交"。</strong></p>
+</blockquote>
+<h3>Pass 状态</h3>
+<blockquote>
+<p>（3）接着，我们设置了 Pass 的渲染状态：</p>
+</blockquote>
+<pre><code class="language-hlsl">Pass {
+    Tags { "LightMode"="ForwardBase" }
+
+    ZWrite Off
+    Blend SrcAlpha OneMinusSrcAlpha
+    Cull Off
+</code></pre>
+<blockquote>
+<p>这里<strong>关闭了深度写入，开启并设置了混合模式，并关闭了剔除功能。这是为了让水流的每个面都能显示。</strong></p>
+</blockquote>
+<p>📌 <strong>三个设置各有理由，逐个说</strong>：</p>
+<blockquote>
+<p><strong><code>ZWrite Off</code> + <code>Blend SrcAlpha OneMinusSrcAlpha</code></strong> → <strong>"半透明标配"</strong>（<strong>第 8 章那套，水是半透明的</strong>）。<br>
+<strong><code>Cull Off</code></strong> → <strong>"两面都画"</strong>（<strong>第 30 段那个 <code>Cull</code></strong>）。<br>
+📌 <strong>为什么水要 <code>Cull Off</code>？</strong> 因为<strong>水面的 Quad 通常只有"一个面"</strong>——<strong>你从上面看是正面，从下面看就是背面</strong>。<br>
+<strong>关掉剔除后，无论从哪边看、无论它怎么旋转，都能看见</strong> —— <strong>对"多层叠加的水"尤其重要</strong>（<strong>几层水交错时，有的面朝上、有的朝下</strong>）。<br>
+⚠️ <strong>代价是"多画一倍的面"</strong>（<strong>第 30 段说过</strong>），<strong>但水的 Quad 只有 2 个三角形，代价可以忽略。</strong></p>
+</blockquote>
+<h3>顶点着色器：整段的核心</h3>
+<blockquote>
+<p>（4）然后，我们在顶点着色器中进行了相关的顶点动画：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+
+    float4 offset;
+    offset.yzw = float3(0.0, 0.0, 0.0);
+    offset.x = sin(_Frequency * _Time.y + v.vertex.x * _InvWaveLength + v.vertex.y * _InvWaveLength + v.vertex.z * _InvWaveLength) * _Magnitude;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex + offset);
+
+    o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+    o.uv += float2(0.0, _Time.y * _Speed);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>我们首先计算顶点位移量。<strong>我们只希望对顶点的 x 方向进行位移，因此 yzw 的位移量被设置为 0。</strong><br>
+<strong>然后，我们利用 _Frequency 属性和内置的 _Time.y 变量来控制正弦函数的频率。</strong><br>
+<strong>为了让不同位置具有不同的位移，我们对上述结果加上了模型空间下的位置分量，并乘以 _InvWaveLength 来控制波长。</strong><br>
+<strong>最后，我们对结果值乘以 _Magnitude 属性来控制波动幅度，得到最终的位移。</strong><br>
+<strong>剩下的工作，我们只需要把位移量添加到顶点位置上，再进行正常的顶点变换即可。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>那句"为了让不同位置具有不同的位移，我们加上了模型空间下的位置分量"——这是整段最核心的一句，它决定了"这是波浪"还是"整体平移"</strong>：</p>
+<blockquote>
+<p><strong>先想象"如果只写 <code>sin(_Frequency * _Time.y)</code>"会怎样</strong>：<br>
+<strong>所有顶点的 <code>sin</code> 值</strong>完全一样<strong>（</strong>因为里面没有"位置"这个变量<strong>）</strong> → <strong>所有顶点同时往右、同时往左</strong> → <strong>整个平面像"一块板子在左右平移"</strong> → <strong>没有波浪，只有"抖动"。</strong><br>
+<strong>加上 <code>v.vertex.x * _InvWaveLength</code> 之后</strong>：<br>
+<strong>每个顶点的"相位"不一样了</strong>（<strong>越靠右的顶点，相位越超前</strong>） → <strong>有的顶点已经到波峰，有的还在波谷</strong> → <strong>这才叫"波"。</strong><br>
+📌 <strong>所以这一项叫"空间相位差"</strong> —— <strong>它把"时间"和"空间"绑在了一起</strong>（<strong>这就是"行波（traveling wave）"的定义：<code>sin(kx - ωt)</code></strong>）。<br>
+🎯 <strong>一句话记住</strong>：<strong><code>sin(时间)</code> 是"整体抖动"，<code>sin(时间 + 位置)</code> 才是"波"。</strong> <strong>这是本节最重要的知识点。</strong></p>
+</blockquote>
+<p>📌 <strong>那为什么 <code>x</code>、<code>y</code>、<code>z</code> 三个分量都加进去了？</strong></p>
+<blockquote>
+<p><strong>因为"用一个平面的 3D 位置"算相位，波纹会沿"斜方向"走</strong>（<strong>不是纯沿 x 轴</strong>），<strong>看起来更自然。</strong><br>
+📌 <strong>如果只写 <code>v.vertex.x * _InvWaveLength</code></strong>，<strong>波纹就是"纯粹的、垂直于 x 轴的一排排直线"</strong> —— <strong>太规整、太假。</strong><br>
+<strong>三个分量都加上，波纹就"斜着、错落地"推进，像真的水流。</strong><br>
+🎯 <strong>这也是"为什么"的一个细节</strong>：<strong>书里没解释，但从"视觉效果"反推，这是故意的。</strong></p>
+</blockquote>
+<p>⚠️ <strong>还有一个必须注意的顺序问题：<code>mul(UNITY_MATRIX_MVP, v.vertex + offset)</code></strong></p>
+<blockquote>
+<p><strong>注意是"先把 offset 加到模型空间的顶点上，再乘 MVP"</strong> —— <strong>顺序不能反！</strong><br>
+<strong>如果写成 <code>mul(MVP, v.vertex) + offset</code></strong>：<strong>offset 是"模型空间的位移量"，却被直接加到"裁剪空间的坐标"上</strong> → <strong>量纲完全不对</strong>（<strong>一个 0.5 的模型空间位移，在裁剪空间里可能相当于"半屏"</strong>） → <strong>画面会"疯了"。</strong><br>
+📌 <strong>原则</strong>：<strong>顶点偏移必须在"模型空间"做</strong>，<strong>做完再走正常的 MVP 变换</strong>。<strong>这也是 <code>DisableBatching</code> 必须开的原因</strong>（<strong>批处理会破坏"模型空间"这个前提</strong>）。</p>
+</blockquote>
+<p>📌 <strong>最后两行 UV，是"顶点动 + 纹理也动"的双保险</strong>：</p>
+<pre><code class="language-hlsl">o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+o.uv += float2(0.0, _Time.y * _Speed);
+</code></pre>
+<blockquote>
+<p><strong>顶点在"摆动"（形状变了），纹理在"流动"（图案在走）</strong> —— <strong>两者叠加，才像"水在流"。</strong><br>
+📌 <strong>只动顶点</strong> → <strong>像"一块布在抖"</strong>；<strong>只动纹理</strong> → <strong>像"一张画在滑"</strong>；<strong>两个一起</strong> → <strong>才有"水"的质感。</strong><br>
+🎯 <strong>注意这里偏移的是 <code>uv.y</code>（垂直方向）</strong> —— <strong>因为河流是"从上往下流"的</strong>（<strong>和第 45 段那个"横向滚动"正好相反</strong>）。<strong>这又一次说明：偏移哪个分量，取决于"往哪个方向流"。</strong></p>
+</blockquote>
+<h3>片元着色器</h3>
+<blockquote>
+<p>（5）片元着色器的代码非常简单，我们只需要对纹理采样再添加颜色控制即可：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed4 c = tex2D(_MainTex, i.uv);
+    c.rgb *= _Color.rgb;
+
+    return c;
+}
+</code></pre>
+<blockquote>
+<p>（6）最后，我们把 Fallback 设置为内置的 Transparent/VertexLit（也可以选择关闭 Fallback）：</p>
+</blockquote>
+<pre><code class="language-hlsl">Fallback "Transparent/VertexLit"
+</code></pre>
+<blockquote>
+<p>保存后返回场景，把 <code>Assets/Textures/Chapter11/Water.psd</code> 拖曳到材质的 Main Tex 属性上，并调整相关参数。<strong>为了让河流更加美观，我们可以复制多个材质并使用不同的参数，再赋给不同的 Water 模型</strong>，就可以得到类似图 11.4 中的效果。</p>
+</blockquote>
+<p>📌 <strong>片元这么简单，反而说明了一件重要的事</strong>：<strong>这个效果的"全部戏份"都在顶点着色器里</strong>。</p>
+<blockquote>
+<p><strong>片元只做"采样 + 上色"</strong>，<strong>没有光照、没有法线、没有阴影</strong> —— <strong>因为"水的动感"完全来自"形状在变、UV 在走"。</strong><br>
+🎯 <strong>这也是"顶点动画"的特点</strong>：<strong>它的成本、它的风险、它的效果，全在顶点那一侧。</strong> <strong>而这恰恰是最容易出错的地方</strong>（<strong>批处理、模型空间、变换顺序</strong>）。</p>
+</blockquote>
+<hr>
+<h2>11.3.2 广告牌：让四边形永远"看着你"</h2>
+<blockquote>
+<p><strong>另一种常见的顶点动画就是广告牌技术（Billboarding）。广告牌技术会根据视角方向来旋转一个被纹理着色的多边形（通常就是简单的四边形，这个多边形就是广告牌），使得多边形看起来好像总是面对着摄像机。</strong><br>
+<strong>广告牌技术被用于很多应用，比如渲染烟雾、云朵、闪光效果等。</strong></p>
+</blockquote>
+<p>🔥 <strong>"永远面对摄像机"——这个需求看着很窄，但它撑起了一整类效果</strong>：</p>
+<blockquote>
+<p><strong>烟雾、云朵、爆炸、火光、光晕、远处的树（cross-billboard）、血条、飘字</strong> —— <strong>全都是"永远正对着你的一片纸"。</strong><br>
+📌 <strong>为什么是"纸"？</strong> 因为<strong>"真做 3D 体积烟雾"太贵了</strong>；<strong>而"一片永远转正的贴图"在视觉上"几乎一样"，成本却只有 2 个三角形。</strong><br>
+🎯 <strong>这就是图形学里最典型的"用 2D 骗 3D"</strong> —— <strong>和第 45 段的"视差骗深度"是同一个思想流派。</strong></p>
+<p><strong>广告牌技术的本质就是构建旋转矩阵，而我们知道一个变换矩阵需要 3 个基向量。广告牌技术使用的基向量通常就是表面法线（normal）、指向上方的方向（up）以及指向右方的方向（right）。</strong><br>
+<strong>除此之外，我们还需要指定一个锚点（anchor location），这个锚点在旋转过程中是固定不变的，以此来确认多边形在空间中的位置。</strong></p>
+</blockquote>
+<p>📌 <strong>"三个基向量 + 一个锚点"——这句话其实是"如何描述一个空间中的平面"的完整答案</strong>：</p>
+<blockquote>
+<p><strong><code>normal</code>（法线）</strong> → <strong>这张纸"面朝哪"</strong>。<br>
+<strong><code>up</code>（上方向）</strong> → <strong>这张纸"头朝哪"</strong>（<strong>决定它转不转圈</strong>）。<br>
+<strong><code>right</code>（右方向）</strong> → <strong>由前两个叉乘得到</strong>（<strong>补齐成一个正交坐标系</strong>）。<br>
+<strong><code>anchor</code>（锚点）</strong> → <strong>这张纸"钉在哪个点"</strong>（<strong>旋转是"绕这个点转"，点本身不动</strong>）。<br>
+🎯 <strong>为什么必须要"锚点"？</strong> 因为<strong>"旋转矩阵"只描述"方向"，不描述"位置"</strong> —— <strong>如果你只转方向，纸会"绕着世界原点转"，跑到别的地方去。</strong><br>
+<strong>所以标准做法是</strong>：<strong>先把顶点"平移到锚点"，旋转，再"平移回去"</strong>（<strong>或者等价地：<code>世界位置 = 锚点 + 旋转 × 顶点局部偏移</code></strong>）。</p>
+<p><strong>广告牌技术的难点在于，如何根据需求来构建 3 个相互正交的基向量。</strong><br>
+<strong>计算过程通常是，我们首先会通过初始计算得到目标的表面法线（例如就是视角方向）和指向上方的方向，而两者往往是不垂直的。</strong><br>
+<strong>但是，两者其中之一是固定的</strong>，例如<strong>当模拟草丛时，我们希望广告牌的指向上方的方向永远是 (0, 1, 0)，而法线方向应该随视角变化</strong>；而<strong>当模拟粒子效果时，我们希望广告牌的法线方向是固定的，即总是指向视角方向，指向上方的方向则可以发生变化。</strong><br>
+<strong>我们假设法线方向是固定的，首先，我们根据初始的表面法线和指向上方的方向来计算目标方向的指向右的方向（通过叉积操作）：</strong></p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mi mathvariant="bold">r</mi><mi mathvariant="bold">i</mi><mi mathvariant="bold">g</mi><mi mathvariant="bold">h</mi><mi mathvariant="bold">t</mi></mrow><mo>=</mo><mrow><mi mathvariant="bold">u</mi><mi mathvariant="bold">p</mi></mrow><mo>×</mo><mrow><mi mathvariant="bold">n</mi><mi mathvariant="bold">o</mi><mi mathvariant="bold">r</mi><mi mathvariant="bold">m</mi><mi mathvariant="bold">a</mi><mi mathvariant="bold">l</mi></mrow></mrow><annotation encoding="application/x-tex">\mathbf{right} = \mathbf{up} \times \mathbf{normal}</annotation></semantics></math></span></span></p>
+<blockquote>
+<p><strong>对其归一化后，再由法线方向和指向右的方向计算出正交的指向上方向即可：</strong></p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mi mathvariant="bold">u</mi><mi mathvariant="bold">p</mi></mrow><mo>=</mo><mrow><mi mathvariant="bold">n</mi><mi mathvariant="bold">o</mi><mi mathvariant="bold">r</mi><mi mathvariant="bold">m</mi><mi mathvariant="bold">a</mi><mi mathvariant="bold">l</mi></mrow><mo>×</mo><mrow><mi mathvariant="bold">r</mi><mi mathvariant="bold">i</mi><mi mathvariant="bold">g</mi><mi mathvariant="bold">h</mi><mi mathvariant="bold">t</mi></mrow></mrow><annotation encoding="application/x-tex">\mathbf{up} = \mathbf{normal} \times \mathbf{right}</annotation></semantics></math></span></span></p>
+<p>🔥 <strong>这段"两次叉乘"，是全节最漂亮的一步"数学戏法"，我必须讲清楚"为什么这么做就能正交"</strong>：</p>
+<p><strong>问题的本质</strong>：<strong>你手上有 <code>normal</code>（想要的朝向）和 <code>up</code>（想要的上方向）</strong>，<strong>但它们通常"不垂直"</strong>（<strong>比如 <code>up</code> 是 <code>(0,1,0)</code>，而 <code>normal</code> 是斜的</strong>）→ <strong>所以不能直接拿它们当基向量。</strong></p>
+<p><strong>解法：两次叉乘，把"不正交"的清理掉。</strong></p>
+<blockquote>
+<p><strong>第一次：<code>right = up × normal</code></strong><br>
+<strong>叉积的性质是"结果垂直于两个输入"</strong> → <strong>所以 <code>right</code> 一定垂直于 <code>up</code>，也一定垂直于 <code>normal</code>。</strong> ✅<br>
+<strong>（顺带解决了一个隐患：它同时"垂直于两者"，所以"不正交"的问题被消掉了。）</strong><br>
+<strong>然后归一化</strong>（<strong>叉积结果的长度是 <code>|up||normal|sinθ</code>，不归一化长度不对</strong>）。</p>
+<p><strong>第二次：<code>up = normal × right</code></strong><br>
+<strong>现在 <code>normal</code> 和 <code>right</code> 是正交的</strong>（<strong>因为第一步保证了</strong>） → <strong>它们叉乘出来的一定同时垂直于 <code>normal</code> 和 <code>right</code></strong> → <strong>正好就是"新的 up"。</strong> ✅<br>
+<strong>而且这个新 <code>up</code> 一定垂直于 <code>normal</code></strong>（<strong>这一步"修正"掉了最初的 <code>up</code> 和 <code>normal</code> 不垂直的问题</strong>）。</p>
+</blockquote>
+<p>📌 <strong>所以整个逻辑是</strong>：<strong>"保留 <code>normal</code>（它是要的朝向），然后用叉乘"重建"出两个与它正交的轴。"</strong></p>
+<blockquote>
+<p><strong><code>normal</code> 是"老大"，动不得</strong>（<strong>因为它决定"纸朝哪儿"，这是广告牌的核心需求</strong>）。<br>
+<strong><code>up</code> 是"被修正的"</strong>（<strong>你给的方向只作参考，最后以叉乘出来的为准</strong>）。</p>
+</blockquote>
+<p>⚠️ <strong>但这里有个"顺序陷阱"，必须提醒</strong>：</p>
+<blockquote>
+<p><strong>如果你"固定的是 up"（比如草丛，<code>up</code> 永远是 <code>(0,1,0)</code>）</strong>，<strong>那你就得反过来</strong>：<br>
+<strong><code>right = normal × up</code>（或 <code>up × normal</code>，看你要哪个手性）</strong> → <strong><code>normal = right × up</code></strong>。<br>
+📌 <strong>一句话</strong>：<strong>"谁是老大（固定的），谁就留着不动，另一个靠两次叉乘重建。"</strong><br>
+🎯 <strong>书里这段是"假设法线方向固定"（粒子效果那一类）</strong>，<strong>而"草丛"那类是"up 固定"</strong> —— <strong>代码写起来顺序正好相反，别照抄错了。</strong></p>
+</blockquote>
+<p>⚠️ <strong>还有一个"叉积方向"的坑</strong>：</p>
+<blockquote>
+<p><strong><code>a × b</code> 和 <code>b × a</code> 方向相反</strong>（<strong>结果向量反了 180°</strong>）。<br>
+<strong>在 Unity 的左手坐标系里，方向反了会导致</strong>：<strong>纸"背朝你"</strong>（<strong>被 <code>Cull Back</code> 剔掉，什么也看不见</strong>），<strong>或者贴图"左右镜像"</strong>。<br>
+📌 <strong>所以如果你的广告牌"看不见了"或者"字是反的"</strong>，<strong>第一件事就是把叉积的两个操作数换个位置试试。</strong><br>
+🎯 <strong>这也是"广告牌"代码里最容易调试、也最容易被忽略的一行。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>多层水面 = 多个 Quad + 不同参数的材质</strong>（<strong>因为单一正弦波太规整，一眼假</strong>）；<strong>"叠加多个不同频率的波"就是第 15 章"噪声"的雏形。</strong></li>
+<li><strong>四个"波旋钮"口诀</strong>：<strong><code>_Magnitude</code> 管高矮、<code>_Frequency</code> 管快慢、<code>_InvWaveLength</code> 管疏密、<code>_Speed</code> 只管纹理流向。</strong> <strong>以后所有波类效果都一样。</strong></li>
+<li>⚠️ <strong>为什么给"波长倒数"而不是"波长"</strong>：<strong>因为公式是 <code>pos × 系数</code>，系数天然就是 1/波长</strong>；<strong>直接给倒数就省一次除法</strong>（<strong>同第 34 段"用距离平方代替距离"</strong>），<strong>代价是参数不直观。</strong></li>
+<li>🔥🔥 <strong><code>DisableBatching="True"</code> 是本节最关键的标签</strong>：<strong>动态批处理会把多个物体的顶点合并到统一空间</strong> → <strong><code>v.vertex</code> 不再是"各自的模型空间坐标"</strong> → <strong>相位计算全乱</strong> → <strong>波纹错位/抖动/消失。</strong></li>
+<li>⚠️ <strong>这个坑的症状特别迷惑</strong>：<strong>只放一个水面时正常，复制第二个、第三个后"波纹乱掉"</strong>——<strong>你会怀疑参数，其实是"它们被合并了"</strong>；<strong>排查口诀："顶点动画 + 复制物体后异常 = 先查 <code>DisableBatching</code>"。</strong></li>
+<li><strong>代价</strong>：<strong><code>DisableBatching</code> 意味着每个水面各自一个 DrawCall</strong>——<strong>"顶点动画"和"批处理"天然是敌人</strong>（<strong>不是算不动，是"每个都要单独提交"</strong>）。</li>
+<li><strong><code>ZWrite Off</code> + <code>Blend SrcAlpha OneMinusSrcAlpha</code>（半透明标配）+ <code>Cull Off</code>（两面都画）</strong>：<strong>水的 Quad 可能朝上也可能朝下，多层交错时必须两面都可见</strong>；<strong>代价可忽略（2 个三角形）。</strong></li>
+<li>🔥🔥 <strong><code>sin(_Frequency*_Time.y + v.vertex.x*_InvWaveLength + ...)</code> 里那个"位置项"是整段核心</strong>：<strong>没有它，所有顶点 <code>sin</code> 值相同 → 整块板子左右平移（抖动）</strong>；<strong>有了它，每个顶点相位不同 → 才叫"波"。</strong> <strong><code>sin(时间)</code> 是抖动，<code>sin(时间+位置)</code> 才是波（行波）。</strong></li>
+<li><strong>为什么 x、y、z 三个分量都加</strong>：<strong>让波纹沿"斜方向"推进、错落自然</strong>；<strong>只加 x 就是"一排排直线"，太规整、太假。</strong></li>
+<li>⚠️ <strong><code>mul(UNITY_MATRIX_MVP, v.vertex + offset)</code> 的顺序不能反</strong>：<strong>必须"先在模型空间偏移，再乘 MVP"</strong>；<strong>写成 <code>mul(MVP, v.vertex) + offset</code> 会让"模型空间的 0.5"变成"裁剪空间的半屏"，画面直接疯掉。</strong></li>
+<li>📌 <strong>顶点动 + 纹理动 = 双保险</strong>：<strong>只动顶点像"布在抖"，只动纹理像"画在滑"，两个一起才有水的质感</strong>；<strong>这里偏移 <code>uv.y</code>（往下流），和第 45 段的"横向滚"正好相反。</strong></li>
+<li><strong>片元极简（采样 + 上色）反过来说明</strong>：<strong>这个效果的全部戏份都在顶点着色器</strong>——<strong>成本、风险、效果都在顶点那一侧</strong>（<strong>批处理、模型空间、变换顺序，全是坑</strong>）。</li>
+<li><strong>广告牌 = "永远正对摄像机的一片纸"</strong>：<strong>烟雾、云朵、爆炸、火光、光晕、血条、飘字全靠它</strong>；<strong>用 2 个三角形骗出 3D 体积感</strong>，<strong>和第 45 段"视差骗深度"是同一流派。</strong></li>
+<li><strong>"三基向量 + 一个锚点"是描述空间平面的完整答案</strong>：<strong><code>normal</code> 面朝哪、<code>up</code> 头朝哪、<code>right</code> 补齐正交、<code>anchor</code> 钉在哪个点</strong>；<strong>锚点必须有，因为"旋转矩阵只描述方向、不描述位置"。</strong></li>
+<li>🔥 <strong>两次叉乘的"正交清理法"</strong>：<strong><code>right = up × normal</code></strong>（<strong>叉积天然垂直于两者，顺便消掉"不垂直"</strong>）→ <strong>归一化</strong> → <strong><code>up = normal × right</code></strong>（<strong>重建出真正垂直于 <code>normal</code> 的 up</strong>）。<strong>核心思想："谁是老大（固定的），谁留着不动，另一个靠两次叉乘重建。"</strong></li>
+<li>⚠️ <strong>"固定的是谁"决定顺序</strong>：<strong>粒子类"法线固定"→ 书里这个写法</strong>；<strong>草丛类"<code>up</code> 固定 <code>(0,1,0)</code>"→ 顺序正好相反，别照抄错。</strong></li>
+<li>⚠️ <strong>叉积顺序反了会怎样</strong>：<strong><code>a×b</code> 与 <code>b×a</code> 方向相反 180°</strong> → <strong>纸"背朝你"被剔掉（什么都看不见）</strong>，<strong>或贴图"左右镜像"</strong>；<strong>排查："看不见"或"字是反的"，先把叉积两个操作数换个位置。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_45.html" rel="noopener noreferrer">上一篇：滚动背景、视差与顶点动画</a>　·　<a href="posts-draft_unity_shader_47.html" rel="noopener noreferrer">下一篇：广告牌的实现与顶点动画的三个坑</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_47.html">‹ <!-- -->Unity Shader 入门精要 · 47｜广告牌的实现与顶点动画的三个坑</a><a href="posts-draft_unity_shader_45.html">Unity Shader 入门精要 · 45｜滚动背景、视差与顶点动画<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

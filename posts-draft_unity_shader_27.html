@@ -1,0 +1,177 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 27｜不透明与半透明物体的渲染顺序 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_27"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 27｜不透明与半透明物体的渲染顺序</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 27 段 · 原书第 8 章《透明效果》</p>
+<h2>第 8 章导言</h2>
+<blockquote>
+<p><strong>透明是游戏中经常要使用的一种效果。在实时渲染中要实现透明效果，通常会在渲染模型时控制它的透明通道（Alpha Channel）。</strong><br>
+<strong>当开启透明混合后，当一个物体被渲染到屏幕上时，每个片元除了颜色值和深度值之外，它还有另一个属性——透明度。当透明度为 1 时，表示该像素是完全不透明的，而当其为 0 时，则表示该像素完全不会显示。</strong></p>
+<p>在 Unity 中，<strong>我们通常使用两种方法来实现透明效果：</strong><br>
+<strong>第一种是使用透明度测试（Alpha Test）</strong>，这种方法<strong>其实无法得到真正的半透明效果</strong>；<br>
+<strong>另一种是透明度混合（Alpha Blending）</strong>。</p>
+</blockquote>
+<p><strong>然后，作者把我们引回到第 3 段讲过的"深度缓冲"：</strong></p>
+<blockquote>
+<p>在之前的学习中，我们从未强调过渲染顺序的问题。也就是说，<strong>当场景中包含很多模型时，我们并没有考虑是先渲染 A，再渲染 B，最后再渲染 C，还是按照其他的顺序来渲染。</strong><br>
+<strong>事实上，对于不透明（opaque）物体，不考虑它们的渲染顺序也能得到正确的排序效果，这是由于强大的深度缓冲（depth buffer，也被称为 z-buffer）的存在。</strong></p>
+<p><strong>在实时渲染中，深度缓冲是用于解决可见性（visibility）问题的，它可以决定哪个物体的哪些部分会被渲染在前面，而哪些部分会被其他物体遮挡。</strong><br>
+<strong>它的基本思想是：根据深度缓存中的值来判断该片元距离摄像机的距离，当渲染一个片元时，需要把它的深度值和已经存在于深度缓冲中的值进行比较（如果开启了深度测试），如果它的值距离摄像机更远，那么说明这个片元不应该被渲染到屏幕上（有物体挡住了它）；否则，这个片元应该覆盖掉此时颜色缓冲中的像素值，并把它的深度值更新到深度缓冲中（如果开启了深度写入）。</strong></p>
+</blockquote>
+<p>🔥 <strong>这段是第 3 段"三道关"的复述，但这次要拿它来解释透明</strong>：</p>
+<blockquote>
+<p><strong>使用深度缓冲，可以让我们不用关心不透明物体的渲染顺序</strong>，例如 A 挡住 B，<strong>即便我们先渲染 A 再渲染 B 也不用担心 B 会遮盖掉 A，因为在进行深度测试时会判断出 B 距离摄像机更远，也就不会写入到颜色缓冲中。</strong><br>
+<strong>但如果想要实现透明效果，事情就不那么简单了，这是因为，当使用透明度混合时，我们关闭了深度写入（ZWrite）。</strong></p>
+</blockquote>
+<h3>两种透明方式的基本原理（作者原话，两条）</h3>
+<blockquote>
+<p>简单来说，<strong>透明度测试和透明度混合的基本原理如下</strong>。</p>
+<ul>
+<li><strong>透明度测试：它采用一种"霸道极端"的机制，只要一个片元的透明度不满足条件（通常是小于某个阈值），那么它对应的片元就会被舍弃。被舍弃的片元将不会再进行任何处理，也不会对颜色缓冲产生任何影响；否则，就会按照普通的不透明物体的处理方式来处理它，即进行深度测试、深度写入等。也就是说，透明度测试是不需要关闭深度写入的，它和其他不透明物体最大的不同就是它会根据透明度来舍弃一些片元。虽然简单，但是它产生的效果也很极端，要么完全透明，即看不到，要么完全不透明，就像不透明物体那样。</strong></li>
+<li><strong>透明度混合：这种方法可以得到真正的半透明效果。它会使用当前片元的透明度作为混合因子，与已经存储在颜色缓冲中的颜色值进行混合，得到新的颜色。但是，透明度混合需要关闭深度写入</strong>（我们下面会讲为什么需要关闭），<strong>这使得我们要非常小心物体的渲染顺序。</strong></li>
+</ul>
+<p><strong>需要注意的是，透明度混合只关闭了深度写入，但没有关闭深度测试。这意味着，当使用透明度混合渲染一个片元时，还是会比较它的深度值与当前深度缓冲中的深度值，如果它的深度值距离摄像机更远，那么就不会再进行混合操作。这一点决定了，当一个不透明物体出现在一个透明物体的前面，而我们先渲染了不透明物体，它仍然可以正常地遮挡住透明物体。也就是说，对于透明度混合来说，深度缓冲是只读的。</strong></p>
+</blockquote>
+<p>📌 <strong>一句话总结这两种</strong>：<br>
+- <strong>透明度测试（Alpha Test）= "要么全有要么全无"</strong>，用 <code>clip()</code> 直接砍掉片元，<strong>深度写入照常开</strong>；<br>
+- <strong>透明度混合（Alpha Blending）= 真·半透明</strong>，<strong>关深度写入、留深度测试</strong>，代价是<strong>必须管好渲染顺序</strong>。</p>
+<hr>
+<h2>8.1 为什么渲染顺序很重要</h2>
+<blockquote>
+<p>前面说到，<strong>对于透明度混合技术，需要关闭深度写入，此时我们就需要小心处理透明物体的渲染顺序。</strong><br>
+<strong>那么，我们为什么要关闭深度写入呢？</strong></p>
+</blockquote>
+<p><strong>如果不关闭会怎样？</strong></p>
+<blockquote>
+<p><strong>如果不关闭深度写入，一个半透明表面背后的表面本来是可以透过它被我们看到的，但由于深度测试时判断结果是该半透明表面距离摄像机更近，导致后面的表面将会被剔除，我们也就无法透过半透明表面看到后面的物体了。</strong><br>
+<strong>但是，我们由此就破坏了深度缓冲的工作机制，而这是一个非常非常非常（重要的事情要讲 3 遍）糟糕的事情，尽管我们不得不这样做。</strong></p>
+</blockquote>
+<p><strong>作者的第一个对照实验：A 半透明、B 不透明</strong></p>
+<blockquote>
+<p>我们来考虑最简单的情况。假设场景里有两个物体 A 和 B，如图 8.1 所示，<strong>其中 A 是半透明物体，而 B 是不透明物体。</strong><br>
+- <strong>第一种情况，我们先渲染 B，再渲染 A。那么由于不透明物体开启了深度测试和深度检验，而此时深度缓冲中没有任何有效数据，因此 B 首先会写入颜色缓冲和深度缓冲。随后我们渲染 A，透明物体仍然会进行深度测试，因此我们发现和 B 相比 A 距离摄像机更近，因此，我们会使用 A 的透明度来和颜色缓冲中的 B 的颜色进行混合，得到正确的半透明效果。</strong><br>
+- <strong>第二种情况，我们先渲染 A，再渲染 B。渲染 A 时，深度缓冲区中没有任何有效数据，因此 A 直接写入颜色缓冲，但由于对半透明物体关闭了深度写入，因此 A 不会修改深度缓冲。等到渲染 B 时，B 会进行深度测试，它发现，"咦，深度缓存中还没有人来过，那我就放心地写入颜色缓冲了！"，结果就是 B 会直接覆盖 A 的颜色。从视觉上来看，B 就出现在了 A 的前面，而这是错误的。</strong></p>
+<p>从这个例子可以看出，<strong>当关闭了深度写入后，渲染顺序是多么的重要。由此我们知道，我们应该在不透明物体渲染完之后再渲染半透明物体。</strong></p>
+</blockquote>
+<p><strong>第二个实验：A、B 都是半透明</strong></p>
+<blockquote>
+<p>那么，如果是都是半透明物体，渲染顺序还重要吗？答案是肯定的。<br>
+- <strong>第一种情况，我们先渲染 B，再渲染 A。那么 B 会正常写入颜色缓冲，然后 A 会和颜色缓冲中的 B 颜色进行混合，得到正确的半透明效果。</strong><br>
+- <strong>第二种情况，我们先渲染 A，再渲染 B。那么 A 会先写入颜色缓冲，随后 B 会和颜色缓冲中的 A 进行混合，这样混合结果会完全反过来，看起来就好像 B 在 A 的前面，得到的就是错误的半透明结构。</strong></p>
+<p>从这个例子可以看出，<strong>半透明物体之间也是要符合一定的的渲染顺序的。</strong></p>
+</blockquote>
+<p><strong>于是引擎的通用做法（这段请记住，这是所有引擎的套路）：</strong></p>
+<blockquote>
+<p>基于这两点，<strong>渲染引擎一般都会先对物体进行排序，再渲染。常用的方法是</strong>：<br>
+<strong>（1）先渲染所有不透明物体，并开启它们的深度测试和深度写入。</strong><br>
+<strong>（2）把半透明物体按它们距离摄像机的远近进行排序，然后按照从后往前的顺序渲染这些半透明物体，并开启它们的深度测试，但关闭深度写入。</strong></p>
+</blockquote>
+<p>🔥 <strong>这 3 句话就是"透明渲染"的全部纲领</strong>，值得写在便签上：<br>
+<strong>不透明：深度测试 ✔ 深度写入 ✔（顺序无所谓）</strong><br>
+<strong>半透明：深度测试 ✔ 深度写入 ✘（必须从远到近）</strong></p>
+<h3>但问题解决了吗？—— 没有，还有两种"穿帮"</h3>
+<p><strong>问题 1：排序按什么排？按"物体"还是按"像素"？</strong></p>
+<blockquote>
+<p>那么，<strong>问题都解决了吗？不幸的是，仍然没有。在一些情况下，半透明物体还是会出现"穿帮镜头"。</strong><br>
+<strong>如果我们仔细想想的话，上面给出的第 2 步中渲染顺序仍然是含糊不清的——"按它们距离摄像机的远近进行排序"，那么它们距离摄像机的远近是如何决定的呢？读者可能会马上脱口而出，"就是距离摄像机的深度值嘛！"</strong><br>
+<strong>但是，深度缓冲中的值其实是像素级别的，即每个像素有一个深度值，但是现在我们对单个物体级别进行排序，这意味着排序结果是，要么物体 A 全部在 B 前面渲染，要么 A 全部在 B 后面渲染。</strong><br>
+<strong>但如果存在循环重叠的情况，那么使用这种方法就永远无法得到正确的结果。</strong></p>
+</blockquote>
+<p><strong>问题 2：循环重叠（图 8.3）</strong></p>
+<blockquote>
+<p>在图 8.3 中，<strong>由于 3 个物体互相重叠，我们不可能得到一个正确的排序顺序。</strong><br>
+<strong>这种时候，我们可以选择把物体拆分成两个部分，然后再进行正确的排序。但即便我们通过分割的方法解决了循环覆盖的问题，还是会有其他的情况来"捣乱"。</strong></p>
+</blockquote>
+<p><strong>问题 3：同一个网格的"深度"取哪个点？（图 8.4）</strong></p>
+<blockquote>
+<p>这里的问题是：<strong>如何排序？我们知道，一个物体的网格结构往往占据了空间中的某一块区域，也就是说，这个网格上每一个点的深度值可能都是不一样的，我们选择哪个深度值来作为整个物体的深度值和其他物体进行排序呢？是网格中点吗？还是最近的点？还是最近的点？</strong><br>
+<strong>不幸的是，对于图 8.4 中的情况，选择哪个深度值都会得到错误的结果</strong>，我们的排序结果总是 A 在 B 的前面，但实际上 A 有一部分被 B 遮挡了。<strong>这也意味着，一旦选定了一种判断方式后，在某些情况下半透明物体之间一定会出现错误的遮挡问题。这种问题的解决方法通常也是分割网格。</strong></p>
+</blockquote>
+<p><strong>所以，现实中的妥协（这段很真实）：</strong></p>
+<blockquote>
+<p>尽管结论是，<strong>总是会有一些情况打乱我们的阵脚，但由于上述方法足够有效并且容易实现，因此大多数游戏引擎都使用了这样的方法。</strong><br>
+<strong>为了减少错误排序的情况，我们可以尽可能让模型是凸面体，并且考虑将复杂的模型拆分成可以独立排序的多个子模型等。</strong><br>
+<strong>其实就算排序错误结果有时也不会非常糟糕，如果我们不想分割网格，可以试着让透明通道更加柔和，使穿插看起来并不是那么明显。我们也可以使用开启了深度写入的半透明效果来近似模拟物体的半透明</strong>（详见 8.5 节）。</p>
+</blockquote>
+<p>💡 <strong>这段是"工程智慧"</strong>：<strong>完美的透明排序在数学上做不到</strong>（循环重叠无解），所以业界选择"足够好"：<strong>凸体、拆模型、柔化、或者干脆接受瑕疵</strong>。<strong>你以后看到游戏里玻璃/头发穿插，就是这套妥协的痕迹。</strong></p>
+<hr>
+<h2>8.2 Unity Shader 的渲染顺序</h2>
+<blockquote>
+<p><strong>Unity 为了解决渲染顺序的问题提供了渲染队列（render queue）这一解决方案。</strong><br>
+<strong>我们可以使用 SubShader 的 Queue 标签来决定我们的模型将归于哪个渲染队列。</strong><br>
+<strong>Unity 在内部使用一系列整数索引来表示每个渲染队列，且索引号越小表示越早被渲染。</strong><br>
+<strong>在 Unity 5 中，Unity 提前定义了 5 个渲染队列（与 Unity 5 之前的版本相比多了一个 AlphaTest 渲染队列），当然在每个队列中间我们可以使用其他队列。</strong></p>
+</blockquote>
+<p><strong>表 8.1 Unity 提前定义的 5 个渲染队列</strong></p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>队列索引号</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Background</strong></td>
+<td><strong>1000</strong></td>
+<td>这个渲染队列会在任何其他队列之前被渲染，我们通常使用该队列来渲染那些需要绘制在背景上的物体</td>
+</tr>
+<tr>
+<td><strong>Geometry</strong></td>
+<td><strong>2000</strong></td>
+<td><strong>默认的渲染队列，大多数物体都使用这个队列。不透明物体使用这个队列</strong></td>
+</tr>
+<tr>
+<td><strong>AlphaTest</strong></td>
+<td><strong>2450</strong></td>
+<td><strong>需要透明度测试的物体使用这个队列。在 Unity 5 中它从 Geometry 队列中被单独分出来，这是因为在所有不透明物体渲染之后再渲染它们会更加高效</strong></td>
+</tr>
+<tr>
+<td><strong>Transparent</strong></td>
+<td><strong>3000</strong></td>
+<td><strong>这个队列中的物体会在所有 Geometry 和 AlphaTest 物体渲染后，再按从后往前的顺序进行渲染。任何使用了透明度混合（例如关闭了深度写入的 Shader）的物体都应该使用该队列</strong></td>
+</tr>
+<tr>
+<td><strong>Overlay</strong></td>
+<td><strong>4000</strong></td>
+<td>该队列用于实现一些叠加效果。任何需要在最后渲染的物体都应该使用该队列</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>因此，如果我们想要通过透明度测试实现透明效果，代码中应该包含类似下面的代码：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    Tags { "Queue"="AlphaTest" }
+    Pass {
+        ...
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>如果我们想要通过透明度混合来实现透明效果，代码中应该包含类似下面的代码：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    Tags { "Queue"="Transparent" }
+    Pass {
+        ZWrite Off
+        ...
+    }
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>ZWrite Off 用于关闭深度写入，在这里我们选择把它写在 Pass 中。我们也可以把它写在 SubShader 中，这意味着该 SubShader 下的所有 Pass 都会关闭深度写入。</strong></p>
+</blockquote>
+<p>🔥 <strong>这三行就是"透明 Shader 的入场券"</strong>：<br>
+- <strong>Alpha Test → <code>"Queue"="AlphaTest"</code></strong>（2450，在不透明之后、透明之前）；<br>
+- <strong>Alpha Blend → <code>"Queue"="Transparent"</code> + <code>ZWrite Off</code></strong>（3000，从后往前画，不写深度）。</p>
+<p>📌 <strong>再补一句实战经验</strong>：<strong><code>Queue</code> 只决定"整个物体什么时候画"，物体内部像素顺序仍由深度测试管</strong>——所以<strong>半透明物体内部如果有自穿插（比如头发），还是会出问题</strong>，这就是 8.5 节"双面渲染"要解决的。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>透明的本质</strong>：<code>Alpha</code> 通道，<strong>1 = 不透明，0 = 完全看不见</strong>。</li>
+<li><strong>两种实现</strong>：<strong>透明度测试（<code>clip</code>，全有全无，深度写入照常）</strong> vs <strong>透明度混合（真半透明，必须 <code>ZWrite Off</code>）</strong>。</li>
+<li>🔥 <strong>为什么必须关深度写入</strong>：<strong>否则半透明表面背后的东西会被深度测试"提前判死"</strong>，你就看不到背后的物体了。</li>
+<li>🔥 <strong>渲染顺序纲领</strong>：<strong>先画所有不透明（深度测试+写入都开）</strong>，<strong>再画半透明（开测试、关写入、从远到近）</strong>。</li>
+<li><strong>排序依然会出错</strong>：<strong>循环重叠无解</strong>、<strong>一个网格取哪个深度值都会错</strong> → 业界妥协：<strong>凸体、拆模型、柔化透明、或用"开深度写入的半透明"近似</strong>。</li>
+<li><strong>Unity 的解法 = 渲染队列</strong>：<strong>Background 1000 / Geometry 2000 / AlphaTest 2450 / Transparent 3000 / Overlay 4000</strong>，<strong>索引越小越早画</strong>；<strong>AlphaTest 是 Unity 5 单独分出来的</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_26.html" rel="noopener noreferrer">上一篇：用遮罩纹理控制材质细节</a>　·　<a href="posts-draft_unity_shader_28.html" rel="noopener noreferrer">下一篇：透明度测试：Alpha Test</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_28.html">‹ <!-- -->Unity Shader 入门精要 · 28｜透明度测试：Alpha Test</a><a href="posts-draft_unity_shader_26.html">Unity Shader 入门精要 · 26｜用遮罩纹理控制材质细节<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

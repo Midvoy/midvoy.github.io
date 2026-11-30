@@ -1,0 +1,271 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 06｜表面着色器、顶点片元着色器与固定管线 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_06"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 06｜表面着色器、顶点片元着色器与固定管线</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 6 段 · 原书第 3 章《Unity Shader 基础》</p>
+<h2>3.4.1 表面着色器（Surface Shader）：Unity 的"宠儿"</h2>
+<p><strong>特点：你写的代码极少，Unity 在背后干一大堆活。</strong></p>
+<pre><code class="language-hlsl">Shader "Custom/Simple Surface Shader" {
+    SubShader {
+        Tags { "RenderType" = "Opaque" }
+        CGPROGRAM
+        #pragma surface surf Lambert
+        struct Input {
+            float4 color : COLOR;
+        };
+        void surf (Input IN, inout SurfaceOutput o) {
+            o.Albedo = 1;
+        }
+        ENDCG
+    }
+    Fallback "Diffuse"
+}
+</code></pre>
+<p>就这么几行，你实际上在对 Unity 说：</p>
+<blockquote>
+<p>"<strong>用这些纹理去填颜色，用法线纹理去填法线，用 Lambert 光照模型，其他的别来烦我！</strong>"</p>
+</blockquote>
+<h3>两个关键理解</h3>
+<ol>
+<li>
+<p><strong>它写在 <code>SubShader</code> 里，不是 <code>Pass</code> 里。</strong><br>
+   原因：<strong>表面着色器不需要你关心用几个 Pass、每个 Pass 怎么渲染</strong>——Unity 会替你决定。</p>
+</li>
+<li>
+<p><strong>它本质上仍然是顶点/片元着色器。</strong></p>
+<blockquote>
+<p>给 Unity 一个表面着色器，它在背后<strong>仍旧把它转换成对应的顶点/片元着色器</strong>。表面着色器是 Unity 对顶点/片元着色器的<strong>更高一层的抽象</strong>。</p>
+</blockquote>
+</li>
+</ol>
+<p><strong>比喻</strong>：表面着色器像"自动挡 + 全自动驾驶"，你只说目的地；顶点/片元着色器是"手动挡"，每个动作你自己来。</p>
+<p>💰 <strong>它的价值</strong>：Unity 替你处理了大量<strong>光照相关的脏活</strong>（多光源、光照衰减、阴影、光照贴图……），这些如果手写会非常长。</p>
+<hr>
+<h2>3.4.2 顶点/片元着色器：最灵活的那个</h2>
+<pre><code class="language-hlsl">Shader "Custom/Simple VertexFragment Shader" {
+    SubShader {
+        Pass {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            float4 vert(float4 v : POSITION) : SV_POSITION {
+                return mul (UNITY_MATRIX_MVP, v);
+            }
+
+            fixed4 frag() : SV_Target {
+                return fixed4(1.0, 0.0, 0.0, 1.0);
+            }
+            ENDCG
+        }
+    }
+}
+</code></pre>
+<p><strong>这段代码值得你现在就看懂，因为它是全书后面所有例子的"最小骨架"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#pragma vertex vert</code></td>
+<td><strong>告诉 Unity：顶点着色器函数叫 <code>vert</code></strong></td>
+</tr>
+<tr>
+<td><code>#pragma fragment frag</code></td>
+<td><strong>告诉 Unity：片元着色器函数叫 <code>frag</code></strong></td>
+</tr>
+<tr>
+<td><code>vert(...) : SV_POSITION</code></td>
+<td>输入顶点坐标 → 输出<strong>裁剪空间坐标</strong>（就是第 2 章那个"必须做"的坐标变换）</td>
+</tr>
+<tr>
+<td><code>frag() : SV_Target</code></td>
+<td>输出<strong>最终颜色</strong>，这里返回纯红 <code>(1,0,0,1)</code></td>
+</tr>
+</tbody>
+</table>
+<p>⚠️ <strong>它必须写在 <code>Pass</code> 里，不能写在 SubShader 里。</strong><br>
+原因：<strong>每个 Pass 都需要自己指定用哪些着色器代码</strong>，这是"手动挡"的代价，也是它<strong>灵活性更高、能控制渲染实现细节</strong>的原因。</p>
+<p><strong>对比记忆：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>表面着色器</th>
+<th>顶点/片元着色器</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>写在</td>
+<td><code>SubShader</code> 内</td>
+<td><strong><code>Pass</code> 内</strong></td>
+</tr>
+<tr>
+<td>代码量</td>
+<td>少</td>
+<td>多</td>
+</tr>
+<tr>
+<td>光照</td>
+<td>Unity 自动处理</td>
+<td>自己算</td>
+</tr>
+<tr>
+<td>灵活性</td>
+<td>低</td>
+<td><strong>高</strong></td>
+</tr>
+<tr>
+<td>适合</td>
+<td>想和各种光源打交道</td>
+<td><strong>自定义渲染效果</strong></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>3.4.3 被抛弃的角落：固定函数着色器</h2>
+<pre><code class="language-hlsl">Shader "Tutorial/Basic" {
+    Properties {
+        _Color ("Main Color", Color) = (1,0.5,0.5,1)
+    }
+    SubShader {
+        Pass {
+            Material {
+                Diffuse [_Color]
+            }
+            Lighting On
+        }
+    }
+}
+</code></pre>
+<p><strong>它完全不用 CG/HLSL，只用 ShaderLab 的渲染设置命令</strong>（<code>Material</code>、<code>Lighting On</code> ……），相当于"拨开关"。</p>
+<ul>
+<li>只用于<strong>很老的设备</strong>（仅支持 DirectX 7.0 / OpenGL 1.5 / OpenGL ES 1.1，比如 iPhone 3）；</li>
+<li><strong>Unity 5.2 起，所有固定函数着色器都会在背后被编译成对应的顶点/片元着色器</strong> → <strong>真正意义上的固定函数着色器已经不存在了</strong>。</li>
+</ul>
+<p>📌 所以你<strong>基本不用学它</strong>，知道有这么个东西就行。</p>
+<hr>
+<h2>3.4.4 选哪种？作者给了 4 条判断标准</h2>
+<blockquote>
+<ol>
+<li><strong>除非你明确需要支持非常旧的设备</strong>，否则请用可编程管线的（表面着色器 或 顶点/片元着色器）。</li>
+<li><strong>如果你想和各种光源打交道</strong> → 表面着色器更方便，<strong>但要小心它在移动平台的性能</strong>。</li>
+<li><strong>如果你需要的光源数目非常少</strong>（比如只有一个平行光）→ <strong>顶点/片元着色器是更好的选择</strong>。</li>
+<li><strong>最重要的是：如果你有很多自定义的渲染效果 → 请选择顶点/片元着色器。</strong></li>
+</ol>
+</blockquote>
+<hr>
+<h2>3.5 本书用哪种？</h2>
+<p><strong>顶点/片元着色器。</strong> 作者的理由很"这本书"：</p>
+<blockquote>
+<p>本书目的不仅是教你怎么用 Unity Shader，更重要的是想让你掌握<strong>渲染背后的原理</strong>。仅仅了解高层抽象虽然暂时使工作简化，但<strong>"知其然而不知其所以然"</strong>所带来的影响更加深远。</p>
+</blockquote>
+<p>表面着色器放到第 17 章专门剖析。</p>
+<hr>
+<h2>3.6 答疑解惑（这一段价值很高）</h2>
+<h3>3.6.1 <code>Unity Shader</code> ≠ 真正的 <code>Shader</code> 🔥</h3>
+<p>这是全书第一个"观念纠正"，也是很多人迷糊的根源。</p>
+<blockquote>
+<p><strong>在 Unity 里，"Unity Shader" 实际上指的是一个 ShaderLab 文件</strong>——硬盘上以 <strong><code>.shader</code></strong> 为后缀的那种文件。</p>
+</blockquote>
+<p><strong>它不是"着色器"，它是"着色器 + 渲染配置"的描述文件。</strong></p>
+<p>与传统 Shader 的三大区别：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>传统 Shader</th>
+<th>Unity Shader</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>能写几种</strong></td>
+<td>一个文件只能写<strong>一种</strong>（顶点 or 片元）</td>
+<td><strong>一个文件里可同时包含</strong>顶点和片元着色器</td>
+</tr>
+<tr>
+<td><strong>渲染状态</strong></td>
+<td><strong>无法设置</strong>（开不开混合、深度测试要在另外的代码里设）</td>
+<td><strong>用一行特定指令</strong>就能完成</td>
+</tr>
+<tr>
+<td><strong>输入输出</strong></td>
+<td>要写<strong>冗长代码</strong>手动设置对应关系</td>
+<td><strong>只需声明属性</strong>，模型自带数据（顶点位置、纹理坐标、法线）<strong>可直接访问</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>但封装是有代价的（缺点）</h3>
+<blockquote>
+<p><strong>Unity Shader 的高度封装，限制了你能写的 Shader 类型和语法。</strong></p>
+</blockquote>
+<ul>
+<li>一些类型的 Shader（<strong>曲面细分着色器、几何着色器</strong>）Unity 支持很差：<strong>Unity 4.x 只有 DirectX 11 平台支持，OpenGL 平台完全不支持</strong>；</li>
+<li>一些高级的着色器语法，Unity 也不支持。</li>
+</ul>
+<h3>一句总结（建议记住）</h3>
+<blockquote>
+<p><strong>Unity Shader 提供了一种让开发者同时控制渲染流水线中多个阶段的方式，而不仅仅是提供 Shader 代码。</strong><br>
+作为开发者，我们绝大部分时候<strong>只需要和 Unity Shader 打交道，不需要关心渲染引擎底层的实现细节</strong>。</p>
+</blockquote>
+<p><strong>这就解释了第 1 章的疑问</strong>：为什么你抄的 Shader 在 Unity 里能跑、单独拿去别处就不行——因为它一半是着色器，一半是 Unity 的配置。</p>
+<hr>
+<h3>3.6.2 Unity Shader 和 CG/HLSL 的关系</h3>
+<ul>
+<li>Unity Shader 用 <strong>ShaderLab</strong> 编写；</li>
+<li>但里面<strong>可以内嵌 CG/HLSL</strong>，嵌在 <strong><code>CGPROGRAM</code> … <code>ENDCG</code></strong> 之间；</li>
+<li>因为 <strong>CG 和 DX9 风格的 HLSL 写法几乎就是同一种语言</strong>，所以 <strong>在 Unity 里，CG 和 HLSL 是等价的</strong>（可以混着叫）。</li>
+</ul>
+<p>一个典型的 Pass 结构（请记住这个"三明治"）：</p>
+<pre><code class="language-hlsl">Pass {
+    // ① Pass 的标签和状态设置（ShaderLab 语法）
+    CGPROGRAM
+    // ② 编译指令，例如：
+    #pragma vertex vert
+    #pragma fragment frag
+    // ③ CG 代码（真正的着色器逻辑）
+    ENDCG
+    // ④ 其他一些设置
+}
+</code></pre>
+<h3>一个容易绕晕的点：表面着色器为什么写在 SubShader 里？</h3>
+<p>作者预判了你的疑问：</p>
+<blockquote>
+<p>但你得记得，<strong>表面着色器本质上就是顶点/片元着色器</strong>，它只是 Unity 在顶点/片元着色器<strong>上层做的一层封装</strong>。在背后，Unity 会把它转换成<strong>一个包含多个 Pass 的顶点/片元着色器</strong>。</p>
+</blockquote>
+<p>👉 <strong>验证方法</strong>：在导入设置面板点 <strong><code>Show generated code</code></strong>，就能看到 Unity 生成的真正的顶点/片元着色器代码。<strong>这是极好的学习手段，强烈建议你试试。</strong></p>
+<h3>🔥 由此得出全书最重要的一个结论</h3>
+<blockquote>
+<p>从本质上来讲，Unity Shader 只有<strong>两种</strong>形式：顶点/片元着色器 和 固定函数着色器。<br>
+而 <strong>Unity 5.2 之后</strong>，固定函数着色器也会在背后被转换成顶点/片元着色器。<br>
+<strong>因此从本质上讲，Unity 中只存在顶点/片元着色器。</strong></p>
+</blockquote>
+<p><strong>这句话的分量</strong>：你只要把顶点/片元着色器学透，Unity 里所有 Shader 你都能看懂（表面着色器只是它的"语法糖"）。</p>
+<h3>还有一个性能/工程细节（很多新手不知道）</h3>
+<p>Unity 会<strong>提前把所有 CG 片段编译到所有相关平台</strong>（Direct3D 9、OpenGL、D3D11、OpenGL ES 等）：</p>
+<ul>
+<li><strong>好处</strong>：切换平台时不需要重新编译，而且某平台出错时<strong>立刻就能看到错误信息</strong>（而不是发布时才发现）；</li>
+<li><strong>打包时</strong>：游戏数据文件里<strong>只保留目标平台需要的代码</strong>，其他部分会被移除（例如发布到 macOS 时，DirectX 对应的代码就被移除了）。</li>
+</ul>
+<p>👉 这就解释了"<strong>Shader 变体（variant）</strong>"和"<strong>打包含量</strong>"问题的来源，第 16 章会讲到优化。</p>
+<hr>
+<h3>3.6.3 我能用 GLSL 写吗？</h3>
+<p><strong>能。</strong> 但代码要嵌在 <strong><code>GLSLPROGRAM</code> … <code>ENDGLSL</code></strong> 之间。</p>
+<p><strong>代价是</strong>：你发布的目标平台就<strong>只剩下 Mac OS X、OpenGL ES 2.0 或 Linux</strong>，至于 <strong>PC、Xbox 360 这种只支持 DirectX 的平台，你就放弃它们了</strong>。</p>
+<p>📌 结论：<strong>除非你有特殊理由，否则在 Unity 里就用 CG/HLSL。</strong></p>
+<hr>
+<h2>3.7 扩展阅读（一句话带过）</h2>
+<p>官方文档、Unity 的着色器编写教程、NVIDIA 的 CG 文档和教程。有需要再翻，不影响往下学。</p>
+<hr>
+<h2>本段小结（5 句话）</h2>
+<ol>
+<li><strong>表面着色器 = 自动挡</strong>（帮你处理光照/多 Pass，代码少但灵活性低）；<strong>顶点/片元着色器 = 手动挡</strong>（代码多但能控制一切）；固定函数着色器已淘汰。</li>
+<li><strong>选型口诀</strong>：光源多 → 表面着色器；光源少 或 有大量自定义效果 → <strong>顶点/片元着色器</strong>。</li>
+<li><strong><code>Unity Shader</code> 不是 Shader，是 ShaderLab 文件</strong>（<code>.shader</code>）：一半是着色器代码，一半是渲染配置。</li>
+<li><strong>在 Unity 里 CG 和 HLSL 等价</strong>，代码夹在 <code>CGPROGRAM</code>/<code>ENDCG</code> 之间；GLSL 也能用但会失去 Windows 平台。</li>
+<li>🔥 <strong>本质上 Unity 里只有"顶点/片元着色器"一种东西</strong>——把这两个函数学透，等于学透了 Unity Shader。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_05.html" rel="noopener noreferrer">上一篇：材质、Shader 与 ShaderLab 的基本结构</a>　·　<a href="posts-draft_unity_shader_07.html" rel="noopener noreferrer">下一篇：从农场游戏理解笛卡儿坐标系</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_07.html">‹ <!-- -->Unity Shader 入门精要 · 07｜从农场游戏理解笛卡儿坐标系</a><a href="posts-draft_unity_shader_05.html">Unity Shader 入门精要 · 05｜材质、Shader 与 ShaderLab 的基本结构<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

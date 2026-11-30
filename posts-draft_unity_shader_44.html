@@ -1,0 +1,282 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 44｜时间变量与序列帧动画 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_44"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 44｜时间变量与序列帧动画</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 44 段 · 原书第 11 章《让画面动起来》</p>
+<h2>11.1 Unity Shader 中的内置变量（时间篇）</h2>
+<blockquote>
+<p><strong>没有动画的画面往往让人觉得很有趣。在本章中，我们将会学习如何向 Unity Shader 中引入时间变量，以实现各种动画效果。</strong><br>
+<strong>在 11.1 节中，我们首先会介绍 Unity Shader 内置的时间变量，在随后的章节中我们会使用这些时间变量来实现动画。</strong></p>
+</blockquote>
+<p>📌 <strong>注意章首这句"没有动画的画面往往让人觉得很有趣"——原书这里八成是"很无趣"的笔误</strong>（<strong>"没有动画"怎么会"很有趣"呢</strong>）。<strong>不过这句话本身倒是给整章定了调</strong>：<strong>静态画面是无趣的，动起来才有生命。</strong></p>
+<blockquote>
+<p><strong>动画效果往往都是把时间添加到一些变量的计算中，以便在时间变化时画面也可以随之变化。</strong><br>
+<strong>Unity Shader 提供了一系列关于时间的内置变量来允许我们方便地在 Shader 中访问运行时间，实现各种动画效果。</strong> 表 11.1 给出了这些内置的时间变量。</p>
+</blockquote>
+<p><strong>表 11.1 Unity 内置的时间变量</strong></p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>类型</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>_Time</strong></td>
+<td>float4</td>
+<td><strong>t 是自该场景加载开始所经过的时间，4 个分量的值分别是 (t/20, t, 2t, 3t)</strong></td>
+</tr>
+<tr>
+<td><strong>_SinTime</strong></td>
+<td>float4</td>
+<td><strong>t 是时间的正弦值，4 个分量的值分别是 (t/8, t/4, t/2, t)</strong></td>
+</tr>
+<tr>
+<td><strong>_CosTime</strong></td>
+<td>float4</td>
+<td><strong>t 是时间的余弦值，4 个分量的值分别是 (t/8, t/4, t/2, t)</strong></td>
+</tr>
+<tr>
+<td><strong>unity_DeltaTime</strong></td>
+<td>float4</td>
+<td><strong>dt 是时间增量，4 个分量的值分别是 (dt, 1/dt, smoothDt, 1/smoothDt)</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🔥 <strong>这张表只有四行，但每一行都有"为什么是四个分量"的讲究，我逐个说清楚</strong>：</p>
+<p><strong><code>_Time</code> 为什么是 <code>(t/20, t, 2t, 3t)</code>？</strong></p>
+<blockquote>
+<p><strong>因为"不同效果需要的速度不一样"</strong>：<br>
+<strong><code>_Time.x</code> = t/20</strong> → <strong>极慢</strong>（<strong>适合云、雾、水面大范围漂移</strong>）。<br>
+<strong><code>_Time.y</code> = t</strong> → <strong>标准速度</strong>（<strong>最常用，书里序列帧用的就是它</strong>）。<br>
+<strong><code>_Time.z</code> = 2t</strong>、<strong><code>_Time.w</code> = 3t</strong> → <strong>两倍、三倍速</strong>（<strong>适合快速的流动、闪烁</strong>）。<br>
+📌 <strong>Unity 干脆把"常用倍率"都给你算好了</strong>，<strong>省得你在片元里写 <code>_Time.y * 2</code></strong>——<strong>这是一种"反正寄存器空着，不如多算几个"的贴心设计</strong>（<strong>和第 42 段那个"把世界坐标塞进 float4 的 w"是同一种思路：别浪费分量</strong>）。</p>
+</blockquote>
+<p><strong><code>_SinTime</code> / <code>_CosTime</code> 为什么是 <code>(t/8, t/4, t/2, t)</code>？</strong></p>
+<blockquote>
+<p><strong>注意这里的分量不是"倍率"，是"频率"</strong>：<strong><code>_SinTime.w</code> = <code>sin(t)</code></strong>（<strong>最快</strong>），<strong><code>_SinTime.x</code> = <code>sin(t/8)</code></strong>（<strong>最慢，周期是 8 倍</strong>）。<br>
+📌 <strong>它直接给你"四种不同频率的正弦"</strong>——<strong>你要"缓慢起伏"用 <code>.x</code>，要"快速抖动"用 <code>.w</code>。</strong><br>
+🎯 <strong>正弦最典型的用途是"来回往复"</strong>：<strong>旗帜飘动、水面波动、灯光呼吸、物体上下浮动</strong>——<strong>都是 <code>sin(时间)</code> 的变形。</strong><br>
+⚠️ <strong>注意范围是 <code>[-1, 1]</code></strong>，<strong>要用 <code>0~1</code> 就得 <code>sin(x) * 0.5 + 0.5</code></strong>——<strong>这个换算几乎是每个新手都要踩一次的。</strong></p>
+</blockquote>
+<p><strong><code>unity_DeltaTime</code> 为什么有 <code>1/dt</code>？</strong></p>
+<blockquote>
+<p><strong><code>dt</code> 是"这一帧花了多少秒"</strong>（<strong>帧时间</strong>）。<br>
+<strong><code>1/dt</code> 就是"帧率（FPS）"</strong> —— <strong>你要做"跟帧率无关的移动"，就得用 <code>速度 × dt</code></strong>；<strong>反过来，你要"知道现在多少帧"，就用 <code>1/dt</code>。</strong><br>
+<strong><code>smoothDt</code> 是"平滑过的 dt"</strong> —— <strong>因为原始 <code>dt</code> 会抖动</strong>（<strong>一帧 16ms、下一帧 25ms</strong>），<strong>用它做动画会"一顿一顿"的</strong>；<strong>平滑后的版本看起来顺滑得多。</strong><br>
+📌 <strong>所以这四兄弟的分工是</strong>：<strong><code>dt</code> 做位移、<code>1/dt</code> 查帧率、<code>smoothDt</code> 做"看起来顺"的位移、<code>1/smoothDt</code> 做"看起来顺"的帧率显示。</strong></p>
+</blockquote>
+<p>⚠️ <strong>但这里有个"Shadertoy 老手会惊讶"的点</strong>：<strong>在 Unity 的 Shader 里，"帧率无关"其实不那么重要</strong>。</p>
+<blockquote>
+<p><strong>因为 Shader 是"每帧重新算一遍"的</strong>，<strong>你写 <code>uv.x += speed * _Time.y</code>，它自己就是"随时间连续变化"的，不需要乘 <code>dt</code>。</strong><br>
+<strong><code>dt</code> 真正重要的地方是 C# 脚本里的 <code>Update()</code></strong>（<strong>那里是"累加式"的，不乘 <code>dt</code> 就会"高帧率跑得快"</strong>）。<br>
+📌 <strong>所以在这本书的 Shader 例子里，你几乎只会看到 <code>_Time</code>，几乎看不到 <code>unity_DeltaTime</code></strong>——<strong>这不是它没用，是"Shade 里的动画天然就是帧率无关的"。</strong></p>
+</blockquote>
+<hr>
+<h2>11.2 纹理动画</h2>
+<blockquote>
+<p><strong>纹理动画在游戏中的应用非常广泛。尤其在各种资源都比较局限的移动平台上，我们往往会使用纹理动画来代替复杂的粒子系统等模拟各种动画效果。</strong></p>
+</blockquote>
+<p>🔥 <strong>"用纹理动画代替粒子系统"——这句话点出了一个非常实用的工程判断</strong>：</p>
+<blockquote>
+<p><strong>粒子系统</strong>：<strong>每个粒子是一个独立的几何体，要 CPU 更新、要提交 DrawCall</strong> → <strong>几十个粒子就有点吃力</strong>。<br>
+<strong>纹理动画</strong>：<strong>就是一个（或几个）面片，贴一张会动的图</strong> → <strong>一次 DrawCall 搞定</strong>。<br>
+📌 <strong>所以移动端的"火焰、烟雾、爆炸、流水、魔法阵"，大量都是"纹理动画 + 一个面片"伪装的。</strong><br>
+🎯 <strong>代价是"没有真立体感"</strong>——<strong>所以它只适合"远景/小尺寸/一闪而过"的效果</strong>；<strong>近处大特写还是得真粒子。</strong></p>
+</blockquote>
+<h3>11.2.1 序列帧动画</h3>
+<blockquote>
+<p><strong>最常见的纹理动画之一就是序列帧动画。序列帧动画的原理非常简单，它像放电影一样，依次播放一系列关键帧图像，当播放速度达到一定数值时，看起来就是一个连续的动画。</strong><br>
+<strong>它的优点在于灵活性很强，我们不需要进行任何物理计算就可以得到非常细腻的动画效果。而它的缺点也很明显，由于序列帧中每张关键帧图像都不一样，因此，要制作一张出色的序列帧纹理所需要的美术工程量也比较大。</strong></p>
+</blockquote>
+<p>📌 <strong>"像放电影一样"——这个类比恰好解释了它的全部优缺点</strong>：</p>
+<blockquote>
+<p><strong>优点</strong>：<strong>每一帧都是"美术亲手画的"，所以"细腻、可控、想怎么动就怎么动"</strong>（<strong>不需要模拟物理</strong>）。<br>
+<strong>缺点</strong>：<strong>帧数越多，图越大</strong>（<strong>8×8 = 64 帧，全塞进一张图</strong>）；<strong>而且"不能交互"</strong>——<strong>它只会按固定顺序播，不会因为玩家碰了它而变化。</strong></p>
+<p>要想实现序列帧动画，我们先要提供一张包含了关键帧图像的图像。在本书资源中，我们提供了这样一张图像（<code>Assets/Textures/Chapter11/Boom.png</code>），如图 11.1 所示。</p>
+<p>上述图像包含了 <strong>8 × 8 张关键帧图像</strong>，它们的大小相同，而且<strong>播放顺序为从左到右、从上到下</strong>。<br>
+图 11.2 给出了不同时刻播放的不同动画效果。</p>
+</blockquote>
+<p>📌 <strong>"从左到右、从上到下"这八个字，是后面所有数学推导的前提</strong>——<strong>记住它，否则那几行代码你会看得云里雾里。</strong></p>
+<blockquote>
+<p>为了在 Unity 中实现序列帧动画，我们需要做如下准备工作。<br>
+（1）新建场景 <strong>Scene_11_2_1</strong>，去掉天空盒子。<br>
+（2）新建材质 <strong>ImageSequenceAnimationMat</strong>。<br>
+（3）新建 Unity Shader <strong>Chapter11-ImageSequenceAnimation</strong>，赋给第 2 步的材质。<br>
+（4）<strong>在场景中创建一个四边形（Quad），调整它的位置使其正面朝向摄像机</strong>，并把第 2 步中的材质拖给给它。</p>
+<p><strong>上述序列帧动画的精髓在于，我们需要在每个时刻计算该时刻下应该播放的关键帧的位置，并对该关键帧进行纹理采样。</strong></p>
+</blockquote>
+<p>🔥 <strong>这句话是整节的"总纲"，我把它翻译得更直白一点</strong>：</p>
+<blockquote>
+<p><strong>整个动画 = "不断改变 UV 的采样范围，让它每次只落在'当前这一帧'那一小块上"。</strong><br>
+<strong>不是"换贴图"，是"在同一张大图上，把采样窗口挪到第 n 格"。</strong><br>
+📌 <strong>所以序列帧动画的数学本质是</strong>：<strong>"一张大图 = H×V 个小格子"</strong> → <strong>"算出第 n 帧在第几行第几列"</strong> → <strong>"把 UV 压缩到那一格的大小，再平移过去"。</strong><br>
+🎯 <strong>这个"压缩 + 平移"的思路，是所有"图集（atlas）采样"的通用套路</strong>——<strong>UI 图集、字体图集、精灵动画，全是它。</strong></p>
+</blockquote>
+<h4>属性与渲染状态</h4>
+<blockquote>
+<p>（1）我们首先声明了多个属性，以设置该序列帧动画的相关参数：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1, 1, 1, 1)
+    _MainTex ("Image Sequence", 2D) = "white" {}
+    _HorizontalAmount ("Horizontal Amount", Float) = 4
+    _VerticalAmount ("Vertical Amount", Float) = 4
+    _Speed ("Speed", Range(1, 100)) = 30
+}
+</code></pre>
+<blockquote>
+<p><strong>_MainTex 就是包含了所有关键帧图像的纹理。_HorizontalAmount 和 _VerticalAmount 分别代表了该图像在水平方向和竖直方向包含的关键帧图像的个数。而 _Speed 属性用于控制序列帧动画的播放速度。</strong></p>
+</blockquote>
+<p>📌 <strong>注意 <code>_HorizontalAmount</code> 的类型是 <code>Float</code> 而不是 <code>Range</code></strong> —— <strong>因为它可能是 8、16 这种"没道理限制范围"的数</strong>；<strong>而 <code>_Speed</code> 用了 <code>Range(1, 100)</code></strong>，<strong>因为"1 以下就没动画、100 以上就闪成幻灯片"了。</strong></p>
+<blockquote>
+<p>（2）<strong>由于序列帧图像通常是透明纹理，我们需要设置 Pass 的相关状态，以渲染透明效果：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
+
+    Pass {
+        Tags { "LightMode"="ForwardBase" }
+
+        ZWrite Off
+        Blend SrcAlpha OneMinusSrcAlpha
+</code></pre>
+<blockquote>
+<p>由于序列帧图像通常包含了透明通道，因此可以被当成是一个半透明对象。<strong>在这里我们使用半透明的"标配"来设置它的 SubShader 标签</strong>，即把 <strong>Queue 和 RenderType 设置成 Transparent，把 IgnoreProjector 设置为 True</strong>。<strong>在 Pass 中，我们使用 Blend 命令来开启并设置混合模式，同时关闭了深度写入。</strong></p>
+</blockquote>
+<p>🔥 <strong>"半透明标配"这四个字，就是第 8 章那套"透明三件套"的复用，我把它和序列帧的实际情况对上号</strong>：</p>
+<blockquote>
+<p><strong><code>Queue=Transparent</code></strong> → <strong>排在所有不透明物体之后画</strong>（<strong>否则透明度会算错</strong>）。<br>
+<strong><code>ZWrite Off</code></strong> → <strong>不写深度</strong>（<strong>因为爆炸是"一团半透明的烟"，不能把后面的东西挡死</strong>）。<br>
+<strong><code>Blend SrcAlpha OneMinusSrcAlpha</code></strong> → <strong>标准的 alpha 混合</strong>（<strong>第 29 段学的那个公式，这里又用了一次</strong>）。<br>
+<strong><code>IgnoreProjector=True</code></strong> → <strong>不受投影器（Projector）影响</strong>（<strong>爆炸是"发光的东西"，被投影器再投一层会很怪</strong>）。<br>
+📌 <strong>所以"标配"不是背下来的，是"四个问题各有答案"</strong>：<strong>什么时候画？要不要挡人？怎么混？吃不吃投影？</strong></p>
+</blockquote>
+<h4>顶点着色器</h4>
+<blockquote>
+<p>（3）顶点着色器的代码非常简单，我们进行了基本的顶点变换，并把顶点纹理坐标存储到了 v2f 结构体里：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert (a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+    o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+    return o;
+}
+</code></pre>
+<p>📌 <strong>注意这里</strong>没有<strong>算"当前是第几帧"</strong>——<strong>因为"第几帧"是"每个像素都一样"的信息，该放到片元里算一次</strong>（<strong>或者至少不需要插值</strong>）。<strong>这种"顶点只做基础变换，片元里做逻辑"的分工，是 Shader 里的常见习惯。</strong></p>
+<h4>片元着色器：整段的"重头戏"</h4>
+<blockquote>
+<p>（4）片元着色器是我们的重头戏：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag (v2f i) : SV_Target {
+    float time = floor(_Time.y * _Speed);
+    float row = floor(time / _HorizontalAmount);
+    float column = time - row * _VerticalAmount;
+
+    half2 uv = i.uv + half2(column, -row);
+    uv.x /= _HorizontalAmount;
+    uv.y /= _VerticalAmount;
+
+    fixed4 c = tex2D(_MainTex, uv);
+    c.rgb *= _Color;
+
+    return c;
+}
+</code></pre>
+<blockquote>
+<p>要播放帧动画，从本质来说，<strong>我们需要计算出每个时刻需要播放的关键帧在纹理中的位置。而由于序列帧纹理都是按行按列排列的，因此这个位置可以认为是该关键帧所在的行列索引数。</strong></p>
+<p>因此，在上面的代码的<strong>前 3 行</strong>中我们计算了行列数，其中使用了 Unity 的内置时间变量 <strong>_Time</strong>。<br>
+<strong>由 11.1 节可以知道，<code>_Time.y</code> 就是自该场景加载后所经过的时间。</strong><br>
+<strong>我们首先把 <code>_Time.y</code> 和速度属性 <code>_Speed</code> 相乘来得到模拟的时间，并使用 CG 的 floor 函数对结果值取整来得到整数时间 time。</strong><br>
+<strong>然后，我们使用 time 除以 <code>_HorizontalAmount</code> 的结果值的商来作为当前对应的行索引，除法结果的余数则是列索引。</strong></p>
+</blockquote>
+<p>🔥 <strong>这三行是"哪一帧"的全部数学，我逐行拆开，配一个具体数字</strong>：</p>
+<p>假设 <strong>8×8 的图、<code>_Speed = 30</code></strong>、<strong><code>_Time.y = 1.05</code></strong>（<strong>场景跑了 1.05 秒</strong>）：</p>
+<blockquote>
+<p><strong>① <code>time = floor(1.05 * 30) = floor(31.5) = 31</code></strong> → <strong>"现在是第 31 帧"</strong>（<strong>0 号开始算</strong>）。<br>
+<strong>② <code>row = floor(31 / 8) = floor(3.875) = 3</code></strong> → <strong>"第 3 行"</strong>（<strong>从 0 数，也就是第 4 行</strong>）。<br>
+<strong>③ <code>column = 31 - 3*8 = 31 - 24 = 7</code></strong> → <strong>"第 7 列"</strong>（<strong>这一行的最后一格</strong>）。<br>
+📌 <strong>验算</strong>：<strong>第 0~7 帧在第 0 行，第 8~15 帧在第 1 行……第 24~31 帧在第 3 行</strong> → <strong>第 31 帧确实是"第 3 行第 7 列"，也就是整张图的最后一格。</strong> ✅</p>
+</blockquote>
+<p>📌 <strong>所以 <code>row</code> 是"整除（商）"、<code>column</code> 是"取余"</strong>——<strong>这就是"把一维的帧号，摊成二维的行列"</strong>。</p>
+<p>⚠️ <strong>为什么用 <code>floor</code> + 减法，而不是直接用取模运算符 <code>%</code>？</strong></p>
+<blockquote>
+<p><strong>因为 <code>time</code> 是 <code>float</code>，而浮点的取模在部分平台/旧编译器上有兼容性问题</strong>，<strong>而且 <code>floor</code> 是 GPU 的原生指令，更快。</strong><br>
+<strong>而且你"要同时得到商和余数"</strong> —— <strong><code>floor</code> 一次得到 <code>row</code>，再减一下就得到 <code>column</code>，两个都拿到了。</strong><br>
+🎯 <strong>这是个"一箭双雕"的写法</strong>：<strong>如果用 <code>%</code>，你只能拿到余数，还得再除一次拿商。</strong></p>
+<p>接下来，<strong>我们需要使用行列索引值来构建真正的采样坐标。</strong> 由于序列帧图像包含了许多关键帧图像，<strong>这意味着采样坐标需要映射到每个关键帧图像的坐标范围内。</strong><br>
+<strong>我们可以首先把原纹理坐标 i.uv 按行数和列数进行等分，得到每个子图像的纹理坐标范围。然后，我们需要使用当前的行列数对上面的结果进行偏移，得到当前子图像的纹理坐标。</strong></p>
+</blockquote>
+<p>⚠️🔥 <strong>然后是本节最值得反复琢磨的一段——关于 v 方向要"减"的原因</strong>：</p>
+<blockquote>
+<p><strong>需要注意的是，对竖直方向的坐标偏移需要使用减法，这是因为在 Unity 中纹理坐标竖直方向的顺序（从下到上逐渐增大）和序列帧纹理中的顺序（播放顺序是从上到下）是相反的。</strong><br>
+<strong>这对应了上面代码中注释掉的代码部分。我们可以把上述过程中的除法整合到一起，就得到了注释下方的代码。这样，我们就得到了真正的纹理采样坐标。</strong></p>
+</blockquote>
+<p>🔥 <strong>"纹理坐标从下往上增大，而序列帧从上往下播"——这一句是整节最容易翻车的地方，我用一张图来钉住它</strong>：</p>
+<blockquote>
+<p><strong>Unity 的纹理坐标 <code>v</code>：<code>0</code> 在图片的底部，<code>1</code> 在顶部</strong>（<strong>和我们看图的习惯相反</strong>）。<br>
+<strong>序列帧的播放顺序：第 0 帧在图片的左上角，往下、往右排</strong>（<strong>和我们看图的习惯一致</strong>）。<br>
+<strong>所以</strong>：<strong>"第 0 行"其实在"图片顶部"，对应 <code>v</code> 接近 1 的地方</strong>；<strong>"第 3 行"在"图片底部"，对应 <code>v</code> 接近 0 的地方。</strong><br>
+📌 <strong>一句话总结</strong>：<strong>"行号越大，图片上越靠下；而 <code>v</code> 是越靠下越小"</strong> → <strong>所以要用 <code>-row</code>，不能用 <code>+row</code>。</strong><br>
+⚠️ <strong>如果你写成 <code>+row</code></strong>：<strong>动画会"从下往上倒着播"</strong>——<strong>爆炸先是"浓烟"，然后"缩回一个点"</strong>，<strong>一看就穿帮。</strong> <strong>这个 Bug 特别隐蔽，因为"它确实在动"，只是"反了"。</strong></p>
+</blockquote>
+<p><strong>再说"把除法整合到一起"这件事</strong>——注释掉的那几行是：</p>
+<pre><code class="language-hlsl">// half2 uv = float2(i.uv.x / _HorizontalAmount, i.uv.y / _VerticalAmount);
+// uv.x += column / _HorizontalAmount;
+// uv.y -= row / _VerticalAmount;
+</code></pre>
+<blockquote>
+<p><strong>而书里最终写的是</strong>：<strong><code>uv = i.uv + (column, -row)</code> 然后 <code>uv /= (H, V)</code>。</strong></p>
+</blockquote>
+<p>📌 <strong>这两者数学上完全等价，只是"提取了公因式"，我把它展开给你看</strong>：</p>
+<blockquote>
+<p><strong>注释版<code>uv.x</code></strong> = <code>i.uv.x / H + column / H</code> = <strong><code>(i.uv.x + column) / H</code></strong> ✅<br>
+<strong>注释版<code>uv.y</code></strong> = <code>i.uv.y / V - row / V</code> = <strong><code>(i.uv.y - row) / V</code></strong> ✅<br>
+<strong>整合版</strong> = <code>(i.uv + (column, -row)) / (H, V)</code> → <strong>x 是 <code>(i.uv.x + column)/H</code>，y 是 <code>(i.uv.y - row)/V</code></strong> ✅<br>
+🎯 <strong>所以"整合"不是魔法，就是 <code>a/H + b/H = (a+b)/H</code></strong>——<strong>把两次除法合成一次，</strong> <strong>省下一次除法指令</strong>（<strong>在片元着色器里，每个像素都省一次，很值</strong>）。</p>
+</blockquote>
+<p>📌 <strong>这个"压缩 + 平移"的几何直觉，我用一句话描述</strong>：</p>
+<blockquote>
+<p><strong>先"平移"</strong>：<strong>把 UV 整体挪到"目标那一格"的位置</strong>（<strong>加 <code>column</code>、减 <code>row</code>，单位是"格"</strong>）。<br>
+<strong>再"压缩"</strong>：<strong>把 UV 除以 <code>(H, V)</code>，从"整张图 0~1"变成"一格 0~1"</strong>。<br>
+🎯 <strong>顺序不能反</strong>——<strong>必须先平移后压缩</strong>（<strong>因为压缩会让"平移量"也被缩小</strong>）。<strong>这也是为什么书里"整合"时，加法和除法是"先加后除"。</strong></p>
+<p>（5）最后，我们把 Fallback 设置为内置的 Transparent/VertexLit（也可以选择关闭 Fallback）：</p>
+</blockquote>
+<pre><code class="language-hlsl">Fallback "Transparent/VertexLit"
+</code></pre>
+<p>📌 <strong>为什么 Fallback 用 <code>Transparent/VertexLit</code> 而不是 <code>VertexLit</code>？</strong> —— <strong>因为这是半透明物体</strong>（<strong>第 10 章那个玻璃的例子说过：半透明的 Fallback 要用 Transparent 那一系的</strong>）。<strong>虽然这里的 Quad 可能压根不需要阴影，但保持一致更安全。</strong></p>
+<blockquote>
+<p>保存后返回场景，<strong>我们将 <code>Assets/Textures/Chapter11/Boom.png</code>（注意，由于是透明纹理，因此需要勾选该纹理的 Alpha Is Transparency 属性）赋给 ImageSequenceAnimationMat 中的 Image Sequence 属性，并将 Horizontal Amount 和 Vertical Amount 设置为 8（因为 Boom.png 包含了 8 行）</strong>……</p>
+</blockquote>
+<p>⚠️ <strong>"Alpha Is Transparency"这个勾选项，值得解释一下，因为新手常忽略</strong>：</p>
+<blockquote>
+<p><strong>它告诉 Unity："这张图的 alpha 通道是'透明度'，不是'别的数据'"。</strong><br>
+<strong>勾上之后，Unity 会在生成 mipmap 时"对颜色做 alpha 预乘/边缘修正"</strong>，<strong>避免"半透明边缘出现黑边/白边"</strong>。<br>
+📌 <strong>不勾的典型症状</strong>：<strong>精灵边缘一圈脏脏的黑边</strong>（<strong>因为 mipmap 把"透明区域的黑色"混进来了</strong>）。<br>
+🎯 <strong>所以"透明贴图"这个勾基本是必选项。</strong></p>
+</blockquote>
+<p>⚠️ <strong>还有一个"书上没提、但真做序列帧必踩"的坑：mipmap</strong>。</p>
+<blockquote>
+<p><strong>序列帧的大图如果开了 mipmap，远处观看时会"把相邻的帧混在一起"</strong> → <strong>出现"一格里同时有第 3 帧和第 4 帧"的鬼影</strong>。<br>
+<strong>解法</strong>：<strong>关掉 mipmap（<code>Generate Mip Maps</code> 不勾）</strong>，或者<strong>用 Point（no filter）过滤</strong>。<br>
+📌 <strong>代价是"远处会有噪点/闪烁"</strong>，<strong>所以这是个"鬼影 vs 闪烁"的取舍</strong>——<strong>爆炸这种"一闪而过、通常在中近景"的效果，通常选"关 mipmap"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>四个时间变量</strong>：<strong><code>_Time</code>(t/20, t, 2t, 3t)</strong>、<strong><code>_SinTime</code>/<code>_CosTime</code>(t/8, t/4, t/2, t)</strong>、<strong><code>unity_DeltaTime</code>(dt, 1/dt, smoothDt, 1/smoothDt)</strong>。</li>
+<li><strong><code>_Time</code> 的四个分量是"常用倍率"</strong>（<strong>慢 / 标准 / 2 倍 / 3 倍</strong>），<strong>Unity 替你算好了，省得你乘</strong>——<strong>和第 42 段"把世界坐标塞进 float4 的 w"是同一种"别浪费分量"的思路。</strong></li>
+<li><strong><code>_SinTime</code> 的四个分量是"四种频率"</strong>（<strong><code>.x</code> 最慢、<code>.w</code> 最快</strong>），<strong>正弦典型用途是"来回往复"</strong>（<strong>飘旗、水波、呼吸、浮动</strong>）；⚠️ <strong>范围是 <code>[-1,1]</code>，要 <code>0~1</code> 得 <code>x*0.5+0.5</code>。</strong></li>
+<li><strong><code>unity_DeltaTime</code> 的 <code>1/dt</code> 就是 FPS</strong>，<strong><code>smoothDt</code> 是"平滑帧时间"（防抖动）</strong>；⚠️ <strong>但 Shader 里几乎用不到 <code>dt</code></strong>——<strong>因为 <code>_Time</code> 本身就是"连续时间"，天然帧率无关</strong>；<strong><code>dt</code> 真正重要的地方是 C# 的 <code>Update()</code>。</strong></li>
+<li>🔥 <strong>"纹理动画代替粒子系统"是移动端的实用判断</strong>：<strong>一个面片 + 一张会动的图 = 一次 DrawCall</strong>，<strong>而粒子系统要 CPU 更新、要多次提交</strong>；<strong>代价是"没有真立体感"，只适合远景/小尺寸/一闪而过。</strong></li>
+<li><strong>序列帧 = "像放电影"</strong>：<strong>优点是"细腻、可控、不需要物理"</strong>，<strong>缺点是"美术工作量大、图大、不能交互"。</strong></li>
+<li>🔥 <strong>序列帧的数学本质</strong>：<strong>"一张大图 = H×V 个小格" → 算出第 n 帧在第几行第几列 → 把 UV 压缩到一格大小再平移过去"</strong>——<strong>这个"压缩 + 平移"是所有图集（atlas）采样的通用套路</strong>（<strong>UI 图集、字体图集、精灵动画全是它</strong>）。</li>
+<li><strong>"半透明标配"四个设置各有答案</strong>：<strong><code>Queue=Transparent</code>（什么时候画）</strong>、<strong><code>ZWrite Off</code>（别挡住后面）</strong>、<strong><code>Blend SrcAlpha OneMinusSrcAlpha</code>（怎么混）</strong>、<strong><code>IgnoreProjector=True</code>（爆炸是发光体，不吃投影）</strong>。</li>
+<li>🔥 <strong>三行核心运算，用具体数字验算过</strong>：<code>time = floor(t*speed)</code> → <strong>第几帧</strong>；<code>row = floor(time / H)</code> → <strong>行（整除/商）</strong>；<code>column = time - row*V</code> → <strong>列（余数）</strong>。<strong>8×8、t=1.05、speed=30 → 第 31 帧 → 第 3 行第 7 列（整张图最后一格）</strong> ✅</li>
+<li><strong>为什么用 <code>floor</code> + 减法而不是 <code>%</code></strong>：<strong>浮点取模有兼容性问题；且 <code>floor</code> 能"一次拿商、减一下拿余数"，一箭双雕。</strong></li>
+<li>⚠️🔥 <strong>v 方向必须用 <code>-row</code> 的原因</strong>：<strong>Unity 纹理 <code>v</code> 是"从下往上增大"，而序列帧是"从上往下播"</strong> → <strong>行号越大图片越靠下，而 <code>v</code> 越靠下越小</strong> → <strong>所以减。</strong> <strong>写成 <code>+row</code> 会"从下往上倒着播"，爆炸先浓烟再缩回一个点，特别隐蔽。</strong></li>
+<li>📌 <strong>"除法整合"不是魔法，是 <code>a/H + b/H = (a+b)/H</code></strong>：<strong>注释版三步 = 最终版"先加后除"，数学等价，但省一次除法指令</strong>（<strong>片元里每个像素都省，很值</strong>）。</li>
+<li><strong>"先平移、后压缩"的顺序不能反</strong>——<strong>因为压缩会把"平移量"也缩小</strong>。</li>
+<li>⚠️ <strong>透明贴图要勾 <code>Alpha Is Transparency</code></strong>，<strong>否则 mipmap 会把透明区的黑色混进来，边缘出现脏黑边。</strong></li>
+<li>⚠️ <strong>序列帧大图要关 mipmap</strong>（<strong>否则远处"相邻两帧混在一起"出现鬼影</strong>）；<strong>代价是远处噪点/闪烁——"鬼影 vs 闪烁"的取舍，爆炸类通常选关 mipmap。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_43.html" rel="noopener noreferrer">上一篇：程序纹理与贴图的三种来源</a>　·　<a href="posts-draft_unity_shader_45.html" rel="noopener noreferrer">下一篇：滚动背景、视差与顶点动画</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_45.html">‹ <!-- -->Unity Shader 入门精要 · 45｜滚动背景、视差与顶点动画</a><a href="posts-draft_unity_shader_43.html">Unity Shader 入门精要 · 43｜程序纹理与贴图的三种来源<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

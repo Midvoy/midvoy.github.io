@@ -1,0 +1,233 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 41｜用渲染纹理做镜子，认识 GrabPass · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_41"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 41｜用渲染纹理做镜子，认识 GrabPass</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 41 段 · 原书第 10 章《高级纹理》</p>
+<h2>10.2.1（续）镜子的实现：真的就这么简单</h2>
+<blockquote>
+<p>（8）最后，<strong>为了得到从镜子出发观察到的场景图像，我们还需要创建一个摄像机，并调整它的位置、裁剪平面、视角等，使得它的显示图像是我们希望的镜子图像。</strong><br>
+<strong>由于这个摄像机不需要直接显示在屏幕上，而是用于渲染到纹理。因此，我们把第 7 步中创建的 MirrorTexture 拖曳到该摄像机的 Target Texture 上。</strong> 图 10.12 显示了摄像机面板和渲染纹理的相关设置。</p>
+</blockquote>
+<p>📌 <strong>第（8）步是整节最"魔法"的一步，但作者一句话带过了，我把它讲透</strong>：</p>
+<blockquote>
+<p><strong>你要做一面镜子，就得"从镜子的位置看出去"，把看到的东西画下来，再贴到镜面上。</strong><br>
+<strong>所以你需要第二台摄像机</strong>——<strong>它站在镜子那儿、朝镜子外面看</strong>，<strong>它的画面不给人看，只存进 MirrorTexture。</strong><br>
+📌 <strong>这就是 RTT 的第一次实战</strong>：<strong>"派一台摄像机专门拍，拍完存图不给观众看"</strong>——<strong>上一段那句定义，这里落地了。</strong></p>
+</blockquote>
+<p>🔥 <strong>但"调整位置、裁剪平面、视角"这七个字，其实是整件事最难的部分，值得说清楚"正确做法是什么"</strong>：</p>
+<blockquote>
+<p><strong>镜像摄像机的位置和朝向，必须是"主摄像机关于镜面平面做镜像"</strong> ——<br>
+<strong>位置</strong>：<strong>把主摄像机的位置，沿镜面法线"翻"到镜子另一侧</strong>（<strong>距镜面等距</strong>）。<br>
+<strong>朝向</strong>：<strong>把主摄像机的朝向也"翻"一次</strong>（<strong>看向镜子里面那个"镜像世界"</strong>）。<br>
+📌 <strong>数学上就是"乘一个反射矩阵"</strong>（<strong><code>Matrix4x4.Reflect</code> 或者手动构造</strong>），<strong>Unity 的 <code>Reflection Probe</code> 和很多镜子脚本都是这么算的。</strong><br>
+⚠️ <strong>书上这一步是"手动摆"</strong>——<strong>因为这个例子是静态场景，摆一次就对了</strong>。<strong>但真做游戏里的镜子（玩家会走动），必须每帧用代码算这个镜像变换。</strong></p>
+</blockquote>
+<p>⚠️ <strong>还有一个"书上没提、但你不做就会露馅"的坑：近裁剪面</strong>。</p>
+<blockquote>
+<p><strong>镜像摄像机在镜子后面，它会拍到"镜子背后的东西"</strong>（<strong>比如镜子背面那堵墙</strong>）。<br>
+<strong>这些内容不该出现在镜子里。</strong><br>
+<strong>标准解法是"斜近裁剪面（oblique near-plane clipping）"</strong>：<strong>把镜像摄像机的近裁剪面"掰"到正好贴着镜面</strong>，<strong>这样镜子背后的东西就全被裁掉了。</strong><br>
+📌 <strong>Unity 里可以通过 <code>Camera.projectionMatrix</code> 手动设置</strong>；<strong>很多开源镜子脚本里那段"算 oblique frustum"的代码就是干这个的</strong>。<br>
+🎯 <strong>不做会怎样？</strong> —— <strong>镜子边缘会出现"穿帮"的条纹/黑边</strong>，<strong>或者映出墙的另一面</strong>。</p>
+</blockquote>
+<h3>渲染纹理的设置</h3>
+<p>📌 <strong>图 10.12 右边那堆设置，每一项都有意义，我逐个说</strong>（<strong>因为很多人是"默认值直接用"，然后抱怨镜子糊</strong>）：</p>
+<table>
+<thead>
+<tr>
+<th>设置</th>
+<th>书里的值</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Size</strong></td>
+<td><strong>256 × 256</strong></td>
+<td><strong>小一点省带宽</strong>；<strong>镜子本来就要模糊一点才自然</strong></td>
+</tr>
+<tr>
+<td><strong>Anti-Aliasing</strong></td>
+<td><strong>2 samples</strong></td>
+<td><strong>镜面边缘有几何线条，抗一下锯齿</strong></td>
+</tr>
+<tr>
+<td><strong>Color Format</strong></td>
+<td><strong>ARGB32</strong></td>
+<td><strong>标准 8 位色，够用</strong></td>
+</tr>
+<tr>
+<td><strong>Depth Buffer</strong></td>
+<td><strong>24 bit depth</strong></td>
+<td><strong>必须开！否则镜中画面"前后颠倒"</strong>（<strong>没有深度就无法正确遮挡</strong>）</td>
+</tr>
+<tr>
+<td><strong>Wrap Mode</strong></td>
+<td><strong>Clamp</strong></td>
+<td><strong>和天空盒同理：防止边缘采样"绕回"出现一条怪边</strong></td>
+</tr>
+<tr>
+<td><strong>Filter Mode</strong></td>
+<td><strong>Bilinear</strong></td>
+<td><strong>双线性过滤，避免放大后出现马赛克</strong></td>
+</tr>
+</tbody>
+</table>
+<p>⚠️ <strong>"Depth Buffer 必须有"这一条特别值得单独强调</strong>：</p>
+<blockquote>
+<p><strong>渲染纹理默认可能没有深度缓冲</strong>（<strong>因为纯色图不需要</strong>）。<br>
+<strong>但镜子画面里"前面的东西要挡住后面的东西"</strong> → <strong>必须有深度</strong>。<br>
+📌 <strong>如果你忘了开 Depth Buffer，镜子里会出现"墙上的画透过球体显示出来"这种诡异画面</strong>——<strong>因为所有东西都"叠"在一起，没有前后。</strong></p>
+</blockquote>
+<h3>Shader 代码：一共不到十行</h3>
+<blockquote>
+<p><strong>镜子实现的原理很简单，它使用一个渲染纹理作为输入属性，并把该渲染纹理在水平方向上翻转后直接显示到物体上即可。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Main Tex", 2D) = "white" {}
+}
+</code></pre>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uv = v.texcoord;
+    // Mirror needs to filp x
+    o.uv.x = 1 - o.uv.x;
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们翻转了 x 分量的纹理坐标。这是因为，镜子中显示的图像都是左右相反的。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    return tex2D(_MainTex, i.uv);
+}
+</code></pre>
+<blockquote>
+<p>保存后返回场景，并把我们创建的 <strong>MirrorTexture</strong> 渲染纹理拖曳到材质的 <strong>Main Tex</strong> 属性中，就可以得到图 10.11 中的效果。</p>
+</blockquote>
+<p>🔥 <strong>"整个镜子 Shader 只有七行有效代码"——这件事本身就很值得停下来想一想</strong>：</p>
+<blockquote>
+<p><strong>没有光照、没有法线、没有阴影、没有混合</strong>——<strong>就一句 <code>tex2D</code>。</strong><br>
+<strong>因为镜子的"魔法"全在"第二台摄像机"那里</strong>，<strong>Shader 只是"负责把图贴上去、顺手左右翻一下"。</strong><br>
+📌 <strong>这就是 RTT 的本质</strong>：<strong>"把复杂的事情在别处做完，最后只贴一张图。"</strong> <strong>后面 10.2.3 的玻璃、第 12 章的屏幕后处理，全是这个套路。</strong></p>
+</blockquote>
+<p><strong>为什么要 <code>1 - u</code> 翻转？</strong></p>
+<blockquote>
+<p><strong>镜像摄像机是"站在镜子后面往外看"</strong> —— <strong>它看到的画面，是"反射后的世界"</strong>，<strong>但它的左右方向，和我们站在镜子前面看到的是相反的。</strong><br>
+<strong>所以贴到镜面上时，必须水平翻转一次，才是"你照镜子看到的"。</strong><br>
+📌 <strong>如果不翻</strong>：<strong>镜子里会变成"左右颠倒"</strong> —— <strong>你举左手，镜子里也举左手</strong> —— <strong>那就不像镜子了，像"另一个人在你对面模仿你"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>千万不要用"把镜子物体缩放 X = -1"来翻转</strong>（<strong>这是个非常常见的错误做法</strong>）：</p>
+<blockquote>
+<p><strong>缩放 -1 会让三角形绕序反转</strong> → <strong>面被背面剔除掉</strong>（<strong>镜子直接消失，或者看到背面</strong>）；<br>
+<strong>而且法线也会反</strong>（<strong>如果以后要加光照，全错</strong>）。<br>
+📌 <strong>在 UV 上翻是最安全的</strong>：<strong>几何完全不动，只翻采样坐标</strong>，<strong>不碰绕序、不碰法线。</strong></p>
+</blockquote>
+<p>📌 <strong>顺便说个书里的小 typo</strong>：<strong>注释写的是 <code>// Mirror needs to filp x</code></strong>，<strong>正确拼写是 <code>flip</code></strong>。<strong>不影响运行，但你会看到很多转载文章原样带着这个错，可以当作"抄自本书"的记号。</strong></p>
+<blockquote>
+<p><strong>在上面的实现中，我们把渲染纹理的分辨率大小设置为 256×256。有时，这样的分辨率会使图像模糊不清，此时我们可以使用更高的分辨率或更多的抗锯齿采样等。但需要注意的是，更高的分辨率会影响带宽和性能，我们应当尽量使用较小的分辨率。</strong></p>
+</blockquote>
+<p>🔥 <strong>"尽量用较小的分辨率"——这句话背后是一个很硬的性能事实</strong>：</p>
+<blockquote>
+<p><strong>每一面镜子 = 每帧一次"额外的完整场景渲染"</strong>。<br>
+<strong>10 面镜子 = 10 次额外渲染</strong>（<strong>而且每台摄像机都要重算一遍</strong>）。<br>
+📌 <strong>所以真做游戏时，镜子的常见优化是</strong>：<br>
+<strong>① 分辨率降到 128 甚至更低</strong>（<strong>镜子模糊点反而更自然、更"脏"</strong>）；<br>
+<strong>② 用 <code>Culling Mask</code> 只渲必要层</strong>（<strong>不渲 UI、不渲粒子、不渲远处的树</strong>）；<br>
+<strong>③ 远处/背对玩家的镜子直接关掉</strong>（<strong>看不见就别算</strong>）。<br>
+🎯 <strong>一句话</strong>：<strong>镜子的成本不在 Shader，在"多出来的那台摄像机"。</strong></p>
+</blockquote>
+<hr>
+<h2>10.2.2 玻璃效果：GrabPass 登场</h2>
+<blockquote>
+<p>在 Unity 中，<strong>我们还可以在 Unity Shader 中使用一种特殊的 Pass 来完成获取屏幕图像的目的，这就是 GrabPass。</strong><br>
+<strong>当我们在 Shader 中定义了一个 GrabPass 后，Unity 会把当前屏幕的图像绘制在一张纹理中，以便我们在后续的 Pass 中访问它。</strong><br>
+<strong>我们通常会使用 GrabPass 来实现诸如玻璃等透明材质的模拟，与使用简单的透明混合不同，使用 GrabPass 可以让我们对该物体后面的图像进行更复杂的处理，例如使用法线来模拟折射效果，而不再是简单的和原屏幕颜色进行混合。</strong></p>
+</blockquote>
+<p>🔥 <strong>"与简单的透明混合不同"——这句话把第 8 章和这里划出了一条清晰的分界线，值得对照</strong>：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>透明度混合（第 8 章）</strong></th>
+<th><strong>GrabPass（这里）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>拿到背后的画面</strong></td>
+<td><strong>拿不到</strong>（只能"混合"，GPU 内部直接算）</td>
+<td><strong>抓成一张贴图，随便处理</strong></td>
+</tr>
+<tr>
+<td><strong>能做什么</strong></td>
+<td><strong><code>SrcAlpha</code> 混合、按 alpha 调透明度</strong></td>
+<td><strong>可以扭曲坐标（折射）、可以模糊、可以做雾、可以按法线变形</strong></td>
+</tr>
+<tr>
+<td><strong>本质</strong></td>
+<td><strong>"我和背景按比例混合"</strong></td>
+<td><strong>"我把背景抓过来，重新采样"</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>一句话</strong>：<strong>透明混合是"公式"，GrabPass 是"素材"</strong>——<strong>拿到素材之后，你想怎么加工都行。</strong></p>
+<blockquote>
+<p><strong>需要注意的是，在使用 GrabPass 的时候，我们需要额外小心物体的渲染队列设置。</strong><br>
+<strong>正如之前所说，GrabPass 通常用于渲染透明物体，尽管代码里并不包含混合指令，但我们往往仍然需要把物体的渲染队列设置成透明队列（即 <code>"Queue"="Transparent"</code>）。</strong><br>
+<strong>这样才能保证当渲染该物体时，所有的不透明物体都已经被绘制到屏幕上，从而获取正确的屏幕图像。</strong></p>
+</blockquote>
+<p>⚠️🔥 <strong>这条"必须设 <code>Queue=Transparent</code>"是 GrabPass 最容易翻车的地方，我把它讲成一句话</strong>：</p>
+<blockquote>
+<p><strong><code>GrabPass</code> 抓的是"当前屏幕"</strong>——<strong>"当前"是几点几分，取决于"你在队列里排第几"。</strong><br>
+<strong>如果你把玻璃放在不透明队列（<code>Geometry</code>，默认 2000）</strong>，<strong>它可能在"墙还没画"的时候就被画了</strong> → <strong>抓到的屏幕是空的/黑的</strong> → <strong>玻璃上出现一块莫名其妙的黑</strong>。<br>
+<strong>放进透明队列（<code>Transparent</code>，3000）</strong>，<strong>保证"所有不透明物体都画完了"</strong> → <strong>抓到的才是"完整的背景"。</strong><br>
+📌 <strong>注意作者那句"尽管代码里并不包含混合指令"</strong>——<strong>意思是：即使你压根不打算"混合"，也必须排队到后面去。</strong> <strong>这不是为了混合，是为了"抓对时机"。</strong></p>
+<p>在本节中，<strong>我们将会使用 GrabPass 来模拟一个玻璃效果。</strong> 学习完本节后，我们可以得到类似图 10.13 中的效果。<br>
+<strong>这种效果的实现非常简单，我们首先使用一张法线纹理来修改模型的法线信息，然后使用了 10.1 节介绍的反射方法，通过一个 Cubemap 来模拟玻璃的反射，而在模拟折射时，则使用了 GrabPass 获取玻璃后面的屏幕图像，并使用切线空间下的法线对屏幕纹理坐标偏移后，再对屏幕图像进行采样来模拟近似的折射效果。</strong></p>
+</blockquote>
+<p>🔥 <strong>这句话把"玻璃 = 三个技术拼起来"讲清楚了，我整理成配方</strong>：</p>
+<blockquote>
+<p><strong>① 反射</strong> → <strong>Cubemap + <code>reflect</code></strong>（<strong>照出房间的样子</strong>）<br>
+<strong>② 折射</strong> → <strong>GrabPass 抓屏 + 法线扰动 UV</strong>（<strong>后面的东西"错位"一下，像透过厚玻璃看</strong>）<br>
+<strong>③ 细节</strong> → <strong>一张法线纹理改法线</strong>（<strong>玻璃表面不可能完美平整，有起伏才像玻璃</strong>）<br>
+📌 <strong>注意这里的"折射"和 10.1.4 的"折射"完全不同</strong>：<br>
+<strong>10.1.4 是"算折射方向 → 查 Cubemap"（假折射）</strong>；<br>
+<strong>这里是"抓真实屏幕 → 按法线挪一点 → 采样"（屏幕空间折射，看起来真得多）</strong>。<br>
+🎯 <strong>为什么后者更真？</strong> <strong>因为"折射看到的东西"就是"真实场景"，不是"预存的六张图"</strong>——<strong>而且它还能映出"会动的物体"。</strong></p>
+</blockquote>
+<h3>准备工作</h3>
+<blockquote>
+<p>（1）新建场景 <strong>Scene_10_2_2</strong>，去掉天空盒子。<br>
+（2）新建材质 <strong>GlassRefractionMat</strong>。<br>
+（3）新建 Unity Shader <strong>Chapter10-GlassRefraction</strong>，赋给第 2 步的材质。<br>
+（4）<strong>构建一个测试玻璃效果的场景。在本书资源的实现中，我们构建了一个由 6 面墙围成的封闭房间，并在房间中放置了一个立方体和一个球体，其中球体位于立方体内部，这是为了模拟玻璃对内部物体的折射效果。</strong> 把第 2 步中创建的材质赋给立方体。<br>
+（5）<strong>为了得到本场景适用的环境映射纹理，我们使用了 10.1.2 节中实现的创建立方体纹理的脚本</strong>（通过 GameObject → Render into Cubemap 打开编辑窗口）来创建它。在本书资源中，该 Cubemap 名为 <strong>Glass_Cubemap</strong>。</p>
+</blockquote>
+<p>📌 <strong>"球体位于立方体内部"这个布置，是非常聪明的测试设计，值得单独夸一句</strong>：</p>
+<blockquote>
+<p><strong>玻璃立方体是"壳"，球体是"里面的东西"。</strong><br>
+<strong>如果折射做对了</strong>：<strong>透过玻璃看到的球，会"错位、变形、边缘拉歪"</strong> —— <strong>一眼就能看出"这是玻璃，不是塑料"。</strong><br>
+<strong>如果折射做错了</strong>（<strong>比如 UV 偏移算反了</strong>）：<strong>球看起来会"往错误的方向歪"</strong>，<strong>或者干脆不动</strong>（<strong>等于没做折射</strong>）。<br>
+📌 <strong>所以这个场景是个"能立刻判断对错"的测试台</strong> —— <strong>比"对着一面平墙做玻璃"聪明得多</strong>（<strong>平墙扭曲了你也看不出来</strong>）。<br>
+🎯 <strong>这个思路可以复用</strong>：<strong>测试任何"扭曲类效果"（热浪、水波、玻璃、鱼眼），都要在背后放"有明确几何形状的东西"</strong>（<strong>格子、球、文字</strong>），<strong>否则你根本不知道它有没有生效。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🔥 <strong>镜子的原理一句话</strong>：<strong>"从镜子的位置看出去，把看到的东西画下来，再贴到镜面上"</strong>——<strong>所以需要第二台摄像机 + 一张渲染纹理</strong>。</li>
+<li><strong>镜像摄像机的正确摆法</strong>：<strong>位置和朝向都是"主摄像机关于镜面平面做镜像"</strong>（<strong>数学上乘一个反射矩阵</strong>）；<strong>书上"手动摆"只适用于静态场景，真做游戏必须每帧算。</strong></li>
+<li>⚠️ <strong>"斜近裁剪面（oblique near-plane clipping）"是书上没提但必须知道的坑</strong>：<strong>镜像摄像机在镜子后面，会拍到"镜子背后"的东西</strong>——<strong>不做斜裁剪，镜子里会穿帮、出现黑边或映出墙的另一面。</strong></li>
+<li><strong>渲染纹理设置逐项都有意义</strong>：<strong><code>Size</code> 小一点省带宽</strong>、<strong><code>Anti-Aliasing</code> 抗锯齿</strong>、<strong>⚠️ <code>Depth Buffer</code> 必须开（否则镜中"前后颠倒/互相穿透"）</strong>、<strong><code>Wrap Mode = Clamp</code>（防边缘绕回）</strong>、<strong><code>Filter Mode = Bilinear</code>（防马赛克）</strong>。</li>
+<li>🎯 <strong>镜子 Shader 只有七行有效代码</strong>（<code>tex2D</code> + <code>1 - u</code>）——<strong>没有光照、没有法线、没有阴影、没有混合</strong>；<strong>因为"魔法"全在第二台摄像机那里</strong>。<strong>这就是 RTT 的本质："把复杂的事在别处做完，最后只贴一张图"。</strong></li>
+<li><strong>为什么要 <code>1 - u</code> 翻转</strong>：<strong>镜像摄像机是"站在镜子后面往外看"，左右和"你照镜子看到的"相反</strong>；<strong>不翻就会变成"另一个人在你对面模仿你"。</strong></li>
+<li>⚠️ <strong>千万别用"物体缩放 X = -1"来翻转</strong>：<strong>会反转三角形绕序 → 被背面剔除（镜子消失）+ 法线也反了</strong>；<strong>在 UV 上翻才安全（几何不动，只翻采样坐标）。</strong></li>
+<li>📌 <strong>书里 typo</strong>：<strong>注释写成 <code>// Mirror needs to filp x</code></strong>，<strong>正确是 <code>flip</code></strong>——<strong>不影响运行，但转载文章会带着这个错，可以当作"抄自本书"的记号。</strong></li>
+<li>🔥 <strong>"尽量用小分辨率"背后的硬事实</strong>：<strong>每面镜子 = 每帧一次额外的完整场景渲染</strong>；<strong>优化手段是"降分辨率 + <code>Culling Mask</code> 只渲必要层 + 看不见就关掉"</strong>——<strong>镜子的成本不在 Shader，在"多出来的那台摄像机"。</strong></li>
+<li>🔥 <strong>GrabPass 与透明混合的分水岭</strong>：<strong>透明混合是"公式"（我和背景按比例混合，拿不到背景）；GrabPass 是"素材"（把背景抓成贴图，随便扭曲/模糊/变形）。</strong></li>
+<li>⚠️🔥 <strong>必须设 <code>Queue = "Transparent"</code></strong>：<strong><code>GrabPass</code> 抓的是"当前屏幕"，而你排第几决定"当前"是什么时候</strong>——<strong>排在 <code>Geometry</code> 会抓到"墙还没画"的空屏</strong>；<strong>注意作者说"尽管代码里没有混合指令"——排队不是为了混合，是为了"抓对时机"。</strong></li>
+<li>🎯 <strong>玻璃 = 三个技术拼起来</strong>：<strong>反射用 Cubemap + <code>reflect</code></strong>、<strong>折射用 GrabPass 抓屏 + 法线扰 UV</strong>、<strong>细节靠一张法线纹理改法线</strong>。</li>
+<li><strong>这里"折射"和 10.1.4 的"折射"不是一回事</strong>：<strong>10.1.4 是"算方向查 Cubemap"（假折射）；这里是"抓真实屏幕按法线挪一点"（屏幕空间折射）</strong>——<strong>后者能映出"真实且会动的场景"，所以看起来真得多。</strong></li>
+<li>📌 <strong>"球体放在立方体内部"是极聪明的测试设计</strong>：<strong>折射对 → 球会错位/变形；折射错 → 球歪向错误方向或干脆不动</strong>；<strong>测试任何扭曲类效果（热浪、水波、鱼眼），都要在背后放"有明确几何形状的东西"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_40.html" rel="noopener noreferrer">上一篇：菲涅耳的实现与渲染纹理</a>　·　<a href="posts-draft_unity_shader_42.html" rel="noopener noreferrer">下一篇：用 GrabPass 实现玻璃</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_42.html">‹ <!-- -->Unity Shader 入门精要 · 42｜用 GrabPass 实现玻璃</a><a href="posts-draft_unity_shader_40.html">Unity Shader 入门精要 · 40｜菲涅耳的实现与渲染纹理<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,587 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 65｜用噪声扰动全局雾效 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_65"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 65｜用噪声扰动全局雾效</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 65 段 · 原书第 15 章《使用噪声》</p>
+<p><strong>15.1 让噪声决定"像素存不存在"，15.2 让它决定"法线朝哪"，15.3 让它决定"浓度多少"。</strong> 三种介入，正好把"噪声能改的东西"用完了。</p>
+<p>作者开篇就把 13.3 搬了出来：</p>
+<blockquote>
+<p>我们在 <strong>13.3 节</strong>讲到了如何使用<strong>深度纹理</strong>来实现一种<strong>基于屏幕后处理的全局雾效</strong>。我们由深度纹理<strong>重建每个像素在世界空间下的位置</strong>，再使用一个<strong>基于高度的公式来计算雾效的混合系数</strong>，最后使用该系数来<strong>混合雾的颜色和原屏幕颜色</strong>。</p>
+<p>13.3 节的实现是一个<strong>基于高度的均匀雾效</strong>，即<strong>在同一个高度上，雾的浓度是相同的</strong>，如图 15.6 <strong>左图</strong>所示。然而，一些时候我们希望可以模拟一种<strong>不均匀的雾效</strong>，同时<strong>让雾不断飘动，使雾看起来更加飘渺</strong>，如图 15.6 <strong>右图</strong>所示。而这就可以通过使用<strong>一张噪声纹理</strong>来实现。</p>
+</blockquote>
+<p><strong>图 15.6</strong>（书页 306）两张并排：左边是<strong>一层"平的"雾</strong>（球和方块像泡在一缸均匀的牛奶里，边界只有"有雾/没雾"），右边是<strong>斑驳的雾</strong>（有明有暗、有团块、能看出"飘"）。</p>
+<p><strong>左图和右图的区别，就是"一个常数"和"一张噪声图"的区别。</strong></p>
+<hr>
+<h2>一、先看"这里到底改了什么"</h2>
+<p>作者非常直接：</p>
+<blockquote>
+<p>本节的实现<strong>非常简单，绝大多数代码和 13.3 节中的完全一样</strong>，我们只是<strong>添加了噪声相关的参数和属性</strong>，并在 Shader 的片元着色器中<strong>对高度的计算添加了噪声的影响</strong>。为了完整性，我们会给出本节使用的脚本和 Shader 的实现，但其中<strong>使用的原理不再赘述</strong>，读者可参见 13.3 节。</p>
+</blockquote>
+<p><strong>"原理不再赘述"这五个字，说明一件事：这一节不是新技术，是"给旧公式乘一个数"。</strong></p>
+<p><strong>我先把这个"乘法"画出来：</strong></p>
+<p>13.3 的雾效：</p>
+<pre><code class="language-hlsl">float fogDensity = (_FogEnd - worldPos.y) / (_FogEnd - _FogStart);   // 按高度算浓度
+fogDensity = saturate(fogDensity * _FogDensity);
+</code></pre>
+<p>15.3 的雾效：</p>
+<pre><code class="language-hlsl">float noise = (tex2D(_NoiseTex, i.uv + speed).r - 0.5) * _NoiseAmount;
+
+float fogDensity = (_FogEnd - worldPos.y) / (_FogEnd - _FogStart);
+fogDensity = saturate(fogDensity * _FogDensity * (1 + noise));   // ← 只多了这个 (1 + noise)
+</code></pre>
+<p><strong>多了三行，前两行算噪声，第三行"乘上去"。</strong> <strong>其他的一个字符都没变。</strong></p>
+<blockquote>
+<p>🎯 <strong>这就叫"框架复用"：13.3 的深度重建、视锥射线、<code>Graphics.Blit</code>、脚本结构，全部原封不动；你只在"最终那个数"上动了手。</strong></p>
+<p><strong>这也是为什么第 13 章要先讲"深度重建世界坐标"</strong> —— 因为雾、SSAO、水面、边缘检测、体积光……<strong>它们全都是"重建位置 → 算一个数 → 用这个数做点什么"的同一个模板。</strong> <strong>你学会一次，后面十几节都只是"换这个数怎么算"。</strong></p>
+</blockquote>
+<hr>
+<h2>二、准备：为什么这次要"2 个立方体 + 2 个球体"</h2>
+<blockquote>
+<p>（2）我们需要搭建一个测试雾效的场景。在本书资源的实现中，我们构建了一个包含 <strong>3 面墙的房间</strong>，并放置了<strong>两个立方体和两个球体</strong>，它们都使用了我们在 <strong>9.5 节中创建的标准材质</strong>。</p>
+</blockquote>
+<p><strong>15.1 只用了一个立方体，15.3 用了四个物体。为什么？</strong></p>
+<p>因为<strong>雾要"看得出层次"</strong>：</p>
+<ul>
+<li><strong>一个物体</strong> → 你只能看出"它有没有被雾埋住"，看不出"雾随着距离怎么变"；</li>
+<li><strong>四个物体（远近高低各不同）</strong> → 你能看出<strong>近处的物体清晰、远处的物体糊</strong>，<strong>高处的物体露出雾面、低处的被雾吞</strong>。</li>
+</ul>
+<p><strong>"2 立方 + 2 球"还有个讲究</strong>：<strong>球体能看出"雾在曲面上的过渡是否平滑"，立方体能看出"雾在平面上的浓度是否均匀"。</strong> <strong>两种形状一起，才验证得全。</strong></p>
+<blockquote>
+<p>📌 <strong>这是第三次"场景设计有目的"的例子</strong>（14.1 去天空盒看黑线、14.2 垫纸像手绘、15.1 搭房间看清洞）。<strong>作者搭场景从不随手摆。</strong> <strong>你以后自己验证效果，也先问一句"我搭的这个场景，能暴露问题吗？"</strong></p>
+</blockquote>
+<hr>
+<h2>三、脚本：<code>FogWithNoise.cs</code>，几乎逐行照抄 13.3</h2>
+<pre><code class="language-csharp">public class FogWithNoise : PostEffectsBase {
+    public Shader fogShader;
+    private Material fogMaterial = null;
+
+    public Material material {
+        get {
+            fogMaterial = CheckShaderAndCreateMaterial(fogShader, fogMaterial);
+            return fogMaterial;
+        }
+    }
+
+    private Camera myCamera;
+    public Camera camera {
+        get {
+            if (myCamera == null) {
+                myCamera = GetComponent&lt;Camera&gt;();
+            }
+            return myCamera;
+        }
+    }
+
+    private Transform myCameraTransform;
+    public Transform cameraTransform {
+        get {
+            if (myCameraTransform == null) {
+                myCameraTransform = camera.transform;
+            }
+            return myCameraTransform;
+        }
+    }
+    ...
+}
+</code></pre>
+<p><strong>三个"懒加载属性"（<code>material</code> / <code>camera</code> / <code>cameraTransform</code>）是第 48 段（12.1 <code>PostEffectsBase</code>）的原件。</strong></p>
+<p><strong>为什么用"属性 + 懒加载"而不是"<code>Start()</code> 里赋值"？</strong> 作者在 12.1 讲过：<strong>属性只在"真的要用"的时候才去 <code>GetComponent</code></strong>，而且<strong>自己给自己赋值（<code>myCamera = GetComponent&lt;Camera&gt;()</code>）能避免每帧查询</strong>。<strong>这是一个"看起来绕、其实省"的模式。</strong></p>
+<p><strong>然后是参数（书页 307）：</strong></p>
+<pre><code class="language-csharp">[Range(0.1f, 3.0f)]
+public float fogDensity = 1.0f;
+
+public Color fogColor = Color.white;
+
+public float fogStart = 0.0f;
+public float fogEnd = 2.0f;
+
+public Texture noiseTexture;
+
+[Range(-0.5f, 0.5f)]
+public float fogXSpeed = 0.1f;
+
+[Range(-0.5f, 0.5f)]
+public float fogYSpeed = 0.1f;
+
+[Range(0.0f, 3.0f)]
+public float noiseAmount = 1.0f;
+</code></pre>
+<p>作者的说明：</p>
+<blockquote>
+<p><code>fogDensity</code> 用于控制<strong>雾的浓度</strong>，<code>fogColor</code> 用于控制<strong>雾的颜色</strong>。我们使用的雾效模拟函数是<strong>基于高度的</strong>，因此参数 <code>fogStart</code> 用于控制<strong>雾效的起始高度</strong>，<code>fogEnd</code> 用于控制<strong>雾效的终止高度</strong>。<code>noiseTexture</code> 是我们使用的<strong>噪声纹理</strong>，<code>fogXSpeed</code> 和 <code>fogYSpeed</code> 分别对应了<strong>噪声纹理在 X 和 Y 方向上的移动速度</strong>，以此来<strong>模拟雾的飘动效果</strong>。最后，<code>noiseAmount</code> 用于<strong>控制噪声程度</strong>，<strong>当 <code>noiseAmount</code> 为 0 时，表示不应用任何噪声</strong>，即得到一个<strong>均匀的基于高度的全局雾效</strong>。</p>
+</blockquote>
+<p><strong>注意最后那句 —— 这是一个"向后兼容"的设计：</strong></p>
+<blockquote>
+<p><strong><code>noiseAmount = 0</code> → 退化成 13.3 的均匀雾。</strong></p>
+<p>🎯 <strong>"一个参数归零就回到旧效果"，是一个非常好的 API 习惯。</strong> 因为它意味着<strong>新功能不破坏旧行为</strong>，美术可以"从 0 开始慢慢往上加"。</p>
+<p><strong>而且这里它是天然安全的</strong>（这一点和 14/15 章那两次"归零陷阱"完全不同）：</p>
+<table>
+<thead>
+<tr>
+<th>章节</th>
+<th>归零时</th>
+<th>安全吗</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>14.1 <code>_SpecularScale</code></td>
+<td><code>smoothstep</code> 在 0 处返回 <strong>0.5</strong></td>
+<td>❌ <strong>需要 <code>step</code> 兜底</strong></td>
+<td><strong>叠加/阈值型</strong></td>
+</tr>
+<tr>
+<td>15.1 <code>_BurnAmount</code></td>
+<td>噪声暗区 <code>t ≈ 1</code></td>
+<td>❌ <strong>需要 <code>step</code> 兜底</strong></td>
+<td><strong>叠加/阈值型</strong></td>
+</tr>
+<tr>
+<td><strong>15.3 <code>_NoiseAmount</code></strong></td>
+<td><strong><code>1 + 0 = 1</code>，乘 1 不变</strong></td>
+<td>✅ <strong>天生安全</strong></td>
+<td><strong>乘法恒等</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🔥 <strong>总结成一条：<code>0</code> 在"乘法"里是恒等元（天然关闭），在"加法/阈值"里不是（需要 <code>step</code> 兜底）。</strong> <strong>这一条把三节串起来了，是本章最值钱的"元知识"。</strong></p>
+</blockquote>
+<p><strong><code>OnEnable</code>（书页 307）：</strong></p>
+<pre><code class="language-csharp">void OnEnable() {
+    camera.depthTextureMode |= DepthTextureMode.Depth;
+}
+</code></pre>
+<p><strong>第 56 段（13.1）的老规矩</strong>：<strong>要读深度纹理，就必须先"申请"</strong>，否则 <code>_CameraDepthTexture</code> 永远是空的（全 1）。<strong>用 <code>|=</code> 而不是 <code>=</code>，是不覆盖别人已经申请的模式</strong>（比如已经开了 <code>DepthNormals</code>，你要再加 <code>Depth</code>）。</p>
+<p><strong><code>OnRenderImage</code>（书页 307）里最值得说的是这一行：</strong></p>
+<pre><code class="language-csharp">material.SetMatrix("_FrustumCornersRay", frustumCorners);
+</code></pre>
+<p><strong>注意 <code>_FrustumCornersRay</code> 根本没有在 <code>Properties</code> 里声明！</strong></p>
+<p>作者专门解释了（书页 308）：</p>
+<blockquote>
+<p><code>_FrustumCornersRay</code> <strong>虽然没有在 <code>Properties</code> 中声明，但仍可由脚本传递给 Shader</strong>。</p>
+<p>⚠️🔥 <strong>这是一个非常常见的误解点：很多人以为"变量必须在 <code>Properties</code> 里声明才能从脚本传值"。</strong></p>
+<p><strong>错。</strong> <code>Properties</code> 的唯一作用是<strong>"让这个变量出现在材质面板（Inspector）上，让美术能调"</strong>。<strong>脚本用 <code>SetFloat</code> / <code>SetMatrix</code> / <code>SetTexture</code> 传的值，只要 Shader 里声明了同名变量，就能收到</strong>，<strong>和 <code>Properties</code> 一点关系都没有</strong>。</p>
+<p>📌 <strong>推论</strong>：<strong>那些"只由脚本算、不需要人调"的参数，就别塞进 <code>Properties</code></strong> —— 否则材质面板上会多出一堆"改了没用"的格子（因为你每帧都会被脚本覆盖）。<strong><code>_FrustumCornersRay</code> 就是这样：它是"算出来的"，不是"调出来的"，所以不声明。</strong></p>
+</blockquote>
+<hr>
+<h2>四、Shader：<code>CGINCLUDE</code> 和 <code>Fallback Off</code></h2>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _FogDensity ("Fog Density", Float) = 1.0
+    _FogColor ("Fog Color", Color) = (1, 1, 1, 1)
+    _FogStart ("Fog Start", Float) = 0.0
+    _FogEnd ("Fog End", Float) = 1.0
+    _NoiseTex ("Noise Texture", 2D) = "white" {}
+    _FogXSpeed ("Fog Horizontal Speed", Float) = 0.1
+    _FogYSpeed ("Fog Vertical Speed", Float) = 0.1
+    _NoiseAmount ("Noise Amount", Float) = 1
+}
+</code></pre>
+<blockquote>
+<p>（2）在本节中，我们使用 <strong><code>CGINCLUDE</code></strong> 来组织代码。我们在 <code>SubShader</code> 块中利用 <code>CGINCLUDE</code> 和 <code>ENDCG</code> 语义来定义一系列代码：</p>
+</blockquote>
+<p><strong><code>CGINCLUDE ... ENDCG</code> 是第 52 段（12.4 高斯模糊）讲过的</strong>：把"多个 Pass 共用的那段代码"抽出来，放在 <code>SubShader</code> 层级。</p>
+<blockquote>
+<p>⚠️ <strong>但注意：这一节只有一个 Pass。</strong> 所以 <code>CGINCLUDE</code> <strong>什么也没省</strong> —— 它只是<strong>保持了和 12.4、13.x 一致的写法</strong>。<strong>这是"风格统一"而不是"必要"</strong>，你完全可以写成普通的一个 <code>Pass { CGPROGRAM ... ENDCG }</code>。<strong>读书时看到"多余的抽象"要知道它多余在哪。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">Pass {
+    CGPROGRAM
+
+    #pragma vertex vert
+    #pragma fragment frag
+
+    ENDCG
+}
+
+Fallback Off
+</code></pre>
+<p><strong><code>Fallback Off</code></strong> ——</p>
+<blockquote>
+<p>（7）最后，我们关闭了 Shader 的 <code>Fallback</code>。</p>
+</blockquote>
+<p><strong>为什么这次要 <code>Off</code>？</strong> 因为<strong>后处理 Shader 不是"挂在物体上的材质"</strong>：</p>
+<ul>
+<li>它不需要 <code>ShadowCaster</code>（它不投影）；</li>
+<li>它不需要"兜底渲染"（它只被 <code>Graphics.Blit</code> 调用）；</li>
+<li><strong>写 <code>Off</code> 是明确表态"我不需要任何兜底"</strong>，避免某些情况下 Unity 去挑一个默认 Pass（那会渲染出乱七八糟的东西）。</li>
+</ul>
+<blockquote>
+<p>🔥 <strong>这是 <code>Fallback</code> 的"第二副面孔"，值得和前面几节对照：</strong></p>
+<table>
+<thead>
+<tr>
+<th>用什么</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>14.1 / 15.1：<code>Fallback "Diffuse"</code></strong></td>
+<td><strong>借 <code>ShadowCaster</code></strong>（自己不写就能投影）</td>
+</tr>
+<tr>
+<td><strong>15.3：<code>Fallback Off</code></strong></td>
+<td><strong>后处理不需要任何兜底</strong>，明确关掉</td>
+</tr>
+</tbody>
+</table>
+<p><strong>同一个关键字，一个是"我需要借"，一个是"我什么都不借"。</strong> <strong>写不写、写什么，都要有理由。</strong></p>
+</blockquote>
+<hr>
+<h2>五、<code>frag</code>：五行，那个"减 0.5"是重点</h2>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    float linearDepth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv_depth));
+    float3 worldPos = _WorldSpaceCameraPos + linearDepth * i.interpolatedRay.xyz;
+
+    float2 speed = _Time.y * float2(_FogXSpeed, _FogYSpeed);
+    float noise = (tex2D(_NoiseTex, i.uv + speed).r - 0.5) * _NoiseAmount;
+
+    float fogDensity = (_FogEnd - worldPos.y) / (_FogEnd - _FogStart);
+    fogDensity = saturate(fogDensity * _FogDensity * (1 + noise));
+
+    fixed4 finalColor = tex2D(_MainTex, i.uv);
+    finalColor.rgb = lerp(finalColor.rgb, _FogColor.rgb, fogDensity);
+
+    return finalColor;
+}
+</code></pre>
+<h3>前两行：13.3 的原件，一个字都没改</h3>
+<pre><code class="language-hlsl">float linearDepth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv_depth));
+float3 worldPos = _WorldSpaceCameraPos + linearDepth * i.interpolatedRay.xyz;
+</code></pre>
+<p><strong>这就是 13.3 的"视锥射线重建世界坐标"</strong>：</p>
+<ol>
+<li>采深度图 → <code>LinearEyeDepth</code> 变成<strong>线性眼空间深度</strong>（单位是"米"）；</li>
+<li><strong>相机位置 + 深度 × 射线方向 = 世界坐标</strong>（射线是顶点阶段算好、插值下来的）。</li>
+</ol>
+<blockquote>
+<p>📌 <strong>注意这里用的是 <code>LinearEyeDepth</code>（米），不是 <code>Linear01Depth</code>（<code>0~1</code>）</strong> —— 因为<strong>要乘射线</strong>，乘完必须得到"真实的世界距离"。13.3 讲过这个选型，13.2 才用 <code>01</code>。</p>
+</blockquote>
+<h3>第 4~5 行：<code>- 0.5</code> 这个动作，书里讲了但没说"为什么"</h3>
+<pre><code class="language-hlsl">float2 speed = _Time.y * float2(_FogXSpeed, _FogYSpeed);
+float noise = (tex2D(_NoiseTex, i.uv + speed).r - 0.5) * _NoiseAmount;
+</code></pre>
+<p>作者的说明（书页 308-309）：</p>
+<blockquote>
+<p>我们首先根据深度纹理来<strong>重建该像素在世界空间中的位置</strong>。然后，我们利用内置的 <code>_Time.y</code> 变量和 <code>_FogXSpeed</code>、<code>_FogYSpeed</code> 属性<strong>计算出当前噪声纹理的偏移量</strong>，并据此对噪声纹理进行采样，<strong>得到噪声值</strong>。我们把<strong>该值减去 0.5</strong>，再<strong>乘以控制噪声程度的属性 <code>_NoiseAmount</code></strong>，得到<strong>最终的噪声值</strong>。</p>
+</blockquote>
+<p><strong>"把该值减去 0.5"—— 这一步是全段最没道理、也最有道理的一步。我把它讲透：</strong></p>
+<p><strong>噪声纹理的值域是 <code>[0, 1]</code>。</strong> 如果你直接 <code>noise = tex2D(...).r</code>，然后 <code>1 + noise</code>：</p>
+<ul>
+<li><code>noise ∈ [0, 1]</code> → <code>1 + noise ∈ [1, 2]</code>；</li>
+<li><strong>所以雾浓度只会"变浓"（最多 2 倍），永远不会"变淡"。</strong></li>
+<li>结果：<strong>整片雾比原来更厚、更白，看起来像"雾霾加重"，而不是"斑驳"。</strong></li>
+</ul>
+<p><strong>减 0.5 之后：</strong></p>
+<ul>
+<li><code>noise ∈ [-0.5, 0.5]</code> → <code>1 + noise ∈ [0.5, 1.5]</code>；</li>
+<li><strong>有地方变浓（到 1.5 倍）、有地方变淡（到 0.5 倍）</strong>；</li>
+<li><strong>平均值还是 1 → 整体亮度不变，只是"有的地方厚、有的地方薄"。</strong></li>
+</ul>
+<blockquote>
+<p>🔥🔥 <strong>这就是"扰动（perturbation）"和"增益（gain）"的区别：</strong></p>
+<ul>
+<li><strong>不减 0.5 = 增益</strong>：整体变浓，你不想要；</li>
+<li><strong>减 0.5 = 有符号扰动</strong>：均值不变，只有"波动"，这才是"斑驳"。</li>
+</ul>
+<p><strong>"减 0.5"不是玄学，是"把 <code>[0,1]</code> 的随机数变成 <code>[-0.5,0.5]</code> 的</strong>零均值<strong>扰动"。</strong> <strong>任何"我要用它来扰动一个量、但不想改变这个量的平均值"的场合，都要先减掉中点。</strong></p>
+<p>📌 <strong>同样的动作，你在别处也见过</strong>：<strong>第 19 段（6.4 半兰伯特）的 <code>diff * 0.5 + 0.5</code>，是把 <code>[-1,1]</code> 映射到 <code>[0,1]</code>——正好是这个动作的反向。</strong> <strong>一个是"居中"，一个是"搬家"，都是为了让数值落在"合适的区间"。</strong></p>
+</blockquote>
+<h3>第 7~8 行：<code>saturate</code> 是必须的兜底</h3>
+<pre><code class="language-hlsl">float fogDensity = (_FogEnd - worldPos.y) / (_FogEnd - _FogStart);
+fogDensity = saturate(fogDensity * _FogDensity * (1 + noise));
+</code></pre>
+<p><strong>这个高度公式的语义（顺便澄清一个容易混的地方）：</strong></p>
+<table>
+<thead>
+<tr>
+<th><code>worldPos.y</code></th>
+<th><code>(_FogEnd - y) / (_FogEnd - _FogStart)</code></th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>= _FogStart</code>（起始高度，通常是地面）</td>
+<td><strong>1</strong></td>
+<td><strong>雾最浓</strong></td>
+</tr>
+<tr>
+<td>中间</td>
+<td><code>0~1</code></td>
+<td>渐变</td>
+</tr>
+<tr>
+<td><code>= _FogEnd</code>（终止高度）</td>
+<td><strong>0</strong></td>
+<td><strong>没有雾</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>所以这是"雾贴地、越往上越淡"</strong> —— <strong>符合物理直觉</strong>（雾是水汽，沉在低处）。</p>
+<blockquote>
+<p>💡 <strong>这里值得和 13.3 对照一下</strong>：<strong>同一条 <code>(max - x) / (max - min)</code> 的式子</strong>，用在<strong>高度</strong>上得到"低处浓"（✅ 对），用在<strong>距离</strong>上就变成"近处浓"（❌ 反了）。<strong>我在第 58 段点过 13.3 那个线性雾公式的方向问题。</strong></p>
+<p><strong>同一个公式、两种语义，一个对一个反</strong> —— <strong>这说明"公式本身没有对错，只有'你代入的变量是什么含义'"。</strong> 数学不会替你判断"雾该往哪边长"。</p>
+</blockquote>
+<p><strong><code>saturate</code> 为什么必须加？</strong></p>
+<ul>
+<li><code>fogDensity</code> 基础值在 <code>[0,1]</code>；</li>
+<li>乘 <code>_FogDensity</code>（脚本范围 <code>0.1~3.0</code>）→ 可能到 <code>3</code>；</li>
+<li>再乘 <code>(1 + noise)</code>（<code>0.5~1.5</code>）→ <strong>可能到 <code>4.5</code></strong>；</li>
+<li><strong>但 <code>lerp(a, b, 4.5)</code> 是"外插"</strong> —— 它会把 <code>b</code> 往"超过 <code>b</code>"的方向继续拉，<strong>颜色会爆掉</strong>（比如白色雾变成超白，或者 Alpha 溢出）。</li>
+</ul>
+<p><strong><code>saturate</code> 把混合系数压回 <code>[0,1]</code>，保证 <code>lerp</code> 永远是"两个颜色之间的插值"。</strong></p>
+<blockquote>
+<p>⚠️ <strong>这也解释了为什么 <code>_FogDensity</code> 的上限是 3.0 而不是不加限制</strong>：<strong>它得配合 <code>saturate</code> 用</strong> —— 超过 <code>1</code> 的部分其实被 <code>saturate</code> 吃掉了，但<strong>"乘 3 再 clamp"和"直接 clamp"效果不同</strong>（前者让"稍微有点高度的地方也变全雾"）。<strong>这是一个"用溢出换曲线形状"的技巧。</strong></p>
+</blockquote>
+<h3>第 10~11 行：<code>lerp</code> 混合雾色</h3>
+<pre><code class="language-hlsl">fixed4 finalColor = tex2D(_MainTex, i.uv);
+finalColor.rgb = lerp(finalColor.rgb, _FogColor.rgb, fogDensity);
+</code></pre>
+<p><strong><code>lerp(原色, 雾色, fogDensity)</code></strong> —— 第 13 章那个模板的最后一环。<strong>注意只改 <code>.rgb</code>，不动 <code>.a</code></strong>（后处理不需要改 alpha，除非是半透明输出）。</p>
+<hr>
+<h2>六、一个"少采一次"的对比：为什么雾只采一层，水采两层</h2>
+<p><strong>15.2 的水波用了两次采样（<code>+speed</code> / <code>-speed</code>），15.3 的雾只采一次。为什么？</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>水波</th>
+<th>雾</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>尺度假象</strong></td>
+<td><strong>细密、快速</strong>（波纹要"闪"）</td>
+<td><strong>大块、缓慢</strong>（雾要"飘"）</td>
+</tr>
+<tr>
+<td><strong>需要"干涉"吗</strong></td>
+<td>✅ 需要（波光粼粼来自两套波纹交错）</td>
+<td>❌ 不需要（雾只要"有团块"）</td>
+</tr>
+<tr>
+<td><strong>采样次数</strong></td>
+<td><strong>2</strong></td>
+<td><strong>1</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>同一个技巧，用不用取决于"你想要的尺度"。</strong> <strong>"双层滚动"是给"高频、要闪"的东西准备的</strong>（水、熔岩、能量流）；<strong>雾是"低频"，单层就够，而且更省。</strong></p>
+<p>📌 <strong>这也提示你一个优化方向</strong>：<strong>如果你觉得雾太"平"、不够缥缈，别急着加第二层</strong> —— <strong>先试试把噪声的 Tiling 调小（团块变大）、速度调慢</strong>。<strong>"层数"和"尺度"是两回事。</strong></p>
+</blockquote>
+<hr>
+<h2>七、15.4 扩展阅读：终于正面回答了"噪声从哪来"</h2>
+<p><strong>这是我上一段（第 63 段）点的那个"断点"，作者自己也知道，所以在 15.4 专门补了一节：</strong></p>
+<blockquote>
+<p>读者在阅读本章时，<strong>可能会有一个疑问：这些噪声纹理都是如何构建出来的？</strong> 这些噪声纹<strong>可以被认为是一种程序纹理（Procedure Texture），它们都是由计算机利用某些算法生成的。</strong></p>
+</blockquote>
+<p><strong>"程序纹理"四个字是关键</strong> —— 它<strong>不是画出来的，是算出来的</strong>。所以它能"无缝平铺"（因为算法本身是周期性的），也能"无限分辨率"（因为你可以随时算得更细）。</p>
+<p><strong>作者给了两种最常用的噪声：</strong></p>
+<blockquote>
+<p><strong>Perlin 噪声</strong>和 <strong>Worley 噪声</strong>是两种最常使用的噪声类型，例如我们在 <strong>15.3 节中使用的噪声纹理由 Perlin 噪声生成而来</strong>。</p>
+<p><strong>Perlin 噪声可以用于生成更自然的噪声纹理</strong>，而 <strong>Worley 噪声则通常用于模拟诸如石头、水、纸张等多孔噪声。</strong></p>
+</blockquote>
+<p><strong>两者的"长相"区别：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Perlin</th>
+<th>Worley（细胞噪声）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>结构</strong></td>
+<td><strong>平滑的"山丘/云"</strong>（梯度插值）</td>
+<td><strong>一堆"细胞"</strong>（每个点到最近特征点的距离）</td>
+</tr>
+<tr>
+<td><strong>典型用处</strong></td>
+<td><strong>云、雾、地形、水面</strong></td>
+<td><strong>石头、鳞片、纸张纤维、龟裂</strong></td>
+</tr>
+<tr>
+<td><strong>15.3 用的</strong></td>
+<td>✅ 就是它</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>为什么 Perlin 适合雾？</strong> 因为<strong>雾是"连续的、柔和的"</strong>，Perlin 正好是"平滑的随机"。<strong>Worley 有"硬边"</strong>（细胞壁），适合"有结构的东西"（石头裂纹）。</p>
+<p><strong>换句话说：你要"飘"的东西，用 Perlin；你要"长"的东西，用 Worley。</strong></p>
+</blockquote>
+<p><strong>作者还提到了"工具路线"和"学习路线"：</strong></p>
+<blockquote>
+<p>现代的图像编辑软件，如 Photoshop 等，往往提供了类似的功能或插件，以帮助美术人员生成需要的噪声纹理，但<strong>如果读者想要更加自由地控制噪声纹理的生成，可能就需要了解它们的生成原理</strong>。</p>
+<p>📌 <strong>"工具够用、原理自由"</strong> —— 这句话很实在。<strong>PS 能出图，但你没法"精确控制"</strong>（比如"我要 3 个八度的 Perlin、周期 64、无缝平铺"）。<strong>要那种控制，必须自己写或自己调算法。</strong></p>
+</blockquote>
+<p><strong>三条延伸链接（书里给的）：</strong></p>
+<ol>
+<li><strong>Perlin 噪声的讲解博客</strong>（flafla2.github.io）—— 作者说"找到一篇关于理解 Perlin 噪声的非常好的文章"；</li>
+<li><strong>Worley 1998 年的论文</strong> —— 细胞噪声的原始出处；</li>
+<li><strong>scrawkblog 的程序噪声系列</strong> —— "给出了很多程序噪声在 Unity 中的实现，并包含了实现源码"。</li>
+</ol>
+<blockquote>
+<p>🎯 <strong>第 3 条最有价值</strong>：<strong>"Unity 中的实现 + 源码"</strong> —— 你不需要从零推导，<strong>抄一份 <code>PerlinNoise</code> 的 C# 或 Shader 函数，就能在运行时生成噪声纹理</strong>（而不是"提前烘一张 png"）。<strong>这在"我要每局随机地形"的场合是必需的。</strong></p>
+</blockquote>
+<p><strong>15.5 参考文献只有一篇</strong>：<code>Worley S. A cellular texture basis function</code>（1996）—— <strong>就是 Worley 噪声的原始论文。</strong></p>
+<hr>
+<h2>八、第 15 章全景回望：噪声的三种介入，正好用完</h2>
+<p><strong>第 15 章到 15.5 参考文献结束，第八次没有本章小结</strong>（第 8~15 章连续八次）。按惯例，我补一个。</p>
+<h3>主线表：噪声到底"改了哪个数"</h3>
+<table>
+<thead>
+<tr>
+<th>节</th>
+<th>噪声决定什么</th>
+<th>代码落点</th>
+<th>建在哪个旧框架上</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>15.1 消融</strong></td>
+<td><strong>像素存不存在</strong></td>
+<td><code>clip(burn.r - _BurnAmount)</code></td>
+<td><strong>8.2 透明度测试</strong></td>
+</tr>
+<tr>
+<td><strong>15.2 水波</strong></td>
+<td><strong>法线朝哪</strong></td>
+<td><code>bump1 + bump2</code> → 反射/折射</td>
+<td><strong>10.2 反射折射 + 10.1.5 菲涅耳 + 11.2 滚动</strong></td>
+</tr>
+<tr>
+<td><strong>15.3 雾</strong></td>
+<td><strong>浓度多少</strong></td>
+<td><code>* (1 + noise)</code></td>
+<td><strong>13.3 全局雾</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>看这张表，你会发现"噪声能改的东西"只有三样：</strong></p>
+<ol>
+<li><strong>存亡</strong>（这个像素还要不要）—— <code>clip</code>；</li>
+<li><strong>方向</strong>（法线/UV 朝哪）—— 扰动；</li>
+<li><strong>强度</strong>（某个标量乘几）—— 乘系数。</li>
+</ol>
+<blockquote>
+<p>🎯 <strong>"存亡 / 方向 / 强度" —— 这三样就是"噪声能介入的全部维度"。</strong> 后面你遇到任何"加噪声"的效果，先问一句：<strong>"它改的是这三样里的哪一样？"</strong> 想清了，实现路径就出来了。</p>
+<p><strong>举例验证：</strong><br>
+- <strong>锈迹/污渍</strong>：改"存亡"（<code>if (noise &gt; t) 用锈色</code>）→ 其实也是"改颜色"，属于"选择"；<br>
+- <strong>地形起伏</strong>：改"位置"（顶点位移，第 11 章）→ 是一种"方向/强度"的混合；<br>
+- <strong>火焰/云</strong>：改"颜色"（<code>lerp(黄, 红, noise)</code>）→ 改"强度"；<br>
+- <strong>焦散（caustics）</strong>：改"亮度"→ 改"强度"。</p>
+<p><strong>"改颜色"其实是"强度"和"存亡"之间的第四种</strong>，但<strong>它的实现永远是"采噪声 → 当权重去 lerp"</strong> —— 也就是第 14 章那个"纹理当查找表"。</p>
+</blockquote>
+<h3>三个共同点</h3>
+<p><strong>① 都只是"用纹理改一个数"。</strong></p>
+<ul>
+<li>15.1：<code>burn.r</code> 改"存亡"；</li>
+<li>15.2：<code>bump</code> 改"法线"；</li>
+<li>15.3：<code>noise</code> 改"浓度"。</li>
+</ul>
+<p><strong>没有一处是"新原理"，全都是"采一张图，拿它当一个数用"。</strong></p>
+<p><strong>② 都建在旧框架上，而且作者明说了。</strong></p>
+<ul>
+<li>15.1：<code>透明度测试</code>（8.2）+ <code>ShadowCaster</code>（9.4.5 / 11.3）；</li>
+<li>15.2：<code>玻璃</code>（10.2.2）+ <code>菲涅耳</code>（10.1.5）；</li>
+<li>15.3：<code>全局雾</code>（13.3）。</li>
+</ul>
+<blockquote>
+<p>🎯 <strong>和第 14 章一模一样：本章 0 行"新发明"，全是"重新焊接旧零件"。</strong> <strong>这已经是本书的固定套路了 —— 第 14、15 两章都在演示"零件复用"。</strong></p>
+</blockquote>
+<p><strong>③ 效果好坏，一半取决于"那张图"。</strong></p>
+<ul>
+<li>15.1："要想得到好的消融效果，也需要美术人员提供合适的噪声纹理来配合"；</li>
+<li>15.2：<code>Water_Noise.png</code> → <code>Create from grayscale</code> → 法线；</li>
+<li>15.3：<code>Fog_Noise.jpg</code>（Perlin）。</li>
+</ul>
+<p><strong>同一份 Shader，换一张噪声图，效果天差地别。</strong> <strong>这是"资产驱动"的效果类型。</strong></p>
+<h3>第 15 章五条最该画横线的</h3>
+<ol>
+<li><strong><code>clip(噪声 - 阈值)</code> = 用噪声顶替 alpha</strong> —— 一张静态图 + 一个滑条 = 火焰蔓延。</li>
+<li><strong>会挖洞就必须 <code>Cull Off</code></strong> —— 否则洞是"假洞"。</li>
+<li><strong><code>- 0.5</code> 把 <code>[0,1]</code> 变成零均值扰动</strong> —— 不减就只会"变浓"，不会"斑驳"。</li>
+<li><strong><code>0</code> 在乘法里天然是"关闭"，在加法/<code>smoothstep</code> 里必须用 <code>step</code> 兜底。</strong> （14.1 的 <code>_SpecularScale</code>、15.1 的 <code>_BurnAmount</code> 都栽过。）</li>
+<li><strong>噪声只改三样：存亡 / 方向 / 强度。</strong> 想清是哪样，实现就出来了。</li>
+</ol>
+<h3>噪声的"颗粒感"来自哪（补一条书里没直说的）</h3>
+<p><strong>图 15.2 / 15.5 / 15.7 那三张噪声，都有一个共同特征：有大块、也有小块。</strong></p>
+<p>这叫 <strong>分形噪声（fractional Brownian motion，<code>fbm</code>）</strong>：</p>
+<pre><code>noise = 0
+amplitude = 1
+frequency = 1
+for i in 0..octaves:
+    noise += amplitude * perlin(p * frequency)
+    amplitude *= 0.5      // 每一层更弱
+    frequency *= 2        // 每一层更细
+</code></pre>
+<p><strong>"大块定形状、小块定细节"</strong> —— <strong>一次 Perlin 只有一种尺度（看起来像"模糊的斑"），叠 4~6 次才有"云的质感"。</strong></p>
+<blockquote>
+<p>📌 <strong>这就是为什么"随手一张 PS 云彩"往往比"单层 Perlin"好看</strong> —— 因为 PS 的云彩滤镜<strong>内部就是 fbm</strong>。<strong>你做程序化噪声时，如果觉得"太假、太规则"，第一件事就是加"八度（octave）"。</strong></p>
+</blockquote>
+<hr>
+<h2>九、第 16 章预告：从"做什么"转向"怎么快"</h2>
+<p><strong>翻过 309 页，第 16 章《Unity 中的渲染优化技术》的章首第一句，是一句名言：</strong></p>
+<blockquote>
+<p><strong>程序优化的第一条准则：不要优化。程序优化的第二条准则（仅针对专家！）：不要优化。</strong><br>
+—— Michael A. Jackson</p>
+<p>在进行程序优化的时候，人们经常会引用英国的计算机科学家 Michael A. Jackson 在 1988 年的优化准则。Jackson 是想借此强调，<strong>对问题认识不清以及过度优化往往会让事情变得更加复杂，产生更多的程序错误</strong>。</p>
+</blockquote>
+<p><strong>但紧接着作者自己反驳了这句话：</strong></p>
+<blockquote>
+<p>然而，如果我们在游戏开发过程中<strong>从来都没有考虑优化</strong>，那么结果往往是<strong>惨不忍睹</strong>的。一个正确的做法是，<strong>从一开始就把优化当成是游戏设计中的一部分</strong>。</p>
+</blockquote>
+<p><strong>然后他说了一句对移动端开发者极其重要的话：</strong></p>
+<blockquote>
+<p>和 PC 相比，<strong>移动设备上的 GPU 有着完全不同的架构设计，它能使用的带宽、功能和其他资源都非常有限</strong>。这要求我们需要<strong>时刻把优化谨记在心</strong>，才可以避免<strong>等到项目完成时才发现游戏根本无法在移动设备上流畅运行</strong>的结果。</p>
+</blockquote>
+<p><strong>这就是第 16 章的主题：</strong></p>
+<blockquote>
+<p>在本章，我们将会阐述一些 Unity 中常见的优化技术。这些优化技术都是<strong>和渲染相关的</strong>，例如，<strong>使用批处理、LOD（Level of Detail）技术</strong>等。</p>
+</blockquote>
+<p><strong>而且作者还提了一个"不是程序员能单独完成"的点：</strong></p>
+<blockquote>
+<p>在开始学习之前，我们希望读者能够理解，<strong>游戏优化不仅是程序员的工作，更需要美工人员在游戏的美术上进行一定的权衡</strong>，例如，<strong>避免使用全屏的屏幕特效</strong>，避免使用<strong>计算复杂的 shader</strong>，减少<strong>透明混合造成的 overdraw</strong> 等。也就是说，<strong>这是由程序员和美工人员等各个部分人员共同参与的工作</strong>。</p>
+</blockquote>
+<p><strong>16.1 已经开讲了：移动平台的特点</strong> —— PowerVR 的 <strong>TBDR（基于瓦片的延迟渲染）</strong>、Adreno/Mali 的 <strong>Early-Z</strong>、Tegra 的传统架构。</p>
+<blockquote>
+<p>🎯 <strong>第 16 章是全书唯一一节"不讲效果、只讲速度"的章节。</strong> <strong>前面 15 章都在问"我能不能做出这个效果"，第 16 章要问的是"这个效果我能不能在手机上跑起来"。</strong></p>
+<p><strong>而这个问题的答案，往往不在 Shader 里，在"你选了什么架构、你怎么组织 DrawCall、你有没有 overdraw"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>15.3 的改动只有三行</strong>：<strong>算 <code>speed</code> → 采噪声、减 0.5、乘 <code>_NoiseAmount</code> → 把 <code>(1 + noise)</code> 乘进 <code>fogDensity</code>。</strong> <strong>13.3 的深度重建、视锥射线、<code>Blit</code>、脚本结构，一个字符都没变。</strong></li>
+<li>🔥🔥 <strong>这就是"框架复用"</strong>：<strong>第 13 章之所以要先讲"深度重建世界坐标"，是因为雾、SSAO、水面、边缘检测、体积光……全是"重建位置 → 算一个数 → 用这个数做点什么"的同一个模板。</strong> <strong>学会一次，后面十几节都是"换这个数怎么算"。</strong></li>
+<li>📌 <strong>为什么 15.3 要"2 立方 + 2 球"</strong>：<strong>一个物体看不出"雾随距离怎么变"；四个远近高低不同，才能看出"近清远糊、高处露、低处埋"。</strong> <strong>球看曲面过渡、立方看平面均匀。</strong> <strong>场景是为"能暴露问题"设计的。</strong></li>
+<li>📌 <strong>三个"懒加载属性"（<code>material</code>/<code>camera</code>/<code>cameraTransform</code>）是 12.1 <code>PostEffectsBase</code> 的原件</strong> —— <strong>只在真要用时才 <code>GetComponent</code>，并自己缓存自己</strong>。<strong>"看起来绕、其实省"。</strong></li>
+<li>🎯🔥 <strong><code>noiseAmount = 0</code> 就退化成 13.3 的均匀雾</strong> —— <strong>"一个参数归零就回到旧效果"是极好的 API 习惯</strong>（不破坏旧行为，美术可从 0 慢慢加）。</li>
+<li>🔥🔥 <strong>关键对照：<code>0 = 关闭</code>在"乘法"里天然成立，在"加法/阈值"里不成立</strong> —— <strong>14.1 的 <code>_SpecularScale</code>、15.1 的 <code>_BurnAmount</code> 都要 <code>step</code> 兜底</strong>；<strong>15.3 的 <code>_NoiseAmount</code> 是 <code>1 + 0 = 1</code>，乘 1 不变，天生安全。</strong> <strong>这一条把三节串起来了。</strong></li>
+<li>📌 <strong><code>OnEnable</code> 里 <code>depthTextureMode |= DepthTextureMode.Depth</code></strong>：<strong>要读深度必须先"申请"</strong>；<strong>用 <code>|=</code> 不覆盖别人已申请的模式。</strong></li>
+<li>⚠️🔥 <strong><code>_FrustumCornersRay</code> 没在 <code>Properties</code> 里，却能 <code>SetMatrix</code></strong> —— <strong><code>Properties</code> 的唯一作用是"让美术能在面板上调"，脚本传值和它没关系。</strong> <strong>推论：只由脚本算、不需要人调的参数，就别塞进 <code>Properties</code></strong>（否则面板上一堆"改了没用"的格子）。</li>
+<li>📌 <strong><code>CGINCLUDE</code> 在"单 Pass"时什么也没省</strong> —— 只是保持和 12.4/13.x 的风格统一。<strong>看到"多余的抽象"要知道它多余在哪。</strong></li>
+<li>🔥 <strong><code>Fallback Off</code> 是 <code>Fallback</code> 的"第二副面孔"</strong>：<strong>14.1/15.1 用 <code>Fallback "Diffuse"</code> 是"借 <code>ShadowCaster</code>"；15.3 用 <code>Off</code> 是"后处理什么都不借，明确关掉"。</strong> <strong>同一个关键字，一个"我需要借"、一个"我不借"，都要有理由。</strong></li>
+<li>📌 <strong><code>LinearEyeDepth</code> 而不是 <code>Linear01Depth</code></strong> —— <strong>因为要乘射线，必须得到"真实的米"</strong>；<code>01</code> 是 13.2 算速度用的。</li>
+<li>🔥🔥 <strong><code>- 0.5</code> 是"扰动"和"增益"的分界线</strong>：<strong>不减 → <code>1 + noise ∈ [1,2]</code> → 雾只会"变浓"（像雾霾加重）</strong>；<strong>减了 → <code>1 + noise ∈ [0.5,1.5]</code> → 均值仍是 1，有浓有淡 → 才是"斑驳"。</strong> <strong>"把 <code>[0,1]</code> 的随机数变成零均值扰动"——这是通用手法。</strong></li>
+<li>📌 <strong>对照第 19 段的 <code>diff * 0.5 + 0.5</code></strong>：<strong>那是"把 <code>[-1,1]</code> 搬到 <code>[0,1]</code>"（搬家），这里是"把 <code>[0,1]</code> 挪到 <code>[-0.5,0.5]</code>"（居中）</strong> —— <strong>同一个 0.5，两个方向，都是"让数值落在合适区间"。</strong></li>
+<li>💡 <strong>15.3 的高度公式是对的（<code>FogStart</code> 处 <code>f=1</code> 最浓、<code>FogEnd</code> 处 <code>f=0</code>），即"雾贴地、越上越淡"</strong> —— 而<strong>同一条 <code>(max-x)/(max-min)</code> 用在 13.3 的"距离雾"上就变成"近处浓"（反了，第 58 段点过）。</strong> <strong>同一个公式、两种语义，一个对一个反 —— 数学不会替你判断"雾该往哪边长"。</strong></li>
+<li>⚠️ <strong><code>saturate</code> 是必须的兜底</strong>：<strong><code>fogDensity × 3 × 1.5 = 4.5</code>，而 <code>lerp(a, b, 4.5)</code> 是"外插"</strong> → <strong>颜色爆掉</strong>。<strong><code>saturate</code> 把系数压回 <code>[0,1]</code>，保证永远是"两色之间的插值"。</strong></li>
+<li>📌 <strong><code>_FogDensity</code> 上限 3.0 是"配合 <code>saturate</code> 用"的</strong> —— <strong>"乘 3 再 clamp"和"直接 clamp"形状不同</strong>（前者让"稍有点高度的地方也变全雾"），<strong>是"用溢出换曲线形状"。</strong></li>
+<li>📌 <strong>雾只采一次、水采两次，因为"尺度"不同</strong>：<strong>水要"高频、要闪" → 双层滚动造干涉；雾是"低频、要飘" → 单层够、更省。</strong> <strong>"层数"和"尺度"是两回事：觉得雾太平，先调 Tiling 和速度，别急着加第二层。</strong></li>
+<li>🔥 <strong>15.4 正式回答了"噪声从哪来"</strong>（回应我上一段点的断点）：<strong>噪声是"程序纹理"（算出来的，不是画的）→ 所以能无缝平铺、能无限分辨率。</strong></li>
+<li>🎯 <strong>Perlin vs Worley 一句话分工</strong>：<strong>"要飘的东西用 Perlin（云/雾/地形），要长东西的用 Worley（石头/鳞片/纸纤维/龟裂）。"</strong> <strong>Perlin 平滑无硬边，Worley 有细胞壁。</strong></li>
+<li>📌 <strong>"工具够用、原理自由"</strong> —— <strong>PS 能出图，但没法精确控制"3 个八度、周期 64、无缝平铺"；要那种控制必须自己写。</strong> <strong>书里给的 scrawkblog 系列（Unity 实现 + 源码）最实用</strong>：抄一份就能"运行时生成"，用于"每局随机地形"。</li>
+<li>🎯🔥 <strong>第 15 章的全景：噪声只改三样 —— 存亡 / 方向 / 强度。</strong> <strong>15.1 <code>clip</code>（存亡）、15.2 法线（方向）、15.3 乘系数（强度）。</strong> <strong>"这三样就是噪声能介入的全部维度"</strong> —— 以后遇到任何"加噪声"的效果，先问"它改的是哪一样"。</li>
+<li>🎯 <strong>三个共同点</strong>：<strong>① 都只是"采一张图、拿它当一个数用"，没有新原理</strong>；<strong>② 全建在旧框架上（8.2 透明度测试 / 10.2 玻璃 + 10.1.5 菲涅耳 / 13.3 雾），作者明说了</strong>；<strong>③ 效果好坏一半取决于"那张图"（资产驱动）。</strong> <strong>第 14、15 两章都在演示"零件复用"。</strong></li>
+<li>📌 <strong>第 15 章第八次没有本章小结</strong>（第 8~15 章连续八次）—— <strong>"章末全景回望"已成本笔记的固定结构。</strong></li>
+<li>🔥 <strong>补一条书里没直说的："颗粒感"来自 fbm（分形叠加）</strong> —— <strong>一次 Perlin 只有一种尺度（像模糊的斑），叠 4~6 个八度（每层幅度减半、频率翻倍）才有"云的质感"。</strong> <strong>觉得"太假、太规则"，第一件事就是加八度。</strong> <strong>PS 云彩滤镜内部就是 fbm，所以它往往比单层 Perlin 好看。</strong></li>
+<li>🎯 <strong>第 16 章是全书唯一"不讲效果、只讲速度"的章节</strong> —— <strong>前面 15 章问"我能不能做出这个效果"，第 16 章问"这个效果我能不能在手机上跑起来"。</strong> <strong>而答案往往不在 Shader 里，在"架构选择、DrawCall 组织、overdraw"。</strong></li>
+<li>📌 <strong>第 16 章章首那句 Jackson 名言（"不要优化"）和作者的反驳（"从头就把优化当设计的一部分"）</strong> —— <strong>两句都对：反对的是"无目的的过早优化"，不是"有目的的架构意识"。</strong></li>
+<li><strong>下一段（16.1 移动平台的特点）预告</strong>：<strong>PowerVR 的 TBDR（把画面切成瓦片、硬件找出可见片元、只对可见片元跑片元着色器）</strong>、<strong>Adreno/Mali 的 Early-Z</strong>、<strong>Tegra 的传统架构</strong> —— <strong>同一份 Shader，在不同芯片上"贵"的地方完全不同；而 Android 的硬件碎片化让这件事更难。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_64.html" rel="noopener noreferrer">上一篇：噪声水波、法线与菲涅耳</a>　·　<a href="posts-draft_unity_shader_66.html" rel="noopener noreferrer">下一篇：移动平台的渲染瓶颈</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_66.html">‹ <!-- -->Unity Shader 入门精要 · 66｜移动平台的渲染瓶颈</a><a href="posts-draft_unity_shader_64.html">Unity Shader 入门精要 · 64｜噪声水波、法线与菲涅耳<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,244 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 40｜菲涅耳的实现与渲染纹理 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_40"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 40｜菲涅耳的实现与渲染纹理</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 40 段 · 原书第 10 章《高级纹理》</p>
+<h2>10.1.5（续）菲涅耳反射的实现</h2>
+<blockquote>
+<p>（3）新建一个材质，本书资源中该材质名为 <strong>FresnelMat</strong>，把材质赋给第 2 步中创建的 Teapot 模型。<br>
+（4）新建一个 Unity Shader，本书资源中该 Unity Shader 名为 <strong>Chapter10-Fresnel</strong>。把 Chapter10-Fresnel 赋给第 3 步中创建的材质。</p>
+</blockquote>
+<h3>属性</h3>
+<blockquote>
+<p>（1）首先，我们在 Properties 语义块中声明了用于调整菲涅耳反射的属性以及反射使用的 Cubemap：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1, 1, 1, 1)
+    _FresnelScale ("Fresnel Scale", Range(0, 1)) = 0.5
+    _Cubemap ("Reflection Cubemap", Cube) = "_Skybox" {}
+}
+</code></pre>
+<p>📌 <strong>注意这次的属性"少了两个"</strong>——<strong>没有 <code>_ReflectColor</code>、没有 <code>_ReflectAmount</code></strong>：</p>
+<blockquote>
+<p><strong>因为菲涅耳版本里，"反射多少"不是由滑条决定的，是由 <code>(1 - v·n)^5</code> 这个公式算出来的。</strong><br>
+<strong><code>_FresnelScale</code> 顶替了 <code>F0</code></strong>（<strong>垂直入射时的反射率</strong>），<strong>它只决定"正对着看时反多少"，剩下的交给视角。</strong><br>
+📌 <strong>这就是</strong>为什么反射版本有 5 个属性、菲涅耳版本只有 3 个<strong>——</strong>一个靠"手调"，一个靠"物理"**。</p>
+</blockquote>
+<h3>顶点着色器</h3>
+<blockquote>
+<p>（2）在顶点着色器中计算世界空间下的法线方向、视角方向和反射方向：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.worldNormal = mul(v.normal, (float3x3)_World2Object);
+
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+
+    o.worldViewDir = UnityWorldSpaceViewDir(o.worldPos);
+
+    o.worldRefl = reflect(-o.worldViewDir, o.worldNormal);
+
+    TRANSFER_SHADOW(o);
+
+    return o;
+}
+</code></pre>
+<p>🔥 <strong><code>mul(v.normal, (float3x3)_World2Object)</code> 这一行，是"法线变换"最经典的 Unity 4/5 写法，值得单独讲一次</strong>（<strong>第 15 段讲过原理，这里终于看到它在真实代码里的样子</strong>）：</p>
+<blockquote>
+<p><strong>为什么法线不能直接 <code>mul(_Object2World, normal)</code>？</strong> 因为<strong>法线是"垂直于表面的方向"，不是"物体上的一个点"</strong>；<strong>当物体被"非等比缩放"（比如压扁成饼）时，法线会"歪向错误的方向"</strong>。<br>
+<strong>正确做法是用"世界→物体矩阵的转置"</strong>，<strong>即"逆矩阵的转置"</strong>——<strong>它能保证"变换后仍然垂直于表面"</strong>。<br>
+📌 <strong>而 <code>mul(v, M)</code> 在 HLSL 里等价于 <code>Mᵀ · v</code></strong> ——<strong>所以 <code>mul(v.normal, (float3x3)_World2Object)</code> 恰好就是 <code>(世界→物体)ᵀ × normal</code> = "逆矩阵的转置 × normal"</strong>。<strong>一行代码，把转置藏进去了。</strong><br>
+⚠️ <strong>新版本 Unity 里应该写 <code>UnityObjectToWorldNormal(v.normal)</code></strong>（<strong>它内部做了同样的事，还顺手归一化了</strong>）——<strong>书里这个写法是"考古价值大于实用价值"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>还要注意：这一行没有 <code>normalize</code></strong>：</p>
+<blockquote>
+<p><strong><code>worldNormal</code> 此时长度不保证是 1</strong>（<strong>因为变换矩阵可能带缩放</strong>）。<br>
+<strong>但这个"不归一化"是安全的</strong>，<strong>因为</strong>：<br>
+<strong>① 后面 <code>reflect(-worldViewDir, worldNormal)</code> 只关心方向</strong>（<strong>上一段说过 <code>reflect</code> 是线性的，长度不影响方向</strong>）；<br>
+<strong>② 片元着色器里第一行就是 <code>normalize(i.worldNormal)</code></strong>（<strong>真正参与 <code>dot</code> 的时候已经归一化了</strong>）。<br>
+📌 <strong>所以这不是"漏了"，是"知道哪里不需要"。</strong> <strong>但这种写法很"脆"——你一旦在中间提前用了 <code>worldNormal</code> 做点积，就会踩坑。</strong></p>
+</blockquote>
+<h3>片元着色器</h3>
+<blockquote>
+<p>（3）在片元着色器中计算菲涅耳反射，并使用结果值混合漫反射光照和反射光照：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+    fixed3 worldViewDir = normalize(i.worldViewDir);
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+    fixed3 reflection = texCUBE(_Cubemap, i.worldRefl).rgb;
+
+    fixed fresnel = _FresnelScale + (1 - _FresnelScale) * pow(1 - dot(worldViewDir, worldNormal), 5);
+
+    fixed3 diffuse = _LightColor0.rgb * _Color.rgb * max(0, dot(worldNormal, worldLightDir));
+
+    fixed3 color = ambient + lerp(diffuse, reflection, saturate(fresnel)) * atten;
+
+    return fixed4(color, 1.0);
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们使用 Schlick 菲涅耳近似等式来计算 fresnel 变量，并使用它来混合漫反射光照和反射光照。</strong><br>
+<strong>一些实现也会直接把 fresnel 和反射光照相乘后叠加到漫反射光照上，模拟边缘光照的效果。</strong></p>
+</blockquote>
+<p>🔥 <strong>那一行菲涅耳公式，我逐项拆开，跟上一段的数学对上号</strong>：</p>
+<pre><code class="language-hlsl">fixed fresnel = _FresnelScale + (1 - _FresnelScale) * pow(1 - dot(worldViewDir, worldNormal), 5);
+</code></pre>
+<blockquote>
+<p><strong><code>_FresnelScale</code> = F₀</strong>（<strong>正对着看时的反射率</strong>）。<br>
+<strong><code>dot(worldViewDir, worldNormal)</code> = <code>v·n</code></strong>（<strong>视线和法线的夹角余弦</strong>）。<br>
+<strong><code>1 - v·n</code></strong>（<strong>夹角越大，这个值越大</strong>）。<br>
+<strong><code>pow(..., 5)</code></strong>（<strong>让它"在真正斜的时候才突然变强"</strong>）。<br>
+<strong><code>F₀ + (1 - F₀) × 那个值</code></strong>（<strong>从 F₀ 一路升到 1</strong>）。<br>
+📌 <strong>所以整个表达式在说</strong>：<strong>正视时反射率 = F₀；越斜越接近 1（全反射）。</strong> <strong>完美对应上一段那句"越斜越像镜子"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>为什么外面还要包一个 <code>saturate</code>？</strong> 这个细节原书没解释，但值得说：</p>
+<blockquote>
+<p><strong>按数学推导，<code>F₀ ∈ [0,1]</code> 时结果本来就在 <code>[0,1]</code> 内</strong>，<strong>所以 <code>saturate</code> 是"理论上多余"的。</strong><br>
+<strong>但它是"防御性写法"</strong>：<br>
+<strong>① 万一 <code>dot(v,n)</code> 因为浮点误差略微超过 1</strong>，<code>1 - dot</code> 会变成负数，<strong><code>pow(负数, 5)</code> 在某些平台上会返回 NaN 或者怪值</strong>；<br>
+<strong>② 万一你手贱把 <code>_FresnelScale</code> 调到 1 以上</strong>（<strong><code>Range(0,1)</code> 只是面板限制，代码可以绕过</strong>），<strong>结果就会超过 1</strong>。<br>
+📌 <strong><code>saturate</code> 就是"把结果夹回 0~1"</strong>——<strong>在这种"数值可能越界"的场合，加一个几乎不花钱、但能防"画面出现色块/NaN"的保护，是很划算的。</strong></p>
+<p>保存后返回场景，在材质面板中把 <strong>Cubemap_0</strong> 拖曳到 <strong>Cubemap</strong> 属性中，并调整其他参数，即可得到类似图 10.10 中的效果。<br>
+<strong>当我们把 <code>_FresnelScale</code> 调节到 1 时，物体将完全反射 Cubemap 中的图像；当 <code>_FresnelScale</code> 为 0 时，则是一个具有边缘光照效果的漫反射物体。</strong></p>
+</blockquote>
+<p>🔥 <strong>这两个极值，正好把公式"验算"了一遍，可以当成自检手段</strong>：</p>
+<p><strong><code>_FresnelScale = 1</code></strong>：</p>
+<blockquote>
+<p><code>fresnel = 1 + (1-1) × x = 1</code> → <strong><code>lerp(diffuse, reflection, 1) = reflection</code></strong> → <strong>完全反射</strong>，<strong>像一个完美的镜面球</strong>。<br>
+📌 <strong>物理含义</strong>：<strong>F₀=1 表示"垂直入射也全反射"</strong> —— <strong>这在现实里只有"理想导体/完美镜面"才有</strong>（<strong>金属的 F₀ 接近 1</strong>）。</p>
+</blockquote>
+<p><strong><code>_FresnelScale = 0</code></strong>：</p>
+<blockquote>
+<p><code>fresnel = 0 + 1 × (1 - v·n)^5 = (1 - v·n)^5</code> → <strong><code>lerp(diffuse, reflection, fresnel)</code></strong> → <strong>正中间 <code>fresnel≈0</code>（纯漫反射），边缘 <code>fresnel≈1</code>（纯反射）</strong>。<br>
+📌 <strong>这就是那个"边缘光照效果"</strong>——<strong>物体边缘一圈亮边，中间是本色</strong>。<strong>很像"轮廓光/费涅耳描边"。</strong></p>
+</blockquote>
+<p>🎯 <strong>顺便说那个"另一种实现"（作者提了一句没展开）</strong>：</p>
+<blockquote>
+<p><strong><code>lerp(diffuse, reflection, fresnel)</code></strong> = <strong>"在漫反射和反射之间插值"</strong>（<strong>书里的做法，物理上更接近"能量分配"</strong>）。<br>
+<strong><code>diffuse + reflection * fresnel</code></strong> = <strong>"在漫反射上叠加一层反射"</strong>（<strong>作者说的"边缘光照"做法</strong>）。<br>
+📌 <strong>区别在于"总能量"</strong>：<strong><code>lerp</code> 是"此消彼长"（反射多了，漫反射就少了）；<code>+</code> 是"只增不减"（边缘会越来越亮，甚至过曝）。</strong><br>
+<strong>想要"物理一点"用 <code>lerp</code>，想要"边缘发光感"用 <code>+</code>。</strong></p>
+<p>我们还会在 <strong>15.2</strong> 节中使用菲涅耳反射来混合反射和折射光照，以此来模拟一个简单的水面效果。</p>
+</blockquote>
+<p>📌 <strong>这句"15.2 节会用它做水面"，是全书最好的"知识回收"预告之一</strong>：</p>
+<blockquote>
+<p><strong>水面 = 菲涅耳混合（反射 + 折射）</strong>：<br>
+<strong>低头看 → 菲涅耳弱 → 主要看到折射（水底的鱼）</strong>；<br>
+<strong>抬头看 → 菲涅耳强 → 主要看到反射（天空的倒影）</strong>。<br>
+🎯 <strong>前面那个"湖边低头/抬头"的例子，到这里才真正"变成代码"</strong>——<strong>所以你读到 15.2 的时候，会觉得"原来是这两个东西拼起来的"。</strong></p>
+</blockquote>
+<hr>
+<h2>10.1 环境映射四件套：收官小结</h2>
+<p>📌 <strong>到这儿，10.1 全部讲完了。我把"四件套"整理成一张表，方便你以后查</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>效果</th>
+<th>核心算式</th>
+<th>关键属性</th>
+<th>观感</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>天空盒</strong></td>
+<td><strong>就是一个 Cubemap 贴在内壁上</strong></td>
+<td><code>Tint Color</code> / <code>Exposure</code> / <code>Rotation</code></td>
+<td><strong>背景</strong></td>
+</tr>
+<tr>
+<td><strong>反射</strong></td>
+<td><code>texCUBE(_Cubemap, reflect(-V, N))</code></td>
+<td><code>_ReflectAmount</code></td>
+<td><strong>镀金属</strong></td>
+</tr>
+<tr>
+<td><strong>折射</strong></td>
+<td><code>texCUBE(_Cubemap, refract(-V, N, ratio))</code></td>
+<td><code>_RefractRatio</code></td>
+<td><strong>玻璃/水</strong></td>
+</tr>
+<tr>
+<td><strong>菲涅耳</strong></td>
+<td><code>F₀ + (1-F₀)(1-v·n)^5</code></td>
+<td><code>_FresnelScale</code></td>
+<td><strong>边缘亮、中间透</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>它们其实是"同一个套路"的四种变体</strong>：</p>
+<blockquote>
+<p><strong>都拿一个 Cubemap 当"环境快照"</strong>；<br>
+<strong>都算一个"方向"（反射方向 / 折射方向 / 视线方向）</strong>；<br>
+<strong>都用 <code>texCUBE</code> 去查</strong>；<br>
+<strong>区别只在"查哪个方向"和"查完怎么用"。</strong><br>
+📌 <strong>所以 10.1 真正的知识点只有两个</strong>：<strong>Cubemap 怎么采样（用方向）</strong> + <strong>环境映射的几种"方向"怎么算</strong>。<strong>剩下的都是"配方"。</strong></p>
+</blockquote>
+<hr>
+<h2>10.2 渲染纹理：把"渲染结果"当贴图用</h2>
+<blockquote>
+<p>在之前的学习中，<strong>一个摄像机的渲染结果会输出到颜色缓冲中，并显示到我们的屏幕上。</strong><br>
+<strong>现代的 GPU 允许我们把整个三维场景渲染到一个中间缓冲中，即渲染目标纹理（Render Target Texture, RTT）</strong>，而不是传统的帧缓冲或后备缓冲（back buffer）。<br>
+<strong>与之相关的是多重渲染目标（Multiple Render Target, MRT），这种技术指的是 GPU 允许我们把场景同时渲染到多个渲染目标纹理中，而不再需要为每个渲染目标纹理单独渲染完整的场景。延迟渲染就是使用多重渲染目标的一个应用。</strong></p>
+</blockquote>
+<p>🔥 <strong>"RTT（渲染目标纹理）"这个词，其实就是"渲染不往屏幕上画，往一张贴图上画"</strong>：</p>
+<blockquote>
+<p><strong>正常流程</strong>：<strong>场景 → 屏幕</strong>。<br>
+<strong>RTT 流程</strong>：<strong>场景 → 一张贴图 → （你可以拿这张贴图做任何事）</strong>。<br>
+📌 <strong>这一句话，就是"镜子、监控屏、后处理、地板倒影、小地图"全部效果的共同地基。</strong><br>
+🎯 <strong>而 MRT 是"一次画到好几张贴图上"</strong>——<strong>第 32 段讲延迟渲染时那个 G-buffer（RT0~RT3），就是 MRT 的典型应用</strong>。<strong>知识又接上了。</strong></p>
+<p><strong>Unity 为渲染目标纹理定义了一种专门的纹理类型——渲染纹理（Render Texture）。</strong><br>
+<strong>在 Unity 中使用渲染纹理通常有两种方式：</strong><br>
+<strong>一种方式是在 Project 目录下创建一个渲染纹理，然后把某个摄像机的渲染目标设置成该渲染纹理，这样一来该摄像机的渲染结果就会实时更新到渲染纹理中，而不会显示在屏幕上。使用这种方法，我们还可以选择渲染纹理的分辨率、滤波模式等纹理属性。</strong><br>
+<strong>另一种方式是在屏幕后处理时使用 GrabPass 命令或 OnRenderImage 函数来获取当前屏幕图像，Unity 会把该屏幕图像放到一张和屏幕分辨率等同的渲染纹理中，下面我们可以在自定义的 Pass 中把它们当成普通的纹理来处理，从而实现各种屏幕特效。</strong><br>
+我们将依次学习这两种方法在 Unity 中的实现（<strong>OnRenderImage 函数会在第 12 章中讲到</strong>）。</p>
+</blockquote>
+<p>📌 <strong>两种方式的区别，用一句大白话说</strong>：</p>
+<blockquote>
+<p><strong>第一种（摄像机目标 RT）</strong>：<strong>"我专门派一台摄像机去拍，拍到的东西不给观众看，存成一张图。"</strong> → <strong>做镜子、做监控屏、做角色预览</strong>。<br>
+<strong>第二种（GrabPass / OnRenderImage）</strong>：<strong>"把'观众当前看到的画面'整张抓下来，当成贴图再加工。"</strong> → <strong>做模糊、做描边、做扭曲特效</strong>。<br>
+🎯 <strong>一个"拍新的"，一个"抓现有的"</strong>——<strong>这是理解后面所有特效的分水岭。</strong></p>
+</blockquote>
+<h3>10.2.1 镜子效果的准备工作</h3>
+<blockquote>
+<p>在本节中，我们将学习如何使用渲染纹理来模拟镜子效果。学习完本节后，我们可以得到类似图 10.11 中的效果。</p>
+<p>为此，我们需要做如下准备工作。<br>
+（1）新建一个场景 <strong>Scene_10_2_1</strong>，<strong>去掉场景中的天空盒子</strong>。<br>
+（2）新建一个材质 <strong>MirrorMat</strong>。<br>
+（3）新建一个 Unity Shader <strong>Chapter10-Mirror</strong>，赋给第 2 步的材质。<br>
+（4）<strong>在场景中创建 6 个立方体，并调整它们的位置和大小，使得它们构成围绕着摄像机的房间的 6 面墙。</strong> 给它们赋予在 9.5 节中创建的标准材质，<strong>并让它们的颜色互不相同</strong>。<strong>向场景中添加 3 个点光源，并调整它们的位置，使它们可以照亮整个房间。</strong><br>
+（5）<strong>创建 3 个球体和两个正方体</strong>，调整它们的位置和大小，<strong>并给它们赋予在 9.5 节中创建的标准材质。这些物体将作为房间内的饰品。</strong><br>
+（6）<strong>创建一个四边形（Quad），调整它的位置和大小，它将作为镜子。</strong> 把第 2 步中创建的材质赋给它。<br>
+（7）<strong>在 Project 视图下创建一个渲染纹理（右键单击 Create → Render Texture）</strong>，本书资源中，该渲染纹理名为 <strong>MirrorTexture</strong>。它使用的纹理设置如图 10.12 右图所示。</p>
+</blockquote>
+<p>🔥 <strong>这个场景"搭得很有讲究"，不是随手摆的，我解释一下每一件道具为什么必须存在</strong>：</p>
+<blockquote>
+<p><strong>6 面墙 + 颜色互不相同</strong>：<strong>镜子要"映出不一样的东西"，如果墙全是同色，你根本看不出镜子有没有生效。</strong> <strong>六面不同色 = 六个"参照物"。</strong><br>
+<strong>3 个点光源</strong>：<strong>第 33 段说过，<code>Not Important</code> / 逐像素的名额是有限的</strong>（<code>Pixel Light Count</code> 默认 4）——<strong>放 3 盏，刚好确保"多光源 + 阴影"都能工作，又不会爆掉。</strong><br>
+<strong>球体和正方体作"饰品"</strong>：<strong>镜子要映出"有立体感的东西"，光秃秃的墙映出来是平的，看不出对错。</strong><br>
+<strong>四边形（Quad）当镜子</strong>：<strong>因为"平面镜"就是一张平板</strong>，<strong>用 Quad 最省</strong>（<strong>两个三角形</strong>）。<br>
+<strong>9.5 节的标准材质</strong>：<strong>因为那个 Shader 有"多光源 + 阴影 + 法线纹理"</strong>——<strong>镜子映出来的画面必须"看起来和直接看一样"，才能验证"镜子做对了"。</strong><br>
+📌 <strong>所以这个场景本身就是一份"测试用例"</strong>：<strong>颜色检验有没有映出东西、立体物检验透视对不对、多光源检验光照有没有跟着走。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>菲涅耳版本的属性"少了两个"</strong>（<strong>没 <code>_ReflectColor</code>、没 <code>_ReflectAmount</code></strong>）：<strong>因为"反射多少"由 <code>(1-v·n)^5</code> 算出来，不靠滑条</strong>；<strong><code>_FresnelScale</code> 顶替了 <code>F₀</code>。</strong></li>
+<li>🔥 <strong><code>mul(v.normal, (float3x3)_World2Object)</code> 是"法线变换"的经典写法</strong>：<strong><code>mul(v, M)</code> 等价于 <code>Mᵀ·v</code></strong>，<strong>所以这一行恰好等于"逆矩阵的转置 × normal"</strong>——<strong>一行代码把转置藏进去了</strong>；<strong>新版本应改用 <code>UnityObjectToWorldNormal</code>。</strong></li>
+<li>⚠️ <strong>这一行没 <code>normalize</code> 是"安全的"</strong>：<strong><code>reflect</code> 只看方向（长度无关），而片元里第一行就 <code>normalize(i.worldNormal)</code></strong>——<strong>但写法很"脆"，中间一旦提前做点积就会踩坑。</strong></li>
+<li><strong>菲涅耳公式逐项对上号</strong>：<strong><code>_FresnelScale</code> = F₀、<code>dot(V,N)</code> = v·n、<code>pow(...,5)</code> 让它"斜的时候才突然变强"</strong>——<strong>正视时反射率 = F₀，越斜越接近 1。</strong></li>
+<li>⚠️ <strong><code>saturate</code> 是防御性写法</strong>：<strong>理论上结果已在 0~1</strong>，<strong>但浮点误差可能让 <code>pow(负数,5)</code> 变 NaN、或 <code>_FresnelScale</code> 被绕过 Range 调到 1 以上</strong>——<strong>夹一下几乎不花钱，却能防"色块/NaN"。</strong></li>
+<li>🎯 <strong>两个极值就是"自检"</strong>：<strong><code>_FresnelScale=1</code> → <code>fresnel=1</code> → 完全反射（镜面球）</strong>；<strong><code>_FresnelScale=0</code> → <code>fresnel=(1-v·n)^5</code> → 中间漫反射、边缘纯反射（边缘光）。</strong></li>
+<li><strong>两种混合方式的区别</strong>：<strong><code>lerp(diffuse, reflection, fresnel)</code> 是"此消彼长"（物理）</strong>；<strong><code>diffuse + reflection * fresnel</code> 是"只增不减"（边缘发光感，可能过曝）</strong>。</li>
+<li>📌 <strong>15.2 会用菲涅耳混合"反射 + 折射"做水面</strong>——<strong>低头看是折射（见鱼），抬头看是反射（见倒影）</strong>，<strong>前面那个"湖边"的例子到这里才真正变成代码。</strong></li>
+<li>🎯 <strong>10.1 四件套（天空盒 / 反射 / 折射 / 菲涅耳）其实是"同一套路"</strong>：<strong>都拿 Cubemap 当环境快照、都算一个方向、都用 <code>texCUBE</code> 查</strong>；<strong>区别只在"查哪个方向"和"查完怎么用"。</strong></li>
+<li>🔥 <strong>RTT（渲染目标纹理）= "渲染不往屏幕上画，往一张贴图上画"</strong>——<strong>这一句就是"镜子、监控屏、后处理、小地图"的共同地基</strong>；<strong>MRT 是"一次画到好几张贴图"，第 32 段那个 G-buffer 就是它。</strong></li>
+<li><strong>Unity 用渲染纹理的两种方式</strong>：<strong>① 把摄像机的渲染目标设成 RT（"派一台摄像机专门拍，拍完存图不给观众看"）② <code>GrabPass</code> / <code>OnRenderImage</code> 抓当前屏幕（"把观众看到的画面整张抓下来再加工"）</strong>——<strong>一个"拍新的"，一个"抓现有的"。</strong></li>
+<li>📌 <strong>镜子场景的每件道具都有用</strong>：<strong>六面不同颜色的墙 = 参照物</strong>、<strong>3 盏点光 = 刚好在多光源名额内</strong>、<strong>球体和方块 = 检验立体透视</strong>、<strong>Quad = 最省的平面镜</strong>、<strong>9.5 标准材质 = 让"映出的画面"和"直接看"一致才能验证对错</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_39.html" rel="noopener noreferrer">上一篇：折射与菲涅耳反射</a>　·　<a href="posts-draft_unity_shader_41.html" rel="noopener noreferrer">下一篇：用渲染纹理做镜子，认识 GrabPass</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_41.html">‹ <!-- -->Unity Shader 入门精要 · 41｜用渲染纹理做镜子，认识 GrabPass</a><a href="posts-draft_unity_shader_39.html">Unity Shader 入门精要 · 39｜折射与菲涅耳反射<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

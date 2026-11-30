@@ -1,0 +1,334 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 15｜坐标系答疑与数学练习题 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_15"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 15｜坐标系答疑与数学练习题</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 15 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<h2>4.9 答疑解惑</h2>
+<blockquote>
+<p><strong>恭喜你已经几乎完成了本书所有的数学训练！</strong> 我们希望能从上面的内容中得到很多收获和启发。<br>
+但是，我们也相信<strong>在读完上面的内容后你可能对某些概念仍然感到迷惑</strong>。不要担心，答疑解惑一节就可以帮你跨过一些障碍。</p>
+</blockquote>
+<h3>4.9.1 使用 3×3 还是 4×4 的变换矩阵？</h3>
+<p>这个问题我被问过很多次，书里的回答很干脆：</p>
+<blockquote>
+<p>对于<strong>线性变换（例如旋转和缩放）</strong> 来说，<strong>仅使用 3×3 的矩阵就足够表示所有的变换了</strong>。<br>
+但<strong>如果存在平移变换，我们就需要使用 4×4 的矩阵</strong>。因此，<strong>在对顶点的变换中，我们通常使用 4×4 的变换矩阵</strong>。<br>
+当然，在变换前我们需要<strong>把点坐标转换成齐次坐标的表示，即把顶点的 w 分量设为 1</strong>。<br>
+而<strong>在对方向矢量的变换中，我们通常使用 3×3 的矩阵就足够了，这是因为平移变换对方向矢量是没有影响的</strong>。</p>
+</blockquote>
+<p>📌 一句话记：<strong>点用 4×4（w=1），方向用 3×3（w=0，或者说忽略平移）。</strong></p>
+<h3>4.9.2 CG 中的矢量和矩阵类型</h3>
+<blockquote>
+<p>我们通常在 Unity Shader 中使用 CG 作为着色器编程语言。在 CG 中变量类型有很多种，但在本节我们是想解释如何使用这些类型进行数学运算。因此，<strong>我们只以 float 家族的变量来做说明</strong>。</p>
+<p>在 CG 中，<strong>矩阵类型是由 float3x3、float4x4 等关键词进行声明和定义的</strong>。而对于 <strong>float3、float4 等类型的变量，我们既可以把它们当成一个矢量，也可以把它当成是一个 1×n 的行矩阵或者一个 n×1 的列矩阵</strong>。<br>
+<strong>这取决于运算的种类和它们在运算中的位置。</strong> 例如，<strong>当我们进行点积操作时，两个操作数就被当成矢量类型</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">float4 a = float4(1.0, 2.0, 3.0, 4.0);
+float4 b = float4(1.0, 2.0, 3.0, 4.0);
+// 对两个矢量进行点积操作
+float result = dot(a, b);
+</code></pre>
+<blockquote>
+<p>但在<strong>进行矩阵乘法时，参数的位置将决定是按列矩阵还是行矩阵进行乘法</strong>。在 CG 中，<strong>矩阵乘法是通过 mul 函数实现的</strong>。例如：</p>
+</blockquote>
+<pre><code class="language-hlsl">float4 v = float4(1.0, 2.0, 3.0, 4.0);
+float4x4 M = float4x4(1.0, 0.0, 0.0, 0.0,
+                      0.0, 1.0, 0.0, 0.0,
+                      0.0, 0.0, 1.0, 0.0,
+                      0.0, 0.0, 0.0, 1.0);
+
+// 把 v 当成列矩阵和矩阵 M 进行右乘
+float4 column_mul_result = mul(M, v);
+// 把 v 当成行矩阵和矩阵 M 进行左乘
+float4 row_mul_result = mul(v, M);
+// 注意：column_mul_result 不等于 row_mul_result，而是：
+// mul(M, v) == mul(v, transpose(M))
+// mul(v, M) == mul(transpose(M), v)
+</code></pre>
+<blockquote>
+<p>因此，<strong>参数的位置会直接影响结果值</strong>。<br>
+<strong>通常在变换顶点时，我们都是使用右乘的方式来按列矩阵进行乘法。这是因为，Unity 提供的内置矩阵（如 UNITY_MATRIX_MVP 等）都是按列存储的。</strong><br>
+<strong>但有时，我们也会使用左乘的方式，这是因为可以省去对矩阵转置的操作。</strong></p>
+</blockquote>
+<h4>一个特别容易踩的坑：CG 是"行优先"</h4>
+<blockquote>
+<p>需要注意一点是，<strong>CG 对矩阵类型中元素的初始化和访问顺序</strong>。在 CG 中，<strong>对 float4x4 等类型的变量是按行优先的方式进行填充的</strong>。<br>
+什么意思呢？我们知道，想要填充一个矩阵需要给定一串数字，例如，如果需要声明一个 3×4 的矩阵，我们需要提供 12 个数字。<strong>那么，这串数字是一行一行地填充矩阵还是一列一列地填充矩阵呢？这两种方式得到的矩阵是不同的。</strong><br>
+例如，我们使用 (1,2,3,4,5,6,7,8,9) 去填充一个 3×3 的矩阵：</p>
+<p><strong>如果是按照行优先的方式，得到的矩阵是</strong>：</p>
+</blockquote>
+<pre><code>[ 1  2  3 ]
+[ 4  5  6 ]
+[ 7  8  9 ]
+</code></pre>
+<blockquote>
+<p><strong>如果是按照列优先的方式，得到的矩阵是</strong>：</p>
+</blockquote>
+<pre><code>[ 1  4  7 ]
+[ 2  5  8 ]
+[ 3  6  9 ]
+</code></pre>
+<blockquote>
+<p><strong>CG 使用的是行优先的方法，即是一行一行地填充矩阵的。</strong><br>
+因此，<strong>如果读者需要自己定义一个矩阵时（例如，自己构建用于空间变换的矩阵），就要注意这里的初始化方式。</strong></p>
+<p>类似地，<strong>当我们在 CG 中访问一个矩阵中的元素时，也是按行来索引的</strong>。例如：</p>
+</blockquote>
+<pre><code class="language-hlsl">// 按行优先的方式初始化矩阵 M
+float3x3 M = float3x3(1.0, 2.0, 3.0,
+                      4.0, 5.0, 6.0,
+                      7.0, 8.0, 9.0);
+// 得到 M 的第一行，即 (1.0, 2.0, 3.0)
+float3 row = M[0];
+// 得到 M 的第 2 行第 1 列的元素，即 4.0
+float ele = M[1][0];
+</code></pre>
+<blockquote>
+<p>之所以 Unity Shader 中的矩阵类型满足上述规则，是因为使用的是 CG 语言。换句话说，<strong>上面的特性都是 CG 的规定</strong>。</p>
+</blockquote>
+<p>⚠️ <strong>然后是一个超级容易混的对比（这条一定要记）：</strong></p>
+<blockquote>
+<p>如果读者熟悉 Unity 的 API，可能知道 <strong>Unity 在脚本中提供了一种矩阵类型——Matrix4x4。脚本中的这个矩阵类型则是采用列优先的方式。这与 Unity Shader 中的规定不一样，希望读者在遇到时不会感到困惑。</strong></p>
+</blockquote>
+<p>📌 用大白话说：<br>
+- <strong>Shader 里（CG）→ 行优先</strong><br>
+- <strong>C# 脚本里（Matrix4x4）→ 列优先</strong><br>
+<strong>同一套数字，两边填出来的矩阵是转置关系</strong>——这就是为什么很多人"C# 里算得好好的，搬到 Shader 里就反了"。</p>
+<h3>4.9.3 Unity 中的屏幕坐标：ComputeScreenPos / VPOS / WPOS</h3>
+<blockquote>
+<p>我们在 4.6.8 节中讲了屏幕空间的转换细节。<strong>在写 Shader 的过程中，我们有时候希望能够获得片元在屏幕上的像素位置。</strong></p>
+<p>在顶点/片元着色器中，<strong>有两种方式来获得片元的屏幕坐标</strong>。</p>
+</blockquote>
+<h4>方式一：VPOS / WPOS 语义</h4>
+<blockquote>
+<p>一种是在<strong>片元着色器的输入中声明 VPOS 或 WPOS 语义</strong>（关于什么是语义，可参见 5.4 节）。<br>
+<strong>VPOS 是 HLSL 中对屏幕坐标的语义，而 WPOS 是 CG 中对屏幕坐标的语义。两者在 Unity Shader 中是等价的。</strong><br>
+我们可以在 HLSL/CG 中通过语义的方式来定义顶点/片元着色器的默认输入，而不需要自己定义输入输出的数据结构。</p>
+<p>使用这种方法，可以<strong>在片元着色器中这样写</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(float4 sp : VPOS) : SV_Target {
+    // 用屏幕坐标除以屏幕分辨率 _ScreenParams.xy，得到视口空间中的坐标
+    return fixed4(sp.xy/_ScreenParams.xy, 0.0, 1.0);
+}
+</code></pre>
+<p><strong>这个 sp（float4）里装的是什么？</strong> 作者讲得很细：</p>
+<blockquote>
+<p>VPOS/WPOS 语义定义的输入是一个 float4 类型的变量。<strong>我们已经知道它的 xy 值代表了在屏幕空间中的像素坐标。</strong><br>
+<strong>如果屏幕分辨率为 400×300，那么 x 的范围就是 [0.5, 400.5]，y 的范围是 [0.5, 300.5]。</strong><br>
+<strong>注意，这里的像素坐标并不是整数值，这是因为 OpenGL 和 DirectX 10 以后的版本认为像素中心对应的是浮点值中的 0.5。</strong></p>
+<p>那么，<strong>它的 zw 分量是什么呢？</strong><br>
+在 Unity 中，<strong>VPOS/WPOS 的 z 分量范围是 [0,1]，在摄像机的近裁剪平面处，z 值为 0，在远裁剪平面处，z 值为 1。</strong><br>
+<strong>对于 w 分量，我们需要考虑摄像机的投影类型。如果使用的是透视投影，那么 w 分量的范围是 [1/Near, 1/Far]</strong>，Near 和 Far 对应了在 Camera 组件中设置的近裁剪平面和远裁剪平面距离摄像机的远近；<strong>如果使用的是正交投影，那么 w 分量的值恒为 1</strong>。<br>
+<strong>这些值是通过对经过投影矩阵变换后的 w 分量取倒数后得到的。</strong></p>
+<p>在代码的最后，<strong>我们把屏幕空间除以屏幕分辨率来得到视口空间（viewport space）中的坐标</strong>。<br>
+<strong>视口坐标很简单，就是把屏幕坐标归一化，这样屏幕左下角就是 (0,0)，右上角就是 (1,1)。</strong> 如果已知屏幕坐标的话，我们只需要把 xy 值除以屏幕分辨率即可。</p>
+</blockquote>
+<h4>方式二：ComputeScreenPos</h4>
+<blockquote>
+<p>另一种方式是通过 Unity 提供的 <strong>ComputeScreenPos</strong> 函数。<strong>这个函数在 UnityCG.cginc 里被定义。</strong><br>
+通常的用法<strong>需要两个步骤</strong>，首先<strong>在顶点着色器中将 ComputeScreenPos 的结果保存在输出结构体中</strong>，然后<strong>在片元着色器中进行一个齐次除法运算后得到视口空间下的坐标</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">struct vertOut {
+    float4 pos : SV_POSITION;
+    float4 srcPos : TEXCOORD0;
+};
+
+vertOut vert(appdata_base v) {
+    vertOut o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+    // 第一步：把 ComputeScreenPos 的结果保存到 srcPos 中
+    o.srcPos = ComputeScreenPos(o.pos);
+    return o;
+}
+
+fixed4 frag(vertOut i) : SV_Target {
+    // 第二步：用 srcPos.xy 除以 srcPos.w 得到视口空间中的坐标
+    float2 wcoord = (i.srcPos.xy/i.srcPos.w);
+    return fixed4(wcoord, 0.0, 1.0);
+}
+</code></pre>
+<blockquote>
+<p>上面代码的实现效果和图 4.49 中的一样。我们现在来看一下这种方式的实现细节。<strong>这种方法实际上是手动实现了屏幕映射的过程，而且它得到的坐标直接就是视口空间中的坐标。</strong></p>
+</blockquote>
+<p><strong>先看公式（其实就是 4.6.8 那个，只是去掉了分辨率）：</strong></p>
+<pre><code>viewport_x = clip_x / (2·clip_w) + 1/2
+viewport_y = clip_y / (2·clip_w) + 1/2
+</code></pre>
+<p><strong>再看源码（UnityCG.cginc）：</strong></p>
+<pre><code class="language-hlsl">inline float4 ComputeScreenPos (float4 pos) {
+    float4 o = pos * 0.5f;
+    #if defined(UNITY_HALF_TEXEL_OFFSET)
+        o.xy = float2(o.x, o.y*_ProjectionParams.x) + o.w * _ScreenParams.zw;
+    #else
+        o.xy = float2(o.x, o.y*_ProjectionParams.x) + o.w;
+    #endif
+    o.zw = pos.zw;
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>ComputeScreenPos 的输入参数 pos 是<strong>经过 MVP 矩阵变换后在裁剪空间中的顶点坐标</strong>。<br>
+<strong>UNITY_HALF_TEXEL_OFFSET 是 Unity 在某些 DirectX 平台上使用的宏，在这里我们可以忽略它。</strong><br>
+这样，我们可以只关注 #else 的部分。<strong>_ProjectionParams.x 在默认情况下是 1</strong>（如果我们使用了一个翻转的投影矩阵的话就是 -1，但这种情况很少见）。<br>
+那么上述代码的过程实际是输出了：</p>
+</blockquote>
+<pre><code>Output_x = clip_x/2 + clip_w/2
+Output_y = clip_y/2 + clip_w/2
+Output_z = clip_z
+Output_w = clip_w
+</code></pre>
+<blockquote>
+<p>可以看出，<strong>这里的 xy 并不是真正的视口空间下的坐标</strong>。因此，<strong>我们在片元着色器中再进行一步处理，即除以裁剪坐标的 w 分量。至此，完成整个投影的过程。</strong></p>
+</blockquote>
+<h4>🔥 为什么 ComputeScreenPos 不直接帮你除完？</h4>
+<p>这个问题我觉得是本章最有"恍然大悟"价值的一段：</p>
+<blockquote>
+<p>虽然 ComputeScreenPos 的函数名字似乎意味着会直接得到屏幕空间中的位置，<strong>但并不是这样的，我们仍需在片元着色器中再除以它的 w 分量来得到真正的视口空间中的位置</strong>。<br>
+<strong>那么，为什么 Unity 不直接在 ComputeScreenPos 中为我们进行除以 w 分量这个步骤呢？为什么还需要我们来进行这个除法？</strong><br>
+<strong>这是因为，如果 Unity 在顶点着色器中这么做的话，就会破坏插值的结果。</strong></p>
+<p>我们知道，<strong>从顶点着色器到片元着色器的过程实际会有一个插值的过程</strong>（如果你忘了的话，可以回顾 2.3.6 小节）。<br>
+<strong>如果不在顶点着色器中进行这个除法，保留 x、y 和 w 分量，那么它们在插值后再进行这个除法，得到的 x/w 和 y/w 就是正确的（我们可以认为是除法抵消了插值的影响）。</strong><br>
+<strong>但如果我们直接在顶点着色器中进行这个除法，那么就需要对 x/w 和 y/w 直接进行插值，这样得到的插值结果就会不准确。</strong><br>
+<strong>原因是，我们不可以直接在投影空间中进行插值，因为这并不是一个线性空间，而插值往往是线性的。</strong></p>
+</blockquote>
+<p>（这就是"<strong>透视校正插值</strong>"的真身：<strong>先插值、再除 w，才是对的</strong>。反过来先除 w 再插值，边缘会扭曲——你以后在屏幕后处理里画全屏四边形时，如果坐标看着"歪"，八成就是这个原因。）</p>
+<p><strong>最后补一句 zw 的含义：</strong></p>
+<blockquote>
+<p>经过除法操作后，我们就可以得到该片元在视口空间中的坐标了，也就是一个 <strong>xy 范围都在 [0,1] 之间的值</strong>。<br>
+那么<strong>它的 zw 值是什么呢？可以看出，我们在顶点着色器直接把裁剪空间中的 zw 值存进了输出结构体中，因此片元着色器输入的就是这些插值后的裁剪空间中的 zw 值</strong>。<br>
+这意味着，<strong>如果使用的是透视投影，那么 z 值的范围是 [-Near, Far]，w 值的范围是 [Near, Far]；如果使用的是正交投影，那么 z 值范围是 [-1, 1]，而 w 值恒为 1。</strong></p>
+</blockquote>
+<hr>
+<h2>4.10 扩展阅读</h2>
+<blockquote>
+<p>计算机图形学使用的数学还有很多，本书仅涵盖了其中非常小的一部分。如果读者想要深入学习这些知识的话，书籍[1][2]是非常好的图形学数学学习资料…<br>
+关于如何从左手坐标系转换到右手坐标系同时又保持视觉效果一样，可以参考资料[3]。关于如何得到线性的深度值可以参考资料[4]。</p>
+</blockquote>
+<p>（书里列了四份：Fletcher Dunn 的 <em>3D Math Primer</em>、Eric Lengyel 的 <em>Mathematics for 3D Game Programming</em>、David Eberly 的左右手坐标转换文章、humus 的线性化深度文章。<strong>需要时再回查，不影响往下学。</strong>）</p>
+<hr>
+<h2>4.11 练习题答案（终于可以偷看了）</h2>
+<p>⚠️ <strong>先更正我自己一个错误</strong>：我在前面第 10 段末尾写过"4.5.8 练习题"，<strong>这是我编的</strong>——书上 4.5 节并没有独立练习题小节，章末答案只有 <strong>4.2.5、4.3.3、4.4.6</strong> 三套。特此纠正，别照着找。</p>
+<h3>4.2.5 节（坐标空间）</h3>
+<blockquote>
+<p><strong>（1）右手坐标系。</strong></p>
+<p><strong>（2）(1,0,0)、(1,0,0)。从坐标表示来看，结果是完全一样的。</strong><br>
+左手坐标系和右手坐标系<strong>在绝大多数情况下不会对底层的数学运算造成影响，但是会在视觉效果上有所差异</strong>。<br>
+以本题为例，虽然旋转之前点的坐标是一样的，<strong>但如果把它们统一在同一个空间中显示出来，其绝对位置是不同的</strong>。</p>
+<p>因此，<strong>如果我们想要在左手和右手坐标系中表示同一个点，就需要把其中一个坐标系中的表示方法中的某个轴反向，一般是把 z 值取反</strong>。<br>
+在本例中，<strong>左手坐标系的 (0,0,1) 点和右手坐标系中的 (0,0,-1) 点是同一点</strong>。<br>
+<strong>但是，如果此时对该点再次分别在左手和右手坐标系中绕 y 轴正方向旋转 90°，结果就不是同一个点了。</strong></p>
+<p><strong>（3）-10，10。</strong><br>
+这是因为，<strong>在 Unity 中，模型空间使用的是左手坐标系。球体所在的位置位于摄像机模型空间中的 z 轴正方向，因此在模型空间下其 z 值为 10。</strong><br>
+<strong>而观察空间使用的右手坐标系，摄像机的正前方是 z 轴的负方向，因此在观察空间下其 z 值为 -10。</strong></p>
+</blockquote>
+<p>🎯 <strong>这道题就是我们第 7 段留的那个"悬念"</strong>——答案正好印证了第 12 段讲的：<strong>模型空间是左手系（+z 向前），观察空间是右手系（-z 向前），同一个位置在两个空间里符号相反。</strong></p>
+<h3>4.3.3 节（点和矢量）</h3>
+<p><strong>1. 是非题</strong></p>
+<blockquote>
+<p><strong>（1）错误，完全说反了。</strong> 对于矢量来说它有两个属性：<strong>模（即大小）和方向</strong>，<strong>矢量是没有位置属性的</strong>，也就是说，<strong>我们可以随意把它放在空间的任何位置</strong>。</p>
+<p><strong>（2）正确。</strong></p>
+<p><strong>（3）错误。坐标系的选择不会对底层的数学计算产生影响。</strong> 对于叉积来说，<strong>我们总可以使用公式 a×b = (aybz - azby, azbx - axbz, axby - aybx) 来计算</strong>。<br>
+但是，<strong>不同的坐标系会影响最后的显示结果，即视觉上的表现</strong>。数学是一门非常严谨的学科，但人类往往需要可视化一些东西，例如在屏幕上显示虚拟的三维空间，<strong>在把数字转换成视觉表现的时候，选择不同的坐标系可能会得到不同的结果</strong>。</p>
+</blockquote>
+<p><strong>2. 矢量运算结果</strong></p>
+<table>
+<thead>
+<tr>
+<th>小题</th>
+<th>答案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(1) |2,7,3|</td>
+<td><strong>√62 ≈ 7.874</strong></td>
+</tr>
+<tr>
+<td>(2) 2.5(5,4,10)</td>
+<td><strong>(12.5, 10, 25)</strong></td>
+</tr>
+<tr>
+<td>(3) (3,4)/2</td>
+<td><strong>(1.5, 2)</strong></td>
+</tr>
+<tr>
+<td>(4) 归一化 (5,12)</td>
+<td><strong>(5/13, 12/13) ≈ (0.385, 0.923)</strong></td>
+</tr>
+<tr>
+<td>(5) 归一化 (1,1,1)</td>
+<td><strong>(1/√3, 1/√3, 1/√3) ≈ (0.577, 0.577, 0.577)</strong></td>
+</tr>
+<tr>
+<td>(6) (7,4)+(3,5)</td>
+<td><strong>(10, 9)</strong></td>
+</tr>
+<tr>
+<td>(7) (9,4,13)-(15,3,11)</td>
+<td><strong>(-6, 1, 2)</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>3. 光源距离</strong>：(10,13,11) 到 (2,1,1) → <strong>√308 ≈ 17.55</strong></p>
+<p><strong>4.</strong></p>
+<blockquote>
+<p>（1）<strong>75</strong><br>
+（2）<strong>13</strong><br>
+（3）<strong>13</strong><br>
+（4）<strong>(-9, -13, 7)</strong><br>
+（5）<strong>(9, 13, -7)，注意，结果和答案 d 是相反的。这是因为，叉积满足反交换律。</strong></p>
+</blockquote>
+<p><strong>5.</strong></p>
+<blockquote>
+<p>（1）<strong>12</strong>（= 4×6×cos60° = 4×6×0.5）<br>
+（2）<strong>12√2 ≈ 20.785</strong>（= 4×6×sin60°）</p>
+</blockquote>
+<p><strong>6.（NPC 视野那道题，这个思路很值得学）</strong></p>
+<blockquote>
+<p>（1）<strong>我们可以通过判断 x-p 和 v 点积的符号来判断 x 是否在 NPC 的前方。</strong> 这是因为：<br>
+<strong>(x-p)·v = |x-p||v|cosθ</strong><br>
+其中 θ 是 x-p 和 v 之间的夹角。<strong>如果它们点积的结果大于 0，那么说明 θ&lt;90°，即点 x 在 NPC 的前方；如果点积结果小于 0，那么说明 θ&gt;90°，即点 x 在 NPC 的后方；如果点积结果等于 0，那么说明 θ=90°，即点 x 在 NPC 的左侧或右侧。</strong></p>
+<p>（2）代入得 <strong>(x-p)·v = ((10,6)-(4,2))·(-3,4) = (6,4)·(-3,4) = -18+16 = -2 &lt; 0</strong>，<br>
+因此，<strong>点 x 在 NPC 的后方</strong>。</p>
+<p>（3）我们现在需要判断 cosθ 和 cos(φ/2) 的大小。<strong>如果 cosθ &gt; cos(φ/2)，那么说明 θ &lt; φ/2，即 NPC 可以看到该点；如果 cosθ &lt; cos(φ/2)，那么说明 θ &gt; φ/2，即 NPC 无法看到该点。</strong><br>
+<strong>cosθ 可以由 cosθ = (x-p)·v / (|x-p||v|) 来得到，而 cos(φ/2) 可直接计算得到。</strong></p>
+<p>（4）<strong>如果有距离限制，我们只需要判断该点到 p 的距离是否小于该限制值即可。</strong></p>
+</blockquote>
+<p><strong>7.（判断三角形朝向）</strong></p>
+<blockquote>
+<p>令 <strong>u = p2 - p1，v = p3 - p1</strong>。由于 3 点都位于 xy 平面，那么有：<strong>u=(ux, uy, 0)，v=(vx, vy, 0)</strong>。<br>
+它们的叉积为：<strong>u×v = (0, 0, ux·vy - uy·vx)</strong>。<br>
+<strong>我们可以通过判断 ux·vy - uy·vx 的符号来判断三角形的朝向。如果该值为负，则由左手法则判断可得到 3 个顶点的顺序是顺时针方向；如果为正，则为逆时针方向。</strong></p>
+</blockquote>
+<p>（这就是第 8 段说的"<strong>叉积可以判断三角形面片的朝向</strong>"的实际用法——<strong>第 14 章描边、第 8 章双面渲染都靠这个</strong>。）</p>
+<h3>4.4.6 节（矩阵）</h3>
+<p><strong>1.</strong></p>
+<blockquote>
+<p>（1）<code>[1 3; 2 4] × [-1 5; 0 2] = [-1 11; -2 18]</code><br>
+（2）<strong>无法进行矩阵乘法</strong>，两个矩阵相乘要求第一个矩阵的列数等于第二个的行数，因此我们无法对 <strong>2×3 和 4×2</strong> 的矩阵进行乘法。<br>
+（3）<code>[1 -2 3; 5 1 4; 6 0 3] × [-5; 4; 8] = [11; 11; -6]</code></p>
+</blockquote>
+<p><strong>2. 判断正交矩阵</strong></p>
+<blockquote>
+<p>（1）<strong>不是正交矩阵。</strong> 它的转置矩阵和本身相乘的结果不是单位矩阵。<strong>也可以通过验证矩阵的行是否构成一组标准正交基来判断。</strong><br>
+（2）<strong>是正交矩阵。</strong><br>
+（3）<strong>是正交矩阵。这实际上是一个绕 z 轴旋转 θ° 的旋转矩阵。</strong></p>
+</blockquote>
+<p><strong>3. 行矩阵 / 列矩阵</strong></p>
+<blockquote>
+<p>（1）单位矩阵：<strong>结果都是 (3,2,6)，是一样的</strong>。这是因为，<strong>该矩阵是一个单位矩阵，单位矩阵和任何矩阵相乘都是原矩阵本身</strong>。</p>
+<p>（2）<strong>结果不一致。为了得到一致的结果，我们可以对矩阵进行转置。</strong></p>
+<p>（3）<strong>两种方式结果都是 (22,-11,27)，是一样的。这是因为，该矩阵是一个对称矩阵（symmetric matrix）。对称矩阵的转置是其本身，因此行矩阵和列矩阵不会对结果产生影响。</strong></p>
+</blockquote>
+<p>🎯 <strong>这一题的结论极其有用</strong>：<br>
+- <strong>单位矩阵 / 对称矩阵</strong> → 行列怎么乘都一样；<br>
+- <strong>一般矩阵</strong> → <strong>乘出来不一样，差一次转置</strong>；<br>
+- 所以<strong>"行列之争"只在非对称矩阵上才会出事</strong>（而恰好，你的变换矩阵基本都是非对称的）。</p>
+<hr>
+<h2>本段小结（也是第 4 章的总收尾）</h2>
+<ol>
+<li><strong>点用 4×4（w=1），方向矢量用 3×3（不受平移影响）</strong>。</li>
+<li><strong>CG 是行优先，C# 的 Matrix4x4 是列优先</strong>——同一串数字，两边填出来是转置关系，这是"脚本算对了、Shader 里反了"的根源。</li>
+<li><strong><code>mul(M, v)</code> 与 <code>mul(v, M)</code> 差一次转置</strong>；对方向矢量还可以顺手省掉 <code>transpose()</code>。</li>
+<li><strong>屏幕坐标两条路</strong>：<code>VPOS/WPOS</code> 语义（片元里直接拿）或 <code>ComputeScreenPos</code>（顶点里算、片元里除 w）。</li>
+<li>🔥 <strong><code>ComputeScreenPos</code> 故意不在顶点着色器里除 w</strong>：因为<strong>插值必须在投影空间（线性空间）里做，除完再插值就错了</strong>——这就是"透视校正插值"。</li>
+<li><strong>练习题答案印证了三件事</strong>：模型空间 +z 向前 / 观察空间 -z 向前（左手 vs 右手）；<strong>叉积符号判三角形朝向</strong>；<strong>只有对称/单位矩阵才不关心行列</strong>。</li>
+</ol>
+<p><strong>第 4 章到此结束 ✅</strong> —— 这一章真的是全书最硬的骨头，你能跟着走完，后面第 5 章开始写代码时会轻松很多。</p>
+<hr>
+<p><a href="posts-draft_unity_shader_14.html" rel="noopener noreferrer">上一篇：法线变换与 Unity 的内置变量</a>　·　<a href="posts-draft_unity_shader_16.html" rel="noopener noreferrer">下一篇：动手写第一个顶点片元着色器</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_16.html">‹ <!-- -->Unity Shader 入门精要 · 16｜动手写第一个顶点片元着色器</a><a href="posts-draft_unity_shader_14.html">Unity Shader 入门精要 · 14｜法线变换与 Unity 的内置变量<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

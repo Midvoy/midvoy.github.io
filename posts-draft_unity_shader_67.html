@@ -1,0 +1,321 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 67｜用 Unity 分析工具定位渲染开销 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_67"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 67｜用 Unity 分析工具定位渲染开销</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 67 段 · 原书第 16 章《Unity 中的渲染优化技术》</p>
+<p>上一段最后我说了一句"不要优化，直到你知道瓶颈在哪"。这一节就是"知道你瓶颈在哪"的工具箱。</p>
+<p>作者开篇：</p>
+<blockquote>
+<p>Unity 内置了一些工具，来帮助我们<strong>方便地查看和渲染相关的各个统计数据</strong>。这些数据可以帮助我们<strong>分析游戏渲染性能</strong>，从而更有针对性地进行优化。在 Unity 5 中，这些工具包括了<strong>渲染统计窗口（Rendering Statistics Window）</strong>、<strong>性能分析器（Profiler）</strong>，以及<strong>帧调试器（Frame Debugger）</strong>。需要注意的是，<strong>在不同的目标平台上，这些工具中显示的数据也会发生变化。</strong></p>
+</blockquote>
+<p><strong>三个工具，我先把它们的"分工"摆出来，因为很多教程混着讲，导致你不知道该什么时候用哪个：</strong></p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>粒度</th>
+<th>回答什么问题</th>
+<th>什么时候用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Rendering Statistics（Stats 窗口）</strong></td>
+<td><strong>总量</strong></td>
+<td>"现在一帧到底有多少东西？"</td>
+<td><strong>改一个参数，立刻看一眼数字变没变</strong></td>
+</tr>
+<tr>
+<td><strong>Profiler</strong></td>
+<td><strong>趋势</strong></td>
+<td>"哪一帧卡、哪个模块贵？"</td>
+<td><strong>找"瓶颈在 CPU 还是 GPU、在哪个系统"</strong></td>
+</tr>
+<tr>
+<td><strong>Frame Debugger</strong></td>
+<td><strong>逐个</strong></td>
+<td>"这一个 draw call 到底画了什么？"</td>
+<td><strong>追"这个多出来的 draw call 是谁"</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>从"总量" → "趋势" → "逐个"，是三个精度等级。</strong> <strong>诊断的逻辑顺序也是这个：先看总量有没有异常 → 再看是哪个时刻卡 → 最后钻进去看是哪一个调用。</strong></p>
+<p><strong>反过来（一上来就开 Frame Debugger 逐个看）会淹死在几百个事件里。</strong></p>
+</blockquote>
+<hr>
+<h2>一、16.3.1 渲染统计窗口：那张表里最重要的两个数字</h2>
+<blockquote>
+<p>Unity 5 提供了一个全新的窗口，即<strong>渲染统计窗口（Rendering Statistics Window）</strong>来显示当前游戏的各个渲染统计变量，我们可以通过在 <strong>Game 视图右上方的菜单中单击 Stats 按钮</strong>来打开它，如图 16.1 所示。从图 16.1 中可以看出，渲染统计窗口主要包含了 <strong>3 个方面的信息：音频（Audio）、图像（Graphics）和网络（Network）</strong>。我们这里只关注第二个方面，即<strong>图像相关</strong>的渲染统计结果。</p>
+</blockquote>
+<p><strong>图 16.1</strong>（书页 312）是 Game 视图右上的一个小浮窗，背景是一个斜放的方块和一个球（就是本章的测试场景），浮窗里用 Green/Blue 分组列出各条数据。</p>
+<p><strong>表 16.1 是这节的干货，我完整搬一遍（书页 312~313）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>信息名称</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>每帧的时间和 FPS</strong></td>
+<td>在 Graphic 的右侧显示，给出了<strong>处理和渲染一帧所需的时间</strong>，以及 FPS 数目</td>
+</tr>
+<tr>
+<td><strong>Batches</strong></td>
+<td><strong>一帧中需要进行的批处理数目</strong></td>
+</tr>
+<tr>
+<td><strong>Saved by batching</strong></td>
+<td><strong>合并的批处理数目</strong>，这个数字表明了<strong>批处理为我们节省了多少 draw call</strong></td>
+</tr>
+<tr>
+<td><strong>Tris 和 Verts</strong></td>
+<td>需要绘制的<strong>三角面片和顶点数目</strong></td>
+</tr>
+<tr>
+<td><strong>Screen</strong></td>
+<td><strong>屏幕的大小</strong>，以及它<strong>占用的内存大小</strong></td>
+</tr>
+<tr>
+<td><strong>SetPass</strong></td>
+<td>渲染使用的 <strong>Pass 的数目</strong>，每个 Pass 都需要 Unity 的 runtime 来<strong>绑定一个新的 Shader</strong>，这可能造成 <strong>CPU 的瓶颈</strong></td>
+</tr>
+<tr>
+<td>Visible Skinned Meshes</td>
+<td>渲染的<strong>蒙皮网格</strong>的数目</td>
+</tr>
+<tr>
+<td>Animations</td>
+<td>播放的<strong>动画</strong>数目</td>
+</tr>
+</tbody>
+</table>
+<p><strong>八个数字里，真正的"性能指标"只有三个半：Batches、SetPass、Tris/Verts。其余是"场景信息"。</strong></p>
+<h3><code>SetPass</code> 是"状态切换"的直接计数器</h3>
+<p><strong>上一段（第 66 段）我讲过：draw call 贵，是因为 CPU 每次都要"改渲染状态"。</strong></p>
+<p><strong><code>SetPass</code> 就是这件事的"仪表盘"。</strong></p>
+<p>作者的定义写得很准：</p>
+<blockquote>
+<p>每个 Pass 都需要 Unity 的 runtime 来<strong>绑定一个新的 Shader</strong>，这可能造成 <strong>CPU 的瓶颈</strong>。</p>
+</blockquote>
+<p><strong>"绑定一个新的 Shader"</strong> —— 这就是第 66 段说的"改渲染状态"里最贵的那一项。<strong>因为你换 Shader 意味着：换一整套 uniform、换一整套采样器绑定、可能还要重新编译/切换程序对象。</strong></p>
+<blockquote>
+<p>🔥 <strong>所以看性能时，"SetPass 高"比"Batches 高"更值得担心。</strong></p>
+<p><strong>举个具体例子：</strong><br>
+- 100 个物体、<strong>同一个材质</strong> → 批处理合并 → <strong><code>Batches = 1</code>，<code>SetPass = 1</code></strong>（理想）；<br>
+- 100 个物体、<strong>100 个不同材质但都用同一个 Shader</strong> → 批处理合并不了（材质不同）→ <strong><code>Batches = 100</code>，<code>SetPass = 100</code></strong>（每个都要重设材质参数）；<br>
+- 100 个物体、<strong>用了 10 种 Shader</strong> → <strong><code>Batches = 100</code>，<code>SetPass = 100</code>，但"真正换 Shader"只有 10 次</strong>，其余 90 次是"同 Shader 换材质参数"（便宜一点）。</p>
+<p>📌 <strong>所以 <code>SetPass</code> 不是"换了几次 Shader"，是"设置了几次 Pass 状态"</strong> —— <strong>同 Shader 换材质也算一次</strong>。<strong>这就是为什么"减少材质数量"和"减少 Shader 数量"都是优化手段，但前者收益更大（因为材质数量通常远多于 Shader 数量）。</strong></p>
+</blockquote>
+<h3><code>Batches</code> 和 <code>Saved by batching</code> 是"一对"</h3>
+<ul>
+<li><strong><code>Batches</code></strong>：一帧里<strong>实际提交了多少批</strong>；</li>
+<li><strong><code>Saved by batching</code></strong>：批处理<strong>帮你省了多少次提交</strong>。</li>
+</ul>
+<p><strong>这两个数字要一起看，才有意义：</strong></p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>Batches</th>
+<th>Saved by batching</th>
+<th>解读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100 个物体，全合并</td>
+<td><strong>1</strong></td>
+<td><strong>99</strong></td>
+<td>完美（但现实中很难）</td>
+</tr>
+<tr>
+<td>100 个物体，全合并不了</td>
+<td><strong>100</strong></td>
+<td><strong>0</strong></td>
+<td><strong>batching 完全没工作</strong> → 去查为什么（材质不同？顶点太多？）</td>
+</tr>
+<tr>
+<td>100 个物体，合并了一半</td>
+<td><strong>50</strong></td>
+<td><strong>50</strong></td>
+<td>一半在工作，去查"另一半为什么不行"</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong><code>Saved by batching</code> 是"批处理在为你工作"的证据。</strong> <strong>如果它是 0，说明你的批处理被什么东西挡住了</strong> —— 常见原因：<strong>材质不同、Shader 不同、顶点数超过动态批处理上限（Unity 5 是 900 顶点属性）、用了 <code>DisableBatching</code>（第 46 段 11.3 河流那个坑！）、缩放在动态批处理下不一致。</strong></p>
+<p>📌 <strong>第 46 段（11.3 顶点动画）我们为了让河流动起来，写了 <code>DisableBatching "True"</code></strong> —— <strong>那一刻起，这个物体就永远进不了动态批处理。</strong> <strong>如果你场景里有一堆河流/广告牌，<code>Saved by batching</code> 会明显偏低。</strong> <strong>这就是"一个标签的代价"。</strong></p>
+</blockquote>
+<h3>Unity 5 为什么"删掉 draw call、加上 Batches"</h3>
+<p>作者专门说了这件事：</p>
+<blockquote>
+<p>Unity 5 的渲染统计窗口<strong>相较于之前版本中的有了一些变化</strong>，最明显的区别之一就是<strong>去掉了 draw call 数目的显示，而添加了批处理数目的显示</strong>。<strong>Batches 和 Saved by batching 更容易让开发者理解批处理的优化结果。</strong> 当然，如果我们要查看 draw call 数目等其他更加详细的数据，可以通过 <strong>Unity 编辑器的性能分析器</strong>来查看。</p>
+<p>🎯 <strong>这是一个"工具设计"的洞见，值得单独提出来：</strong></p>
+<p><strong>"draw call 数"是一个"结果"，你改不了它；"Batches"和"Saved by batching"是"可操作的指标"，你一改批处理设置，它立刻动。</strong></p>
+<p><strong>给开发者"可操作的指标"，而不是"一个抽象的结果"</strong> —— 这就是 Unity 5 这次改动的动机。<strong>同理，现代的性能工具都在做这件事：不给"帧时间 33ms"，给"这段代码占了多少、那段占了多少"，让你知道该动哪里。</strong></p>
+<p>📌 <strong>你要找 draw call 数字，去 Profiler 的 <code>Draw Calls</code> 那一栏</strong>（图 16.2 底部就有：<code>Draw Calls: 10</code>）。</p>
+</blockquote>
+<hr>
+<h2>二、16.3.2 性能分析器：为什么数字比你估的大</h2>
+<blockquote>
+<p>我们可以通过单击 <strong><code>Window → Profiler</code></strong> 来打开 Unity 的性能分析器（Profiler）。性能分析器中的<strong>渲染区域（Rendering Area）</strong>提供了更多关于渲染的统计信息，图 16.2 给出了对图 16.1 中场景的渲染分析结果。</p>
+</blockquote>
+<p><strong>图 16.2</strong>（书页 313）是 Profiler 的截图，上半部分是 CPU Usage / Memory 的曲线，下半部分是一大堆数字：</p>
+<pre><code>SetPass Calls: 8      Draw Calls: 10     Total Batches: 20     Tris: 3.2k
+Verts: 2.4k           Batched Draw Calls: 4
+Batched Draw Calls (static/dynamic): ...
+Animated Meshes: 0    Batches: 9          Static Batched Draw Calls: 8
+RenderTexture: 2 (3.7 MB)    RenderTexture Switches: 3
+VRAM usage: 29.0 MB of 1.0 GB     VBO Total: 28.5 KB
+Shadow Casters: 2     Visible Skinned Meshes: 0
+</code></pre>
+<p><strong>这张图信息量很大，我挑几个说：</strong></p>
+<ul>
+<li><strong><code>SetPass Calls: 8</code> / <code>Draw Calls: 10</code></strong> —— <strong>注意这两个数不一样！</strong> 说明"10 次绘制"里只有 8 次需要"设置 Pass"（有 2 次复用了当前状态）；</li>
+<li><strong><code>Batches: 9</code> / <code>Total Batches: 20</code></strong> —— <strong>两个不同的"批次数"</strong>（<code>Total Batches</code> 包含更多内部批次）；</li>
+<li><strong><code>Static Batched Draw Calls: 8</code> / <code>Batched Draw Calls: 4</code></strong> —— <strong>静态批处理贡献了 8，动态批处理贡献了 4</strong>；</li>
+<li><strong><code>Shadow Casters: 2</code></strong> —— <strong>这个场景有 2 个物体投阴影</strong>（方块 + 球）；</li>
+<li><strong><code>VRAM usage: 29.0 MB of 1.0 GB</code></strong> —— <strong>显存占用</strong>（这是"带宽/内存"那条线的入口）；</li>
+<li><strong><code>Tris: 3.2k</code> / <code>Verts: 2.4k</code></strong> —— <strong>顶点数（2.4k）小于三角形数 × 3（9.6k）！</strong> 为什么？<strong>因为顶点被"共享"了</strong>（一个顶点被多个三角形共用，只需上传一次）。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>注意那个 <code>Tris 3.2k</code> 和 <code>Verts 2.4k</code> 的关系，很多人会搞反。</strong> <strong>顶点数不一定大于三角形数</strong> —— <strong>如果一个网格的顶点被大量共享（比如球面），<code>Verts</code> 会远小于 <code>Tris × 3</code>。</strong> <strong>反过来，如果有很多"硬边"（一个位置要拆成多个顶点，因为法线/UV 不同），<code>Verts</code> 会暴涨。</strong></p>
+<p>📌 <strong>这就是"为什么模型文件的顶点数和引擎里的顶点数不一样"</strong> —— 引擎会按"法线/UV/切线是否相同"来"分裂顶点"。<strong>一个 1000 面的立方体，可能只有 8 个位置，但会有 24 个顶点</strong>（每个角 3 个面各一个）。</p>
+</blockquote>
+<p><strong>然后是这一节最重要的一句（书页 313）：</strong></p>
+<blockquote>
+<p>结合渲染统计窗口和性能分析器，我们可以查看与渲染相关的绝大多数重要的数据。<strong>一个值得注意的现象是，性能分析器给出的 draw call 数目和批处理数目、Pass 数目并不相等，并且看起来好像要大于我们估算的数目</strong>，这是因为 <strong>Unity 在背后需要进行很多工作</strong>，例如<strong>初始化各个缓存、为阴影更新深度纹理和阴影映射纹理等</strong>，因此需要<strong>花费比"预期"更多的 draw call</strong>。</p>
+</blockquote>
+<p><strong>"比预期更多的 draw call"</strong> —— 这句话是很多人的困惑来源："我这个场景就 3 个物体，凭什么 10 个 draw call？"</p>
+<p><strong>答案就在下一节。</strong></p>
+<hr>
+<h2>三、16.3.3 帧调试器：10 个 draw call 里只有 2 个是"你的物体"</h2>
+<blockquote>
+<p>我们已经在之前的章节中多次看到帧调试器（Frame Debugger）的应用，例如 <strong>5.5.3 节</strong>中解释了如何使用帧调试器来对 Shader 进行调试。我们可以通过 <strong><code>Window → Frame Debugger</code></strong> 来打开它。在这个窗口中，我们可以<strong>清楚地看到每一个 draw call 的工作和结果</strong>，如图 16.3 所示。</p>
+</blockquote>
+<p><strong>图 16.3</strong>（书页 314）左边是一个事件列表，右边是 Game 视图的实时结果。作者把 10 个 draw call 拆开了：</p>
+<blockquote>
+<p>帧调试器的调试面板上显示了渲染这一帧所需要的所有的渲染事件，在本例中，<strong>事件数目为 14</strong>，而其中<strong>包含了 10 个 draw call 事件</strong>（其他渲染事件多为清空缓存等）。通过单击面板上的每个事件，我们可以在 <strong>Game 视图查看该事件的绘制结果</strong>，同时<strong>渲染统计面板上的数据也会显示成截止到当前事件为止的各个渲染统计数据</strong>。</p>
+<p>以本例为例（场景如图 16.1 所示），要渲染一帧<strong>共需要花费 10 个 draw call</strong>，其中<br>
+- <strong>4 个 draw call 用于更新深度纹理</strong>（对应 <code>UpdateDepthTexture</code>），<br>
+- <strong>4 个 draw call 用于渲染平行光的阴影映射纹理</strong>，<br>
+- <strong>1 个 draw call 用于绘制动态批处理后的 3 个立方体模型</strong>，<br>
+- <strong>1 个 draw call 用于绘制球体</strong>。</p>
+</blockquote>
+<p><strong>我把这个分解画出来：</strong></p>
+<pre><code>一帧的 10 个 draw call
+├─ 4 个  更新深度纹理（UpdateDepthTexture）
+├─ 4 个  渲染平行光的阴影映射纹理
+├─ 1 个  画 3 个立方体（动态批处理合并成了 1 次！）
+└─ 1 个  画球体
+</code></pre>
+<p><strong>看清楚了：你以为"3 个物体 = 3 个 draw call"，实际上"3 个物体 = 10 个 draw call"。</strong></p>
+<blockquote>
+<p>🔥🔥 <strong>这是整节最值钱的一个观察，我把它拎出来单独讲：</strong></p>
+<p><strong>阴影和深度纹理是"看不见的 draw call 成本"。</strong></p>
+<ul>
+<li><strong>4 个用于阴影</strong> —— 因为<strong>平行光的阴影通常用"级联阴影（Cascaded Shadow Maps，CSM）"</strong>，<strong>Unity 5 默认 4 级</strong>，<strong>每一级都要把场景重画一遍</strong>（画到一张阴影图里）。<strong>所以"开平行光阴影" ≈ "多 4 倍绘制"</strong>（对需要投影的物体）。</li>
+<li><strong>4 个用于深度纹理</strong> —— 因为<strong>某个东西要读深度</strong>（可能是 13.x 那些效果，或者相机开了 <code>depthTextureMode</code>）。<strong>每开一个需要深度的效果，就多一遍"只画深度"的渲染。</strong></li>
+</ul>
+<p>🎯 <strong>这条因果链把第 9 章（9.4 阴影）和第 13 章（13.1 深度纹理）和本章（draw call 成本）串起来了：</strong><br>
+<strong>"阴影很漂亮" → "阴影要 4 张图" → "4 张图 = 4 遍绘制" → "移动端 4 倍 draw call"。</strong><br>
+<strong>这就是为什么移动端"少开阴影、少用级联、减少投影物体"是最有效的优化之一</strong> —— <strong>它不是"省一点 Shader 计算"，它是"直接砍掉 40% 的绘制次数"。</strong></p>
+</blockquote>
+<p><strong>作者还点了一个很实用的功能：</strong></p>
+<blockquote>
+<p>通过单击面板上的每个事件，我们可以在 Game 视图查看该事件的绘制结果，同时<strong>渲染统计面板上的数据也会显示成截止到当前事件为止的各个渲染统计数据</strong>。</p>
+<p>🎯 <strong>"截止到当前事件"这个设计非常妙 —— 它让你能把"渲染过程"当动画看。</strong></p>
+<p><strong>点第 1 个事件</strong>：看到清屏（黑的）；<br>
+<strong>点第 5 个</strong>：看到阴影图（一堆白色的剪影）；<br>
+<strong>点第 9 个</strong>：看到方块；<br>
+<strong>点第 10 个</strong>：看到球。</p>
+<p><strong>这比读代码直观一百倍。</strong> <strong>理解"渲染顺序"最快的办法，不是看书，是开 Frame Debugger 一个一个点。</strong> <strong>第 5 章（5.5.3）讲 Shader 调试用的就是它 —— 那时是看"一个物体的 Pass"，这里是看"整帧的顺序"，同一个工具的两个用法。</strong></p>
+</blockquote>
+<p><strong>然后是作者对"三个利器"的总结和一句现实的提醒：</strong></p>
+<blockquote>
+<p>在 Unity 的渲染统计窗口、分析器和帧调试器这 <strong>3 个利器</strong>的帮助下，我们可以获得很多有用的优化信息。但是，<strong>很多诸如渲染时间这样的数据是基于当前的开发平台得到的，而非真机上的结果。</strong> 事实上，Unity 正在和硬件生产商合作，来首先让<strong>英伟达图睿（Tegra）</strong>的设备可以出现在 Unity 的性能分析器中。我们有理由相信，在<strong>后续的 Unity 版本中，直接在 Unity 中对移动设备进行性能分析不再是梦想</strong>。然而，在这个梦想实现之前，我们仍然需要一些外部的性能分析工具帮助。</p>
+<p>📌 <strong>一个"时代注脚"：这段话说的是 2016 年的愿景。</strong> <strong>今天（2026 年）Unity Profiler 早就能直接连 Android/iOS 真机了</strong>（<code>Profiler</code> 窗口左上角选设备），<strong>而且有专门的 GPU 模块。</strong> <strong>"不再是梦想"已经实现了。</strong></p>
+<p><strong>但作者那句"很多数据是基于开发平台、而非真机"依然成立</strong> —— <strong>Editor 里有额外的开销（编辑器 UI、Scene 视图、Gizmos、脚本重载），"编辑器 60 帧"绝不等于"手机 60 帧"。</strong> <strong>真机测试没有替代品。</strong></p>
+</blockquote>
+<hr>
+<h2>四、16.3.4 移动端真机：TBDR 让"逐 draw call 计时"几乎不可能</h2>
+<p><strong>这一小节是 16.1 那个"三种架构"的直接后果，是本段最容易读漏、但最有价值的一节。</strong></p>
+<blockquote>
+<p>对于移动平台上的游戏来说，我们<strong>更希望在真机上运行游戏时的性能数据</strong>。这时，<strong>Unity 目前提供的各个工具可能就不再能满足我们的需求了。</strong></p>
+</blockquote>
+<p><strong>然后分平台：</strong></p>
+<blockquote>
+<p>对于 <strong>Android 平台</strong>来说，<strong>高通的 Adreno 分析工具</strong>可以对不同的测试机进行详细的性能分析。<strong>英伟达提供了 NVPerfHUD 工具</strong>来帮助我们得到<strong>几乎所有需要的性能分析数据</strong>，例如<strong>每个 draw call 的 GPU 时间，每个 shader 花费的 cycle 数目</strong>等。</p>
+<p>对于 <strong>iOS 平台</strong>来说，<strong>Unity 内置的分析器可以得到整个场景花费的 GPU 时间</strong>。<strong>PowerVRAM 的 PVRUniSCo shader 分析器</strong>也可以给出一个大致的性能评估。<strong>Xcode 中的 OpenGL ES Driver Instruments</strong> 可以给出一些<strong>宏观上的性能信息</strong>，例如<strong>设备利用率、渲染器利用率</strong>等。</p>
+</blockquote>
+<p><strong>然后是那句关键的话：</strong></p>
+<blockquote>
+<p>但<strong>相对于 Android 平台，对 iOS 的性能分析更加困难</strong>（工具较少）。<strong>而且 PowerVR 芯片采用了基于瓦片的延迟渲染器，因此想要得到每个 draw call 花费的 GPU 时间是几乎不可能的。</strong> 这时，<strong>一些宏观上的统计数据可能更有参考价值。</strong></p>
+<p>🔥🔥 <strong>"因为 TBDR，所以拿不到每个 draw call 的 GPU 时间"</strong> —— <strong>这句话是 16.1 讲的那个架构的直接后果，作者在这里兑现了。</strong></p>
+<p><strong>为什么不可能？</strong> 因为 <strong>TBDR 把"几何提交"和"片元着色"彻底解耦了</strong>：<br>
+- 你提交 100 个 draw call，<strong>但这 100 个的片元着色是"混在一起、按 tile 统一执行"的</strong>；<br>
+- <strong>"这一次 draw call 花了多少 GPU 时间"在这个架构里根本不是一个有意义的量</strong> —— 因为 GPU 根本没有"按 draw call 分批"地干活。</p>
+<p><strong>打个比方</strong>：传统架构像<strong>"一个一个客人点菜、一个一个做"</strong>（能算出每道菜花了多久）；TBDR 像<strong>"先把 100 个订单收齐、按食材分类、一次性下锅"</strong>（你没法说"这道菜花了 3 分钟"，因为它们是同一锅出的）。</p>
+<p>🎯 <strong>所以"PowerVR 上做性能分析，只能看宏观指标"不是工具不行，是架构决定了"这个指标不存在"。</strong> <strong>这就是为什么作者说"一些宏观上的统计数据可能更有参考价值" —— 这是全书最诚实的性能分析建议之一。</strong></p>
+<p>📌 <strong>今天这条依然成立</strong>：<strong>在基于瓦片的 GPU（Mali / Apple GPU / Adreno）上，"per-draw-call GPU time" 要么拿不到，要么是"借由 tile 统计推算出来的近似值"。</strong> <strong>所以移动端性能优化的思路和 PC 不太一样：PC 是"找出最贵的那个 draw call 干掉它"，移动端是"降低整体的像素/带宽压力"。</strong></p>
+<p>一些其他的性能分析工具可以在 Unity 的<strong>官方手册</strong>（<code>MobileProfiling</code>）中找到。<strong>当找到了性能瓶颈后，我们就可以针对这些方面进行特定的优化。</strong></p>
+</blockquote>
+<p><strong>"找到了瓶颈后，针对这些方面进行特定的优化"</strong> —— <strong>这一句是 16.3 的收尾，也是通往 16.4 的桥。</strong></p>
+<hr>
+<h2>五、几条"书里没写、但会用得上"的实践提醒</h2>
+<p><strong>这四节讲完，我补几条实践中会踩的：</strong></p>
+<p><strong>① 测数据之前，先把 Game 视图的</strong>分辨率<strong>固定住。</strong></p>
+<p><code>Batches</code>、<code>Tris</code> 这些"和分辨率无关"的数字是稳定的，<strong>但 FPS 会随 Game 视图大小变化</strong> —— <strong>你把 Game 视图拉大，像素变多，FPS 就掉。</strong> 所以"我刚才测是 60 帧"和"现在测是 45 帧"可能只是<strong>窗口大小不同</strong>。</p>
+<blockquote>
+<p>📌 <strong>正确做法：把 Game 视图固定到一个确定的分辨率（比如 <code>1920×1080</code>），或者干脆打包到真机测。</strong> <strong>在编辑器里"一边拖动窗口一边看 FPS"，是在测一个你根本不会发布的配置。</strong></p>
+</blockquote>
+<p><strong>② <code>Saved by batching = 0</code> 时，先查这五个原因。</strong></p>
+<ol>
+<li><strong>材质不同</strong>（最常见）→ 用图集/合并材质；</li>
+<li><strong>Shader 不同</strong> → 合并 Shader；</li>
+<li><strong>顶点数超限</strong>（Unity 5 动态批处理上限约 900 顶点属性）→ 拆小或改静态批处理；</li>
+<li><strong>写了 <code>DisableBatching "True"</code></strong>（第 46 段河流那个坑）→ 想想能不能去掉；</li>
+<li><strong>非统一缩放的物体 + 动态批处理</strong> → 缩放一致的物体才会合并。</li>
+</ol>
+<p><strong>③ Frame Debugger 是"追凶手"的工具，但它有前提。</strong></p>
+<p>它<strong>只能在编辑器里跑</strong>（真机连不上），而且<strong>它显示的是"这一次的渲染"</strong> —— <strong>如果你要抓"C 帧卡了一下"，得先用 Profiler 定位到那一帧，再在那一帧上开 Frame Debugger</strong>（Profiler 里可以"选中某一帧"然后看它的详细数据）。</p>
+<blockquote>
+<p>🎯 <strong>顺序永远是：Profiler 找"哪一帧/哪个模块" → Frame Debugger 拆"这一帧里的哪个事件"。</strong> <strong>先宏观后微观，别反过来。</strong></p>
+</blockquote>
+<p><strong>④ "Editor 的数字"要打折，但"相对变化"是可信的。</strong></p>
+<p><strong>绝对数字不可信</strong>（Editor 有额外开销），<strong>但"改了一处，数字从 100 变 60"这个趋势是可信的</strong> —— 因为<strong>编辑器开销对前后两次是相同的</strong>。</p>
+<blockquote>
+<p>📌 <strong>所以编辑器里的正确用法：做"对照实验"，看"变化量"，不看"绝对值"。</strong> <strong>"绝对值"必须去真机测。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>三个工具 = 三个粒度</strong>：<strong>Rendering Statistics（总量，"现在有多少东西"）→ Profiler（趋势，"哪一帧卡、哪个模块贵"）→ Frame Debugger（逐个，"这一个 draw call 画了什么"）。</strong> <strong>诊断顺序也是这个 —— 一上来开 Frame Debugger 会淹死。</strong></li>
+<li>🔥 <strong><code>SetPass</code> 是"状态切换"的直接计数器</strong> —— <strong>"每个 Pass 都需要 runtime 绑定一个新的 Shader，这可能造成 CPU 瓶颈"</strong>，这正是第 66 段说的"draw call 贵在改状态"的仪表盘。</li>
+<li>🎯 <strong><code>SetPass</code> 不是"换了几次 Shader"，是"设置了几次 Pass 状态"</strong> —— <strong>同 Shader 换个材质也算一次</strong>。<strong>这就是为什么"减材质"比"减 Shader"收益更大</strong>（材质数量通常远多于 Shader 数量）。</li>
+<li>🔥 <strong><code>Batches</code> 和 <code>Saved by batching</code> 是一对，要一起看</strong>：<strong>Batches 是"实际提交了几批"，Saved 是"省了几次"</strong>。<strong><code>Saved = 0</code> = 批处理完全没工作，去查原因。</strong></li>
+<li>📌 <strong>常见"批处理被挡住"的原因</strong>：<strong>材质不同、Shader 不同、顶点超限（Unity 5 约 900 顶点属性）、<code>DisableBatching "True"</code>、非统一缩放。</strong> <strong>第 46 段（11.3 河流）那个 <code>DisableBatching</code> 就是"一个标签的永久代价"。</strong></li>
+<li>🎯🔥 <strong>Unity 5 "删掉 draw call、加上 Batches" 是工具设计上的洞见</strong>：<strong>draw call 数是"结果"（改不了），Batches / Saved by batching 是"可操作指标"（一改设置立刻动）。</strong> <strong>"给可操作的指标，而不是抽象的结果" —— 现代性能工具都在做这件事。</strong> <strong>要找 draw call 数字，去 Profiler。</strong></li>
+<li>📌 <strong><code>Verts</code> 不一定大于 <code>Tris × 3</code></strong>：<strong>顶点会被多个三角形共享（球面 <code>Verts 2.4k</code> &lt; <code>Tris 3.2k × 3</code>）</strong>；<strong>但"硬边"会让顶点"分裂"</strong>（一个位置因法线/UV 不同拆成多个）。<strong>这就是"模型文件顶点数 ≠ 引擎里顶点数"的原因</strong> —— <strong>一个立方体 8 个位置，可能有 24 个顶点。</strong></li>
+<li>📌 <strong><code>VRAM usage</code> / <code>RenderTexture</code> 那几行是"带宽"那条线的入口</strong>（16.2 第三类：未压缩纹理、过高分辨率的帧缓存）。</li>
+<li>🔥🔥 <strong>"draw call 比预期多"的答案在 Frame Debugger 里：10 个 draw call 中只有 2 个是"你的物体"。</strong></li>
+<li><strong>4 个更新深度纹理</strong>；</li>
+<li><strong>4 个渲染平行光的阴影映射纹理</strong>；</li>
+<li><strong>1 个画 3 个立方体（动态批处理合并了！）</strong>；</li>
+<li><strong>1 个画球体。</strong></li>
+<li>🎯🔥 <strong>"阴影和深度纹理是看不见的 draw call 成本"</strong> —— <strong>平行光阴影用级联阴影（CSM），Unity 5 默认 4 级，每级都要把场景重画一遍</strong> → <strong>"开平行光阴影 ≈ 多 4 倍绘制"</strong>。<strong>这条因果链把第 9 章（9.4）、第 13 章（13.1）、第 16 章串起来了。</strong></li>
+<li>🎯 <strong>所以移动端"少开阴影、少用级联、减少投影物体"是最有效的优化之一</strong> —— <strong>它不是"省一点 Shader 计算"，是"直接砍掉 40% 的绘制次数"。</strong></li>
+<li>🔥 <strong>Frame Debugger 的"截止到当前事件"设计让它能把渲染过程"当动画看"</strong> —— <strong>点第 5 个看到阴影图（白色剪影）、点第 9 个看到方块、点第 10 个看到球。</strong> <strong>理解"渲染顺序"最快的办法不是看书，是一个一个点。</strong></li>
+<li>📌 <strong>同一个工具的两个用法</strong>：<strong>5.5.3 是"看一个物体的 Pass"（调 Shader），这里是"看整帧的顺序"（调性能）。</strong></li>
+<li>📌 <strong>时代注脚</strong>：<strong>2016 年"让 Tegra 出现在 Profiler 里"是梦想；今天 Unity Profiler 早能直连 Android/iOS 真机，还有 GPU 模块。</strong> <strong>但"Editor 数字 ≠ 真机数字"依然成立</strong>（编辑器 UI、Scene 视图、Gizmos、脚本重载都是额外开销）。</li>
+<li>🔥🔥 <strong>16.3.4 那句最狠的话：因为 TBDR，"想得到每个 draw call 花费的 GPU 时间是几乎不可能的"</strong> —— <strong>这就是 16.1 那个架构的直接后果。</strong></li>
+<li>🎯 <strong>为什么不可能？TBDR 把"几何提交"和"片元着色"彻底解耦了</strong> —— <strong>100 个 draw call 的片元是"按 tile 混在一起统一执行"的，"这一次 draw call 花了多少 GPU 时间"在这个架构里根本不是一个有意义的量。</strong></li>
+<li>🎯🔥 <strong>一个比喻记住它</strong>：<strong>传统架构像"一个一个客人点菜、一个一个做"（能算每道菜时间）；TBDR 像"收齐 100 个订单、按食材分类、一次性下锅"（没法说这道菜花了 3 分钟）。</strong> <strong>所以"只能看宏观指标"不是工具不行，是这个指标在架构上不存在。</strong></li>
+<li>📌 <strong>这条今天依然成立</strong>：<strong>Mali / Apple GPU / Adreno 上，"per-draw-call GPU time" 要么拿不到、要么是"tile 统计推算的近似"。</strong> <strong>所以移动端思路和 PC 不同：PC 是"找出最贵的 draw call 干掉它"，移动端是"降低整体的像素/带宽压力"。</strong></li>
+<li>⚠️ <strong>实践提醒①：测数据前先固定 Game 视图分辨率</strong> —— <strong><code>Batches</code>/<code>Tris</code> 稳定，但 FPS 随窗口大小变</strong>。<strong>"一边拖窗口一边看 FPS"，是在测一个你根本不会发布的配置。</strong></li>
+<li>⚠️ <strong>实践提醒②：<code>Saved by batching = 0</code> 先查五个原因</strong>（材质不同 / Shader 不同 / 顶点超限 / <code>DisableBatching</code> / 非统一缩放）。</li>
+<li>⚠️ <strong>实践提醒③：Frame Debugger 只能在编辑器里跑</strong>（真机连不上），<strong>所以顺序是"Profiler 找哪一帧 → Frame Debugger 拆这一帧"。</strong></li>
+<li>🎯 <strong>实践提醒④：Editor 的"绝对数字"不可信，"相对变化"可信</strong> —— <strong>编辑器开销对前后两次是相同的，所以"从 100 变 60"这个趋势可信。</strong> <strong>"绝对值"必须去真机测。</strong> <strong>编辑器里的正确用法是做"对照实验"。</strong></li>
+<li><strong>下一段（16.4 减少 draw call 数目）预告</strong>：<strong>三种批处理 —— 静态批处理（Static Batching，合并网格、内存换 draw call）、动态批处理（Dynamic Batching，顶点数上限、限制多）、GPU Instancing（一次提交画多个相同网格）</strong>；<strong>核心永远是第 66 段那句话："批处理的思想很简单，就是在每次面对 draw call 时尽可能多地处理多个物体。"</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_66.html" rel="noopener noreferrer">上一篇：移动平台的渲染瓶颈</a>　·　<a href="posts-draft_unity_shader_68.html" rel="noopener noreferrer">下一篇：静态批处理、动态批处理与 Draw Call</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_68.html">‹ <!-- -->Unity Shader 入门精要 · 68｜静态批处理、动态批处理与 Draw Call</a><a href="posts-draft_unity_shader_66.html">Unity Shader 入门精要 · 66｜移动平台的渲染瓶颈<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

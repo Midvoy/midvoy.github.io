@@ -1,0 +1,269 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 39｜折射与菲涅耳反射 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_39"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 39｜折射与菲涅耳反射</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 39 段 · 原书第 10 章《高级纹理》</p>
+<h2>10.1.4 折射</h2>
+<blockquote>
+<p>在这一节中，我们将学习如何在 Unity Shader 中模拟另一个环境映射的常见应用——<strong>折射</strong>。<br>
+<strong>折射的物理原理比反射复杂一些。</strong> 我们在初中物理就已经接触过折射的定义：<strong>当光线从一种介质（例如空气）斜射入另一种介质（例如玻璃）时，传播方向一般会发生改变。</strong><br>
+<strong>当给定入射角时，我们可以使用斯涅尔定律（Snell's Law）来计算反射角。</strong> 当光从介质 1 沿着和表面法线夹角为 θ₁ 的方向斜射入介质 2 时，我们可以使用如下公式计算折射光线与法线的夹角 θ₂：</p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>η</mi><mn>1</mn></msub><mi>sin</mi><mo>⁡</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>=</mo><msub><mi>η</mi><mn>2</mn></msub><mi>sin</mi><mo>⁡</mo><msub><mi>θ</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">\eta_1 \sin\theta_1 = \eta_2 \sin\theta_2</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>其中，<strong>η₁ 和 η₂ 分别是两个介质的折射率（index of refraction）。折射率是一项重要的物理常数，例如真空的折射率是 1，而玻璃的折射率一般是 1.5。</strong> 图 10.8 给出了这些变量之间的关系。</p>
+</blockquote>
+<p>📌 <strong>这个公式其实特别好记，用一句话就能记住</strong>：</p>
+<blockquote>
+<p><strong>"光在'密'的介质里会更'弯'向法线"</strong>——<strong>因为 η 大的那侧，sinθ 必须小</strong>（<strong>乘积相等</strong>）。<br>
+<strong>空气 η≈1，水 η≈1.33，玻璃 η≈1.5，钻石 η≈2.42</strong>——<strong>这就是为什么钻石那么"闪"</strong>（<strong>它把光弯得最厉害</strong>）。</p>
+<p><strong>通常来说，当得到折射方向后我们就会直接使用它来对立方体纹理进行采样，但这并不符合物理规律的。</strong><br>
+<strong>对一个透明物体来说，一种更准确的模拟方法需要计算两次折射——一次是当光线进入它的内部时，而另一次则是从它内部射出时。</strong><br>
+<strong>但是，想要在实时渲染中模拟出第二次折射方向是比较复杂的，而且仅仅模拟一次得到的效果从视觉上看起来"也挺像那么回事的"。</strong><br>
+<strong>正如我们之前提到的——图形学第一准则"如果它看起来是对的，那么它就是对的"。因此，在实时渲染中我们通常仅模拟第一次折射。</strong></p>
+</blockquote>
+<p>🔥 <strong>"图形学第一准则：如果它看起来是对的，那么它就是对的"——这句话值得刻在脑子里</strong>：</p>
+<blockquote>
+<p><strong>它是整个实时渲染行业的"底层价值观"</strong>——<strong>不是"物理正确"，是"看起来可信"。</strong><br>
+<strong>这解释了为什么会有那么多"假东西"</strong>：<strong>假阴影、假反射、假半透明、假折射</strong>——<strong>只要观众看不出来，就没人追究物理。</strong><br>
+📌 <strong>这也是为什么"优化"在图形学里是天经地义的</strong>：<strong>任何"少算一点、但看不出来"的技巧，都是合法收益。</strong></p>
+</blockquote>
+<p>⚠️ <strong>但"只算一次折射"到底会错在哪？</strong> 我用一个特别直观的例子说明：</p>
+<blockquote>
+<p><strong>拿一个透明玻璃球放在桌上，你透过它看外面的世界</strong>——<strong>看到的是"上下颠倒、而且缩小的世界"</strong>。<br>
+<strong>为什么颠倒？</strong> 因为<strong>光"穿进来"时弯一次（汇聚），"穿出去"时又弯一次（再汇聚）</strong>，<strong>两次折射把成像翻了过来</strong>。<br>
+<strong>只算一次折射的 Shader 做出来的"玻璃球"，看起来像"一块有厚度的玻璃片"</strong>——<strong>它会把环境"稍微扭一下"，但不会"倒过来"。</strong><br>
+📌 <strong>所以"只算一次"能做出"毛玻璃/水波"的观感，但做不出"真玻璃球"</strong>。<strong>要真玻璃球，得用"两次折射"或者干脆用屏幕空间折射（抓屏）</strong>（10.2 节会讲）。</p>
+</blockquote>
+<h3>实践准备</h3>
+<blockquote>
+<p>为此，我们需要做如下准备工作。<br>
+（1）新建一个场景，本书资源中该场景名为 <strong>Scene_10_1_4</strong>。我们替换掉默认的天空盒子，把 10.1.1 节中创建的天空盒子材质拖曳到 <strong>Window → Lighting → Skybox</strong> 选项中。<br>
+（2）向场景中拖曳一个 Teapot 模型，并调整它的位置。<br>
+（3）新建一个材质，本书资源中该材质名为 <strong>RefractionMat</strong>，把材质赋给第 2 步中创建的 Teapot 模型。<br>
+（4）新建一个 Unity Shader，本书资源中该 Unity Shader 名为 <strong>Chapter10-Refraction</strong>。把 Chapter10-Refraction 赋给第 3 步中创建的材质。</p>
+</blockquote>
+<p>📌 <strong>注意这一节和上一节（反射）的差别</strong>：<strong>上一节要求"茶壶的位置和烘 Cubemap 的位置一致"，这一节没有这个要求。</strong></p>
+<blockquote>
+<p><strong>为什么？</strong> 因为<strong>折射"不追求那个精确的点"</strong>——<strong>你本来就算得不准（只算一次折射），再苛求"位置对齐"也没意义。</strong><br>
+📌 <strong>这其实是个很实用的心态</strong>：<strong>当你已经在用一个"近似模型"时，就该把精力放在"观感"上，而不是"几何精度"上。</strong></p>
+</blockquote>
+<h3>Shader 代码</h3>
+<blockquote>
+<p>折射效果的实现略微复杂一些。打开 Chapter10-Refraction，删除原有的代码，进行如下关键修改。</p>
+<p>（1）首先，我们声明了 4 个新属性：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1, 1, 1, 1)
+    _RefractColor ("Refraction Color", Color) = (1, 1, 1, 1)
+    _RefractAmount ("Refraction Amount", Range(0, 1)) = 1
+    _RefractRatio ("Refraction Ratio", Range(0.1, 1)) = 0.5
+    _Cubemap ("Refraction Cubemap", Cube) = "_Skybox" {}
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>_RefractColor、_RefractAmount 和 _Cubemap 与 10.1.3 节中控制反射时使用的属性类似。</strong><br>
+<strong>除此之外，我们还使用了一个属性 _RefractRatio，我们需要使用该属性得到不同介质的透射比，以此来计算折射方向。</strong></p>
+</blockquote>
+<p>🔥 <strong>对比一下反射和折射的属性列表，会发现"多了一个、少了一个"</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>反射</th>
+<th>折射</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_Color</code>（漫反射颜色）</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><code>_XxxColor</code>（反射/折射颜色）</td>
+<td><code>_ReflectColor</code></td>
+<td><code>_RefractColor</code></td>
+</tr>
+<tr>
+<td><code>_XxxAmount</code>（混合程度）</td>
+<td><code>_ReflectAmount</code></td>
+<td><code>_RefractAmount</code></td>
+</tr>
+<tr>
+<td><code>_Cubemap</code>（环境纹理）</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong><code>_RefractRatio</code>（折射率比）</strong></td>
+<td>❌ <strong>没有</strong></td>
+<td>✅ <strong>新增</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>"反射不需要折射率，折射必须要有"——这完美对应物理</strong>：</p>
+<blockquote>
+<p><strong>反射只看"撞到表面弹回来"，跟介质是什么没关系</strong>（<strong>镜子和玻璃都能反光，反射方向一样</strong>）。<br>
+<strong>折射要看"进到另一种介质里"</strong>，<strong>所以必须知道"两边折射率的比值"</strong>。</p>
+<p>（2）在顶点着色器中，计算折射方向：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.worldNormal = UnityObjectToWorldNormal(v.normal);
+
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+
+    o.worldViewDir = UnityWorldSpaceViewDir(o.worldPos);
+
+    // Compute the refract dir in world space
+    o.worldRefr = refract(-normalize(o.worldViewDir), normalize(o.worldNormal), _RefractRatio);
+
+    TRANSFER_SHADOW(o);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p><strong>我们使用了 CG 的 <code>refract</code> 函数来计算折射方向。它的第一个参数即为入射光线的方向，它必须是归一化后的矢量；第二个参数是表面法线，法线方向同样需要是归一化后的；第三个参数是入射光线所在介质的折射率和折射光线所在介质的折射率之间的比值，例如如果光是从空气射到玻璃表面，那么这个参数应该是空气的折射率和玻璃的折射率之间的比值，即 1/1.5。它的返回值就是计算而得的折射方向，它的模则等于入射光线的模。</strong></p>
+</blockquote>
+<p>🔥 <strong>"它必须是归一化后的"——这句话把上一段那个"不需要归一化"的结论顶得死死的，两者放在一起看特别有价值</strong>：</p>
+<p><strong>为什么反射可以不归一化，而折射必须归一化？</strong></p>
+<blockquote>
+<p><strong><code>reflect(I, N)</code> 的数学定义是 <code>I - 2 * dot(N, I) * N</code></strong>——<strong>它全是乘法和减法，是"线性"的</strong>。<br>
+<strong>所以你把 <code>I</code> 乘个系数 k，结果就是原来的 k 倍</strong>——<strong>方向完全不变</strong>，<strong>而 <code>texCUBE</code> 又只看方向</strong> → <strong>所以不归一化也不影响结果</strong>。<br>
+<strong>但 <code>refract</code> 里含有 <code>sqrt(1 - eta² * (1 - dot(N,I)²))</code> 这样的项</strong>——<strong>它把 <code>dot(N,I)</code> 的"大小"当成"余弦"来用</strong>。<br>
+<strong>如果 <code>I</code> 长度不是 1，<code>dot(N,I)</code> 就不是余弦</strong> → <strong>开方里的值算错</strong> → <strong>折射方向整个错掉</strong>。<br>
+📌 <strong>所以"要不要归一化"的判断标准是</strong>：<strong>这个函数是不是"仅依赖方向"的线性运算？</strong><br>
+<strong><code>reflect</code> 是</strong>（<strong>线性，方向守恒</strong>）；<strong><code>refract</code> 不是</strong>（<strong>含非线性项，依赖单位向量</strong>）。</p>
+</blockquote>
+<p>⚠️ <strong>还有一个"物理上不对但代码里不管"的细节：<code>Range(0.1, 1)</code> 这个范围</strong>。</p>
+<blockquote>
+<p><strong><code>_RefractRatio</code> 的范围被限制在 0.1~1</strong>——<strong>这正好对应"从光疏介质射向光密介质"（空气→玻璃，1/1.5 ≈ 0.67）</strong>。<br>
+<strong>但如果是"从玻璃射向空气"</strong>，<strong>比值应该是 1.5</strong> —— <strong>超出了这个 Range</strong>。<br>
+📌 <strong>也就是说：这个 Shader 只模拟了"光从外面进入物体"的那一次折射</strong>（<strong>正是上一段说的"只算一次"</strong>）。<br>
+<strong>它从来没打算模拟"从物体内部射出去"</strong>——<strong>所以 Range 到 1 就够了。</strong></p>
+</blockquote>
+<p>📌 <strong>顺便说一个"你别被吓到"的点</strong>：<strong><code>refract</code> 在"全反射（Total Internal Reflection）"时会返回什么？</strong></p>
+<blockquote>
+<p><strong>当光从光密射向光疏、且入射角过大时，<code>1 - eta²(1 - dot²)</code> 会变成负数</strong>，<strong>开方就无意义了。</strong><br>
+<strong>CG 的 <code>refract</code> 在这种情况下</strong>（<strong>按文档惯例</strong>）<strong>会返回"全零向量"</strong>。<br>
+⚠️ <strong>所以如果哪天你把 <code>_RefractRatio</code> 调到大于 1、又遇到大角度入射</strong>，<strong>采样方向变成 <code>(0,0,0)</code></strong> → <strong><code>texCUBE</code> 采到的永远是同一个方向</strong> → <strong>物体上出现一块"死的颜色"</strong>。<br>
+📌 <strong>这不是 Bug，是"你让物理进入了它不支持的区间"</strong>。<strong>真实的全反射应该在 Shader 里"改走反射分支"</strong>——<strong>但那已经超出这一节的范围了。</strong></p>
+<p>（3）然后，我们在片元着色器中使用折射方向对立方体纹理进行采样：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+    fixed3 worldViewDir = normalize(i.worldViewDir);
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    fixed3 diffuse = _LightColor0.rgb * _Color.rgb * max(0, dot(worldNormal, worldLightDir));
+
+    // Use the refract dir in world space to access the cubemap
+    fixed3 refraction = texCUBE(_Cubemap, i.worldRefr).rgb * _RefractColor.rgb;
+
+    UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+    // Mix the diffuse color with the refract color
+    fixed3 color = ambient + lerp(diffuse, refraction, _RefractAmount) * atten;
+
+    return fixed4(color, 1.0);
+}
+</code></pre>
+<blockquote>
+<p><strong>同样，我们也没有对 i.worldRefr 进行归一化操作，因为对立方体纹理的采样只需要提供方向即可。</strong> 最后，我们使用 <code>_RefractAmount</code> 来混合漫反射颜色和折射颜色，并和环境光照相加后返回。</p>
+</blockquote>
+<p>📌 <strong>注意这一句："没有对 <code>i.worldRefr</code> 归一化，因为采样只需要方向"——这和上一段的逻辑完全一致</strong>：</p>
+<blockquote>
+<p><strong><code>refract</code> 返回值的"模等于入射光线的模"</strong>（<strong>因为入射的那两个参数被归一化了，所以返回模长为 1</strong>）。<br>
+<strong>既然本来就是单位向量，那"再做一次归一化"就是纯浪费</strong>。<br>
+📌 <strong>所以这里不是"可以省"，是"根本没必要"</strong>——<strong>两种情况（反射那个没归一化、折射这个归一化过）最终都落在"单位向量"上，殊途同归。</strong></p>
+<p>保存后返回场景，在材质面板中把 <strong>Cubemap_0</strong> 拖曳到 <strong>Reflection Cubemap</strong> 属性中，并调整其他参数，即可得到类似图 10.9 中的效果。</p>
+</blockquote>
+<p>⚠️ <strong>这里有个"书里的小笔误"值得指出来</strong>：<strong>原文说"把 Cubemap_0 拖曳到 <code>Reflection Cubemap</code> 属性"</strong>，<strong>但这个 Shader 的属性名其实是 <code>Refraction Cubemap</code></strong>（<strong>上一节反射那个才叫 <code>Reflection</code></strong>）。</p>
+<blockquote>
+<p><strong>这明显是作者从上一节复制粘贴时漏改的</strong>。<strong>你照着做会找不到那个属性，别怀疑自己。</strong><br>
+📌 <strong>顺便也是提醒</strong>：<strong>技术书里的代码/素材名经常有这种"复制粘贴残留"，遇到"找不到某属性"时，先看 Shader 里 Properties 到底写了什么。</strong></p>
+</blockquote>
+<hr>
+<h2>10.1.5 菲涅耳反射</h2>
+<blockquote>
+<p><strong>在实时渲染中，我们经常会使用菲涅耳反射（Fresnel reflection）来根据视角方向控制反射程度。</strong><br>
+通俗地讲，<strong>菲涅耳反射描述了一种光学现象，即当光线照射到物体表面上时，一部分发生反射，一部分进入物体内部，发生折射或散射。</strong><br>
+<strong>被反射的光和入射光之间存在一定的比率关系，这个比率关系可以通过菲涅耳等式进行计算。</strong></p>
+</blockquote>
+<p>🔥 <strong>然后作者给了一个我觉得"全章最好"的生活例子，一定要原样保留</strong>：</p>
+<blockquote>
+<p><strong>一个经常使用的例子是，当你站在湖边，直接低头看脚边的水面时，你会发现水几乎是透明的，你可以直接看到水底的小鱼和石子；但是，当你抬头看远处的水面时，会发现几乎看不到水下的情景，而只能看到水面反射的环境。</strong><br>
+<strong>这就是所谓的菲涅耳效果。</strong></p>
+</blockquote>
+<p>📌 <strong>这个例子为什么好？因为它把"一个公式"直接翻译成了"你天天见到的现象"</strong>：</p>
+<blockquote>
+<p><strong>低头看（视线几乎垂直水面）</strong> → <strong>你能"看穿"水</strong> → <strong>折射占主导</strong>。<br>
+<strong>抬头看远处（视线几乎平行水面）</strong> → <strong>水面变成一面镜子</strong> → <strong>反射占主导</strong>。<br>
+🎯 <strong>所以菲涅耳的本质是一句话</strong>：<strong>"你越是斜着看一个表面，它就越像镜子；你越是正对着看，它就越透明。"</strong></p>
+<p><strong>事实上，不仅仅是水、玻璃这样的反光物体具有菲涅耳效果，几乎任何物体都或多或少包含了菲涅耳效果，这是基于物理的渲染中非常重要的一项高光反射计算因子（详见第 18 章）。</strong><br>
+读者可以在 John Hable 的一篇非常有名的文章 <strong>Everything Has Fresnel</strong> 中看到现实生活中各种物体的菲涅耳效果。</p>
+</blockquote>
+<p>🔥 <strong>"几乎任何物体都或多或少包含了菲涅耳效果"——这句话把菲涅耳从"水/玻璃专用"提升到了"通用规律"</strong>：</p>
+<blockquote>
+<p><strong>你看一张木桌子，正对着看是木头的颜色；但你几乎贴着桌面斜着看，桌面会"泛起一层白亮"</strong>——<strong>那层白亮就是菲涅耳反射。</strong><br>
+<strong>所以"所有东西都有一层菲涅耳"，只是强弱不同。</strong><br>
+📌 <strong>这也是为什么 PBR 里 Fresnel 是"标配项"</strong>——<strong>没有它，所有材质都会显得"干巴巴、不像真的"。</strong></p>
+<p>那么，我们如何计算菲涅耳反射呢？这就需要使用菲涅耳等式。<strong>真实世界的菲涅耳等式是非常复杂的，但在实时渲染中，我们通常会使用一些近似公式来计算。</strong><br>
+<strong>其中一个著名的近似公式就是 Schlick 菲涅耳近似等式：</strong></p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>F</mi><mrow><mi>s</mi><mi>c</mi><mi>h</mi><mi>l</mi><mi>i</mi><mi>c</mi><mi>k</mi></mrow></msub><mo stretchy="false">(</mo><mi mathvariant="bold">v</mi><mo separator="true">,</mo><mi mathvariant="bold">n</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>F</mi><mn>0</mn></msub><mo>+</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mi>F</mi><mn>0</mn></msub><mo stretchy="false">)</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi mathvariant="bold">v</mi><mo>⋅</mo><mi mathvariant="bold">n</mi><msup><mo stretchy="false">)</mo><mn>5</mn></msup></mrow><annotation encoding="application/x-tex">F_{schlick}(\mathbf{v}, \mathbf{n}) = F_0 + (1 - F_0)(1 - \mathbf{v}\cdot\mathbf{n})^5</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>其中，<strong>F₀ 是一个反射系数，用于控制菲涅耳反射的强度，v 是视角方向，n 是表面法线。</strong><br>
+<strong>另一个应用比较广泛的等式是 Empirical 菲涅耳近似等式：</strong></p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>F</mi><mrow><mi>E</mi><mi>m</mi><mi>p</mi><mi>i</mi><mi>r</mi><mi>i</mi><mi>c</mi><mi>a</mi><mi>l</mi></mrow></msub><mo stretchy="false">(</mo><mi mathvariant="bold">v</mi><mo separator="true">,</mo><mi mathvariant="bold">n</mi><mo stretchy="false">)</mo><mo>=</mo><mi>max</mi><mo>⁡</mo><mrow><mo fence="true">(</mo><mn>0</mn><mo separator="true">,</mo><mi>min</mi><mo>⁡</mo><mrow><mo fence="true">(</mo><mn>1</mn><mo separator="true">,</mo><mi>b</mi><mi>i</mi><mi>a</mi><mi>s</mi><mo>+</mo><mi>s</mi><mi>c</mi><mi>a</mi><mi>l</mi><mi>e</mi><mo>×</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi mathvariant="bold">v</mi><mo>⋅</mo><mi mathvariant="bold">n</mi><msup><mo stretchy="false">)</mo><mrow><mi>p</mi><mi>o</mi><mi>w</mi><mi>e</mi><mi>r</mi></mrow></msup><mo fence="true">)</mo></mrow><mo fence="true">)</mo></mrow></mrow><annotation encoding="application/x-tex">F_{Empirical}(\mathbf{v}, \mathbf{n}) = \max\left(0, \min\left(1, bias + scale \times (1 - \mathbf{v}\cdot\mathbf{n})^{power}\right)\right)</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>其中，<strong>bias、scale 和 power 是控制项。</strong></p>
+</blockquote>
+<p>🔥 <strong>这两个公式我建议"理解成一个东西"，因为它们形状几乎一样</strong>：</p>
+<blockquote>
+<p><strong>核心都是 <code>(1 - v·n)</code></strong> —— <strong>这个量在说什么？</strong><br>
+<strong><code>v·n</code> 是"视线和法线的夹角余弦"</strong>：<br>
+- <strong>正对着看</strong> → <strong><code>v·n ≈ 1</code></strong> → <strong><code>1 - v·n ≈ 0</code></strong> → <strong>菲涅耳弱（看穿）</strong> ✅<br>
+- <strong>斜着看</strong> → <strong><code>v·n ≈ 0</code></strong> → <strong><code>1 - v·n ≈ 1</code></strong> → <strong>菲涅耳强（像镜子）</strong> ✅<br>
+📌 <strong>所以整个菲涅耳公式就是在说</strong>：<strong>"用一个 <code>(1 - v·n)</code> 当开关，控制'反射有多少'。"</strong><br>
+<strong>那个 5 次方（Schlick）或 <code>power</code>（Empirical）只是让曲线"更陡"</strong>——<strong>让"只有非常斜的时候才突然变亮"</strong>。</p>
+</blockquote>
+<p>📌 <strong>两个公式的区别，用一句大白话说</strong>：</p>
+<blockquote>
+<p><strong>Schlick 是"物理派"</strong>：<strong>它从真实的菲涅耳方程近似而来，<code>F₀</code> 有明确物理含义</strong>（<strong>垂直入射时的反射率</strong>：<strong>水约 0.02、玻璃约 0.04、金属接近 1</strong>）。<br>
+<strong>Empirical 是"美术派"</strong>：<strong><code>bias / scale / power</code> 三个旋钮随便调，专门用来"调出想要的感觉"</strong>——<strong>没有物理含义，但非常听话。</strong><br>
+🎯 <strong>所以选型很简单</strong>：<strong>要"看起来对"用 Schlick；要"调起来方便"用 Empirical。</strong></p>
+<p><strong>使用上面的菲涅耳近似等式，我们可以在边界处模拟反射光强和折射光强/漫反射光强之间的变化。</strong><br>
+<strong>在许多车漆、水面等材质的渲染中，我们经常会使用菲涅耳反射来模拟更加真实的反射效果。</strong></p>
+<p>在本节中，我们将使用 <strong>Schlick 菲涅耳近似等式</strong>来模拟菲涅耳反射。在本节最后，我们可以得到类似图 10.10 中的效果。<strong>注意图中在模型边界处的反射现象。</strong></p>
+</blockquote>
+<p>📌 <strong>"注意图中在模型边界处的反射现象"——这句话是在提示你"该看哪儿"</strong>：</p>
+<blockquote>
+<p><strong>茶壶的正中间（正对你）</strong>：<strong>几乎透明/暗淡</strong>。<br>
+<strong>茶壶的边缘（视线斜掠过去）</strong>：<strong>明显发亮，映出环境</strong>。<br>
+📌 <strong>这就是菲涅耳最直观的样子</strong>——<strong>"边缘亮、中间透"</strong>。<br>
+🎯 <strong>而且这个效果几乎不需要额外的性能</strong>（<strong>只是多算一个 <code>(1 - v·n)^5</code></strong>），<strong>却能把"塑料感"大幅提升成"有质感"</strong>——<strong>所以它是性价比最高的一招之一。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>折射要用斯涅尔定律</strong>：<strong>η₁sinθ₁ = η₂sinθ₂</strong>；<strong>折射率真空 1、水 1.33、玻璃 1.5、钻石 2.42</strong>——<strong>η 越大光弯得越厉害（钻石最闪就是这个原因）</strong>。</li>
+<li>⚠️🔥 <strong>真实折射要算两次（进 + 出），实时渲染只算一次</strong>——<strong>因为第二次太复杂，而"看起来还挺像那么回事"</strong>。<strong>这就是"图形学第一准则：如果它看起来是对的，那么它就是对的"。</strong></li>
+<li>📌 <strong>"只算一次"的具体破绽</strong>：<strong>真玻璃球会把世界"上下颠倒"（两次折射成像翻转），只算一次做出来像"有厚度的玻璃片"</strong>——<strong>能做毛玻璃/水波，做不出真玻璃球。</strong></li>
+<li><strong>折射比反射多一个属性 <code>_RefractRatio</code></strong>：<strong>反射不需要介质信息（弹回来就行），折射必须知道"两边折射率之比"</strong>。</li>
+<li>🔥 <strong><code>reflect</code> 可以不归一化，<code>refract</code> 必须归一化</strong>——<strong>因为 <code>reflect</code> 是线性的 <code>I - 2·dot(N,I)·N</code>（乘系数方向不变），而 <code>refract</code> 里含 <code>sqrt(1 - eta²(1 - dot²))</code> 这样的非线性项，<code>dot(N,I)</code> 必须真的是余弦</strong>。</li>
+<li>🎯 <strong>判断"要不要归一化"的标准</strong>：<strong>这个函数是不是"仅依赖方向的线性运算"？</strong> 是就不用，不是就必须。<strong>"一律归一化"是浪费，"一律不归一化"是错误。</strong></li>
+<li>⚠️ <strong><code>_RefractRatio</code> 的 <code>Range(0.1, 1)</code> 暴露了"只算一次"的设计</strong>：<strong>只覆盖"空气→玻璃"（0.67），不管"玻璃→空气"（1.5）</strong>。</li>
+<li>⚠️ <strong>全反射（TIR）时 <code>refract</code> 会返回零向量</strong> → <strong>采到一个"死颜色"的块</strong>——<strong>不是 Bug，是你把参数推进了物理不支持的区间</strong>；<strong>真实处理应该"改走反射分支"。</strong></li>
+<li>📌 <strong>书里有个复制粘贴笔误</strong>：<strong>折射那节说"拖到 <code>Reflection Cubemap</code> 属性"，但 Shader 里叫 <code>Refraction Cubemap</code></strong>——<strong>照着做会找不到属性，别怀疑自己。</strong></li>
+<li>🔥 <strong>菲涅耳的现象</strong>：<strong>低头看脚边水面→几乎透明能看见鱼和石子；抬头看远处水面→像镜子只能看到反射</strong>。<strong>本质一句话：越是斜着看，越像镜子；越是正对着看，越透明。</strong></li>
+<li><strong>"几乎所有物体都有菲涅耳"</strong>（John Hable 的 <em>Everything Has Fresnel</em>）——<strong>木桌贴着看会泛白亮，那就是菲涅耳</strong>；<strong>所以 PBR 里它是标配，没有它材质就"干巴巴"。</strong></li>
+<li>🔥 <strong>两个近似公式的核都是 <code>(1 - v·n)</code></strong>：<strong><code>v·n ≈ 1</code>（正视）→ 菲涅耳弱；<code>v·n ≈ 0</code>（斜视）→ 菲涅耳强</strong>；<strong>那个 5 次方 / <code>power</code> 只是让曲线更陡，"只有非常斜时才突然变亮"。</strong></li>
+<li><strong>Schlick = 物理派</strong>（<strong><code>F₀</code> 是垂直入射反射率：水≈0.02、玻璃≈0.04、金属≈1</strong>）；<strong>Empirical = 美术派</strong>（<strong><code>bias/scale/power</code> 随便调，没物理含义但听话</strong>）。<strong>要"看起来对"用 Schlick，要"调起来方便"用 Empirical。</strong></li>
+<li>🎯 <strong>菲涅耳的观感特征：边缘亮、中间透</strong>——<strong>几乎不花额外性能，却能把"塑料感"提升成"有质感"，性价比最高的一招之一。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_38.html" rel="noopener noreferrer">上一篇：立方体纹理、天空盒与反射</a>　·　<a href="posts-draft_unity_shader_40.html" rel="noopener noreferrer">下一篇：菲涅耳的实现与渲染纹理</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_40.html">‹ <!-- -->Unity Shader 入门精要 · 40｜菲涅耳的实现与渲染纹理</a><a href="posts-draft_unity_shader_38.html">Unity Shader 入门精要 · 38｜立方体纹理、天空盒与反射<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

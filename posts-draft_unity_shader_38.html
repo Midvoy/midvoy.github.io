@@ -1,0 +1,324 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 38｜立方体纹理、天空盒与反射 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_38"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 38｜立方体纹理、天空盒与反射</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 38 段 · 原书第 10 章《高级纹理》</p>
+<h2>10.1 立方体纹理：一个"能装下整个世界"的贴图</h2>
+<blockquote>
+<p>在图形学中，<strong>立方体纹理（Cubemap）是环境映射（Environment Mapping）的一种实现方法。</strong><br>
+<strong>环境映射可以模拟物体周围的环境，而使用了环境映射的物体可以看起来像镀了层金属一样反射出周围的环境。</strong></p>
+</blockquote>
+<p>🔥 <strong>"镀了层金属"这个比喻，就是 Cubemap 的全部抓人之处</strong>：</p>
+<blockquote>
+<p><strong>普通贴图贴上去，你看到的是"这个物体自己的花纹"。</strong><br>
+<strong>Cubemap 贴上去，你看到的是"它周围的世界"</strong>——<strong>玻璃杯上映出的房间、汽车表面的天空、镜子里的你。</strong><br>
+📌 <strong>所以 Cubemap 不是"物体的纹理"，是"环境的快照"</strong>——<strong>这也是它为什么叫 "环境映射"。</strong></p>
+<p>和之前见到的纹理不同，<strong>立方体纹理一共包含了 6 张图像，这些图像对应了一个立方体的 6 个面，立方体纹理的名称也由此而来。</strong><br>
+<strong>立方体的每个面表示沿着世界空间下的轴向（上、下、左、右、前、后）观察所得的图像。</strong><br>
+<strong>那么，我们如何对这样一种纹理进行采样呢？和之前使用二维纹理坐标不同，对立方体纹理采样我们需要提供一个三维的纹理坐标，这个三维纹理坐标表示了我们在世界空间下的一个 3D 方向。</strong><br>
+<strong>这个方向矢量从立方体的中心出发，当它向外部延伸时就会和立方体的 6 个纹理之一发生相交，而采样得到的结果就是由该交点计算而来的。</strong> 图 10.1 给出了使用方向矢量对立方体纹理采样的过程。</p>
+</blockquote>
+<p>🔥 <strong>"从中心射出一条射线，打到盒子的哪一面，就采哪一面"——这就是 Cubemap 采样的全部机制</strong>：</p>
+<blockquote>
+<p><strong>二维纹理</strong>：给你 <code>(u, v)</code>，你说"这块布上的这个点"。<br>
+<strong>立方体纹理</strong>：给你一个<strong>方向向量</strong>，它自动算出"这个方向会撞到盒子的哪个面、撞在面上的哪个位置"。<br>
+📌 <strong>所以 <code>texCUBE(cubemap, dir)</code> 里的 <code>dir</code> 是"方向"，不是"位置"</strong>——<strong>这也是后面那个"不需要归一化"的细节的根源</strong>（第 4 步会讲）。</p>
+<p><strong>使用立方体纹理的好处在于，它的实现简单快速，而且得到的效果也比较好。但它也有一些缺点</strong>，例如<strong>当场景中引入了新的物体、光源，或者物体发生移动时，我们就需要重新生成立方体纹理。</strong><br>
+<strong>除此以外，立方体纹理也仅可以反射环境，但不能反射使用了该立方体纹理的物体本身。</strong><br>
+<strong>这是因为，立方体纹理不能模拟多次反射的结果，例如两个金属球互相反射的情况（事实上，Unity 5 引入的全局光照系统允许实现这样的自反射效果，详见第 19 章）。</strong><br>
+<strong>由于这样的原因，想要得到令人信服的渲染结果，我们应该尽量对凸面体而不要对凹面体使用立方体纹理（因为凹面体会反射自身）。</strong></p>
+</blockquote>
+<p>⚠️🔥 <strong>这三个缺点每一条都是"现场翻车点"，我逐个展开</strong>：</p>
+<p><strong>① "物体移动/场景变了就要重新生成"</strong></p>
+<blockquote>
+<p><strong>因为 Cubemap 是"某一时刻的环境快照"</strong>——<strong>你把它预先生成好，它就是"那一刻"的样子。</strong><br>
+<strong>你后来加了一盏灯、挪了一个箱子，它不会自动更新</strong>——<strong>镜子里还是旧世界。</strong><br>
+📌 <strong>这就是为什么实时反射要用"渲染纹理每帧重绘"（10.2 节的事），或者用 Reflection Probe（探针，在场景里放几个点分别烘一张）。</strong></p>
+</blockquote>
+<p><strong>② "不能反射使用它自己的物体"</strong></p>
+<blockquote>
+<p><strong>这是"鸡生蛋"问题</strong>：<strong>要算出"我反射成什么样"，得先知道"我是什么样"；但你正在算，还没算完。</strong><br>
+<strong>所以 Cubemap 里永远"没有你自己"</strong>——<strong>真实的镜子里能看见镜子本身（比如镜框），Cubemap 做不到。</strong></p>
+</blockquote>
+<p><strong>③ ⚠️ "尽量对凸面体用，不要对凹面体用"</strong></p>
+<blockquote>
+<p><strong>凹面体会"自己照自己"</strong>（<strong>比如一个碗的内壁，左边应该映出右边</strong>）。<br>
+<strong>但 Cubemap 里没有"碗自己"</strong> → <strong>内壁就变成了"映着房间的一块亮片"</strong> → <strong>看起来非常假。</strong><br>
+📌 <strong>这是"用 Cubemap 做反射"最明显能看出破绽的地方</strong>——<strong>作者特意提醒，说明这是实践中的高频错误。</strong></p>
+</blockquote>
+<hr>
+<h2>10.1.1 天空盒子</h2>
+<blockquote>
+<p><strong>天空盒子（Skybox）是游戏中用于模拟背景的一种方法。天空盒子这个名字包含了两个信息：它是用来模拟天空的（尽管现在我们仍可以用它模拟室内等背景），它是一个盒子。</strong><br>
+<strong>当我们在场景中使用了天空盒子时，整个场景就被包围在一个立方体内。这个立方体的每个面使用的技术就是立方体纹理映射技术。</strong></p>
+</blockquote>
+<p>📌 <strong>"这个名字包含两个信息"——作者在教你"怎么读技术名词"</strong>：</p>
+<blockquote>
+<p><strong>Sky</strong>（模拟天空/背景）+ <strong>box</strong>（一个盒子）。<br>
+<strong>所以它不是"一张天空图"，是"一个把你包起来的盒子，六个面都贴着图"。</strong><br>
+📌 <strong>这也解释了一个常见困惑</strong>：<strong>"为什么我的天空盒看起来有接缝？"</strong> —— <strong>因为它是六个面拼的，拼缝处对不齐就会露馅。</strong></p>
+</blockquote>
+<h3>创建 Skybox 材质</h3>
+<blockquote>
+<p>在 Unity 中，想要使用天空盒子非常简单。<strong>我们只需要创建一个 Skybox 材质，再把它赋给该场景的相关设置即可。</strong></p>
+<p>（1）新建一个材质，本书资源中该材质名为 <strong>SkyboxMat</strong>。<br>
+（2）在 SkyboxMat 的 Unity Shader 下拉菜单中选择 <strong>Unity 自带的 Skybox/6 Sided</strong>，该材质需要 <strong>6 张纹理</strong>。<br>
+（3）使用本书资源中的 <code>Assets/Textures/Chapter10/Cubemaps</code> 文件夹下的 <strong>6 张纹理对第 2 步中的材质赋值</strong>，<strong>注意这 6 张纹理的正确位置（如 posz 纹理对应了 Front [+Z] 属性）。</strong><br>
+<strong>为了让天空盒子正常渲染，我们需要把这 6 张纹理的 Warp Mode 设置为 Clamp，以防止在接缝处出现不匹配的现象。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"Wrap Mode 设为 Clamp"——这条是实操脱坑指南，必须解释清楚</strong>：</p>
+<blockquote>
+<p><strong><code>Wrap Mode</code> 决定"UV 超出 0~1 之后怎么办"</strong>：<strong>Repeat 是"绕回来重来"，Clamp 是"边缘像素无限延伸"。</strong><br>
+<strong>天空盒六个面在边缘处需要"严格贴边、不绕回"</strong>——<strong>如果用了 Repeat，采样到边缘时会从另一头"绕"过来</strong> → <strong>接缝处出现一条突兀的色带（"不匹配"）。</strong><br>
+📌 <strong>所以"接缝处不匹配"不是"图没拼好"，是"采样模式选错了"。</strong></p>
+<p>上面的材质中，<strong>除了 6 张纹理属性外还有 3 个属性：</strong><br>
+<strong>Tint Color，用于控制该材质的整体颜色；</strong><br>
+<strong>Exposure，用于调整天空盒子的亮度；</strong><br>
+<strong>Rotation，用于调整天空盒子沿 +y 轴方向的旋转角度。</strong></p>
+</blockquote>
+<p>📌 <strong>这三个属性各管一件事，非常好记</strong>：</p>
+<blockquote>
+<p><strong>Tint Color = "染色"</strong>（<strong>把整片天空调成黄昏的橙色、或者阴天的灰色</strong>）。<br>
+<strong>Exposure = "曝光"</strong>（<strong>调亮调暗，本质是个乘数</strong>）。<br>
+<strong>Rotation = "转一圈"</strong>（<strong>绕 Y 轴转</strong>，<strong>适合"我想让太阳出现在另一个方向"但不想重拍素材</strong>）。</p>
+</blockquote>
+<h3>把天空盒加进场景</h3>
+<blockquote>
+<p>下面，我们来看一下如何为场景添加 Skybox。<br>
+（1）新建一个场景，本书资源中该场景名为 <strong>Scene_10_1_1</strong>。<br>
+（2）在 <strong>Window → Lighting</strong> 菜单中，把 <strong>SkyboxMat</strong> 赋给 <strong>Skybox</strong> 选项。<br>
+<strong>为了让摄像机正常显示天空盒子，我们还需要保证渲染场景的摄像机的 Camera 组件中的 Clear Flags 被设置为 Skybox。</strong> 这样，我们得到的场景如图 10.4 所示。</p>
+</blockquote>
+<p>⚠️ <strong>"Clear Flags 要设成 Skybox"——这是新手最常卡住的一步</strong>：</p>
+<blockquote>
+<p><strong><code>Clear Flags</code> 决定"每帧开始画之前，先把背景清成什么"</strong>：<strong>Solid Color 清成纯色、Depth only 只清深度、Skybox 就清成天空盒。</strong><br>
+<strong>你材质做得再漂亮，Clear Flags 还是 Solid Color，那背景就是一片蓝灰，天空盒根本不出现。</strong><br>
+📌 <strong>所以"我设了天空盒怎么看不见"，第一件事就是查 Clear Flags。</strong></p>
+<p><strong>需要说明的是，在 Window → Lighting → Skybox 中设置的天空盒子会应用于该场景中的所有摄像机。</strong><br>
+<strong>如果我们希望某些摄像机可以使用不同的天空盒子，可以通过向该摄像机添加 Skybox 组件来覆盖掉之前的设置。</strong><br>
+也就是说，<strong>我们可以在摄像机上单击 Component → Rendering → Skybox 来完成对场景默认天空盒子的覆盖。</strong></p>
+<p><strong>在 Unity 中，天空盒子是在所有不透明物体之后渲染的，而其背后使用的网格是一个立方体或一个细分后的球体。</strong></p>
+</blockquote>
+<p>🔥 <strong>"在所有不透明物体之后渲染"——这句话解释了天空盒的"廉价之谜"</strong>：</p>
+<blockquote>
+<p><strong>天空盒看起来"包住了整个世界"，但它其实只画"没被别的东西挡住的地方"。</strong><br>
+<strong>因为深度测试</strong>：<strong>先画场景里的物体（占了深度），最后画天空盒时，被挡住的部分直接被剔除</strong>——<strong>所以你只为"背景"付钱，不为"看不见的部分"付钱。</strong><br>
+📌 <strong>而且它的网格是"一个立方体或一个细分球体"</strong>——<strong>你站在里面，看到的是内壁</strong>（<strong>所以贴图是"从内往外看"的，不是"从外往里看"的，方向搞反会左右颠倒</strong>）。<br>
+🎯 <strong>顺带解释一个常见疑问</strong>：<strong>"天空盒会不会跟着摄像机走？"</strong> —— <strong>会。它就是"永远以摄像机为中心"的一个巨大盒子</strong>（否则你走两步就撞出盒子外面了）。</p>
+</blockquote>
+<hr>
+<h2>10.1.2 创建用于环境映射的立方体纹理</h2>
+<blockquote>
+<p>除了天空盒子，<strong>立方体纹理最常见的用处是用于环境映射。通过这种方法，我们可以模拟出金属质感的材质。</strong></p>
+<p>在 Unity 5 中，<strong>创建用于环境映射的立方体纹理的方法有三种</strong>：<br>
+<strong>第一种方法是直接由一些特殊布局的纹理创建；</strong><br>
+<strong>第二种方法是手动创建一个 Cubemap 资源，再把 6 张图赋给它；</strong><br>
+<strong>第三种方法是由脚本生成。</strong></p>
+<p>如果使用第一种方法，<strong>我们需要提供一张具有特殊布局的纹理，例如类似立方体展开图的交叉布局、全景布局等。然后，我们只需要把该纹理的 Texture Type 设置为 Cubemap 即可</strong>，Unity 会为我们做好剩下的事情。<br>
+<strong>在基于物理的渲染中，我们通常会使用一张 HDR 图像来生成高质量的 Cubemap</strong>（详见第 18 章）。<br>
+<strong>第二种方法是 Unity 5 之前的版本中使用的方法。</strong> 我们首先需要在项目资源中创建一个 Cubemap，然后把 6 张纹理拖曳到它的面板中。<br>
+<strong>在 Unity 5 中，官方推荐使用第一种方法创建立方体纹理，这是因为第一种方法可以对纹理数据进行压缩，而且可以支持边缘修正、光滑反射（glossy reflection）和 HDR 等功能。</strong></p>
+</blockquote>
+<p>📌 <strong>"官方推荐第一种"的理由，其实就是"第一种带元数据，第二种只是六张裸图"</strong>：</p>
+<blockquote>
+<p><strong>交叉布局/全景图 + <code>Texture Type = Cubemap</code></strong>：<strong>Unity 知道"这六块图本是一体的"</strong> → <strong>能做边缘修正（接缝平滑）、能压缩、能带 HDR 信息、能生成 mipmap 做"光滑反射"</strong>。<br>
+<strong>手动拖六张图</strong>：<strong>Unity 只知道"这是六块独立的图"</strong> → <strong>接缝要你自己对，光滑反射也没得做。</strong><br>
+🎯 <strong>"光滑反射（glossy reflection）"是个关键能力的伏笔</strong>——<strong>粗糙表面应该反射出"糊掉的"环境</strong>，<strong>这需要 mipmap 层级</strong>（<strong>越粗糙采样越高级别的 mip</strong>）。<strong>这就不是"六张裸图"能表达的了。</strong></p>
+<p><strong>前面两种方法都需要我们提前准备好立方体纹理的图像，它们得到的立方体纹理往往是被场景中的物体所共用的。但在理想情况下，我们希望根据物体在场景中位置的不同，生成它们各自不同的立方体纹理。</strong><br>
+<strong>这时，我们就可以在 Unity 中使用脚本来创建。这是通过利用 Unity 提供的 Camera.RenderToCubemap 函数来实现的。</strong><br>
+<strong>Camera.RenderToCubemap 函数可以把从任意位置观察到的场景图像存储到 6 张图像中，从而创建出该位置上对应的立方体纹理。</strong></p>
+</blockquote>
+<p>🔥 <strong>"根据位置不同生成各自不同的立方体纹理"——这句是"反射探针（Reflection Probe）"的思想雏形</strong>：</p>
+<blockquote>
+<p><strong>一张 Cubemap 是"从某一个点看出去的世界"。</strong><br>
+<strong>房间很大，你在角落和你在中间，"看到的世界"是不一样的</strong>。<br>
+<strong>所以正确做法是"在场景里撒几个点，每个点各烘一张"</strong> → <strong>物体反射时"用离我最近的那张"</strong>。<br>
+📌 <strong>这就是 Reflection Probe</strong>（<strong>Unity 里直接有这个组件</strong>），<strong>而 <code>RenderToCubemap</code> 是它的"手动版"。</strong></p>
+<p>在 Unity 的脚本手册中给出了如何使用 Camera.RenderToCubemap 函数创建立方体纹理的代码。读者也可以在本书资源的 <code>Assets/Editor/Chapter10/RenderCubemapWizard.cs</code> 中找到相关代码。<strong>其中关键代码如下：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">void OnWizardCreate () {
+    // create temporary camera for rendering
+    GameObject go = new GameObject( "CubemapCamera" );
+    go.AddComponent&lt;Camera&gt;();
+    // place it on the object
+    go.transform.position = renderFromPosition.position;
+    // render into cubemap
+    go.GetComponent&lt;Camera&gt;().RenderToCubemap(cubemap);
+
+    // destroy temporary camera
+    DestroyImmediate( go );
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们在 renderFromPosition（由用户指定）位置处动态创建一个摄像机，并调用 Camera.RenderToCubemap 函数把从当前位置观察到的图像渲染到用户指定的立方体纹理 cubemap 中，完成后再销毁临时摄像机。</strong><br>
+<strong>由于该代码需要添加菜单栏条目，因此我们需要把它放在 Editor 文件夹下才能正确执行。</strong></p>
+</blockquote>
+<p>📌 <strong>短短九行代码，把"运行时伎俩"演示得很完整</strong>：</p>
+<blockquote>
+<p><strong><code>new GameObject</code> + <code>AddComponent&lt;Camera&gt;()</code> = 造一台临时摄像机</strong>；<br>
+<strong><code>transform.position = renderFromPosition.position</code> = 把它摆到"要烘的位置"</strong>；<br>
+<strong><code>RenderToCubemap(cubemap)</code> = 一口气渲 6 个方向进那张 Cubemap</strong>；<br>
+<strong><code>DestroyImmediate(go)</code> = 用完就删</strong>。<br>
+⚠️ <strong><code>DestroyImmediate</code> 而不是 <code>Destroy</code></strong>：<strong>因为这是编辑器脚本（Editor 文件夹），在编辑器里要"立刻删"</strong>，<strong>否则会残留一个空摄像机对象污染场景。</strong><br>
+🎯 <strong>"必须放 Editor 文件夹"是因为它用了 <code>OnWizardCreate</code>（编辑器向导）和编辑器菜单</strong>——<strong>这类代码打进包会报编译错误。</strong></p>
+<p>当准备好上述代码后，要创建一个 Cubemap 非常简单。<br>
+（1）我们使用和 10.1.1 节中相同的场景，并<strong>创建一个空的 GameObject 对象。我们会使用该 GameObject 的位置信息来渲染立方体纹理。</strong><br>
+（2）<strong>新建一个用于存储的立方体纹理（在 Project 视图下单击右键，选择 Create → Legacy → Cubemap 来创建）。</strong> 本书资源中，该立方体纹理名为 <strong>Cubemap_0</strong>。<br>
+<strong>为了让脚本可以顺利将图像渲染到该立方体纹理中，我们需要在它的面板中勾选 Readable 选项。</strong><br>
+（3）<strong>从 Unity 菜单栏选择 GameObject → Render into Cubemap</strong>，打开我们在脚本中实现的用于渲染立方体纹理的窗口，并把第 1 步中创建的 GameObject 和第 2 步中创建的 Cubemap_0 分别拖曳到窗口中的 <strong>Render From Position</strong> 和 <strong>Cubemap</strong> 选项。<br>
+（4）单击窗口中的 <strong>Render</strong> 按钮，就可以把从该位置观察到的世界空间下的 6 张图像渲染到 Cubemap_0 中。</p>
+</blockquote>
+<p>⚠️ <strong>"勾选 Readable"这一条，是"脚本改纹理"的通用前提</strong>：</p>
+<blockquote>
+<p><strong>Unity 默认会把纹理存在 GPU 显存里，CPU 侧不保留可读副本</strong>（<strong>省内存</strong>）。<br>
+<strong>但 <code>RenderToCubemap</code> 需要"往纹理里写"</strong> → <strong>必须 CPU 也能访问</strong> → <strong>所以勾 <code>Readable</code></strong>。<br>
+📌 <strong>代价是"多占一份内存"</strong>——<strong>所以官方默认不勾，只在需要脚本读写时才勾。</strong></p>
+<p><strong>需要注意的是，我们需要为 Cubemap 设置大小，即图 10.6 中的 Face size 选项。Face size 值越大，渲染出来的立方体纹理分辨率越大，效果可能更好，但需要占用的内存也越大</strong>，这可以由面板最下方显示的内存大小得到。</p>
+</blockquote>
+<p>📌 <strong>"Face size"这个词很形象</strong>：<strong>它指的是"立方体一个面"的边长</strong>。<strong>所以 256 的 Face size = 六张 256×256，总内存是"六倍"</strong>——<strong>这也是为什么 Cubemap 特别吃显存。</strong></p>
+<hr>
+<h2>10.1.3 反射</h2>
+<blockquote>
+<p><strong>使用了反射效果的物体通常看起来就像镀了层金属。想要模拟反射效果很简单，我们只需要通过入射光线的方向和表面法线方向来计算反射方向，再利用反射方向对立方体纹理采样即可。</strong></p>
+</blockquote>
+<p>📌 <strong>一句话总结反射的算法</strong>：</p>
+<blockquote>
+<p><strong>"算出一个反射方向 → 拿这个方向去 Cubemap 里查一下 → 查到的颜色就是它映出的东西。"</strong><br>
+<strong>就这么简单，没有光照积分、没有 BRDF</strong>——<strong>因为"环境的样子"已经预先存在六张图里了。</strong></p>
+<p>为此，我们需要做如下准备工作。<br>
+（1）新建一个场景，本书资源中该场景名为 <strong>Scene_10_1_3</strong>。我们<strong>替换掉 Unity 5 中场景默认的天空盒子</strong>，而把 10.1.1 节中创建的天空盒子材质拖曳到 <strong>Window → Lighting → Skybox</strong> 选项中（当然，我们也可以为摄像机添加 Skybox 组件来覆盖默认的天空盒子）。<br>
+（2）<strong>向场景中拖曳一个 Teapot 模型，并调整它的位置和 10.1.2 节中创建 Cubemap_0 时使用的空 GameObject 的位置相同。</strong><br>
+（3）新建一个材质，本书资源中该材质名为 <strong>ReflectionMat</strong>，把材质赋给第 2 步中创建的 Teapot 模型。<br>
+（4）新建一个 Unity Shader，本书资源中该 Unity Shader 名为 <strong>Chapter10-Reflection</strong>。把 Chapter10-Reflection 赋给第 3 步中创建的材质。</p>
+</blockquote>
+<p>📌 <strong>第（2）步那个"位置要和烘 Cubemap 时用的空 GameObject 一致"，是个容易被忽略的细节</strong>：</p>
+<blockquote>
+<p><strong>Cubemap 是"从那个点看出去的世界"。</strong><br>
+<strong>茶壶摆在那个点上，反射才"对得上"</strong>——<strong>你把它挪到十米外，反射内容就会"错位"</strong>（<strong>好比镜子挂错了墙</strong>）。<br>
+📌 <strong>这是"静态 Cubemap 反射"的天然局限</strong>：<strong>只有一个"正确的位置"</strong>。<strong>物体一移动，反射就变得"不完全准"，只是通常看不出来而已。</strong></p>
+</blockquote>
+<h3>Shader 代码</h3>
+<blockquote>
+<p>反射的实现非常简单。打开 Chapter10-Reflection，删除原有的代码，进行如下关键修改。</p>
+<p>（1）首先，我们声明了 3 个新的属性：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1, 1, 1, 1)
+    _ReflectColor ("Reflection Color", Color) = (1, 1, 1, 1)
+    _ReflectAmount ("Reflect Amount", Range(0, 1)) = 1
+    _Cubemap ("Reflection Cubemap", Cube) = "_Skybox" {}
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>_ReflectColor 用于控制反射颜色，_ReflectAmount 用于控制这个材质的反射程度，而 _Cubemap 就是用于模拟反射的环境映射纹理。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>_Cubemap ("Reflection Cubemap", Cube) = "_Skybox" {}</code> 这一行有两个"第一次见"的东西</strong>：</p>
+<p><strong>① 类型是 <code>Cube</code>，不是 <code>2D</code></strong></p>
+<blockquote>
+<p><strong><code>2D</code> 的默认值是 <code>"white"</code>、<code>"black"</code>、<code>"bump"</code></strong>（<strong>内置的白/黑/法线贴图</strong>）。<br>
+<strong><code>Cube</code> 的默认值是 <code>"_Skybox"</code></strong> —— <strong>意思是"如果你不给我一张，就用当前场景的天空盒"。</strong><br>
+📌 <strong>这个默认值非常"贴心"</strong>：<strong>你新写一个反射 Shader、忘了拖 Cubemap，画面也不会一片黑</strong>——<strong>它会直接反射出你头顶的天空</strong>，<strong>看起来还挺像回事。</strong> <strong>很多人第一次写反射，就是被这个"默认值"救了。</strong></p>
+</blockquote>
+<p><strong>② 后面的 <code>{}</code> 是"默认值占位"</strong></p>
+<blockquote>
+<p><strong>2D 纹理写 <code>= "white" {}</code></strong>，<strong>Cube 写 <code>= "_Skybox" {}</code></strong> —— <strong>那对空花括号是语法要求</strong>（<strong>表示"纹理类型的默认值"</strong>）。<br>
+<strong>漏了它，编译就报错</strong>——<strong>而报错信息通常只说"语法错误"，不告诉你少了 <code>{}</code>。</strong></p>
+<p>（2）<strong>我们在顶点着色器中计算了该顶点处的反射方向，这是通过使用 CG 的 <code>reflect</code> 函数来实现的：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.worldNormal = UnityObjectToWorldNormal(v.normal);
+
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+
+    o.worldViewDir = UnityWorldSpaceViewDir(o.worldPos);
+
+    // Compute the reflect dir in world space
+    o.worldRefl = reflect(-o.worldViewDir, o.worldNormal);
+
+    TRANSFER_SHADOW(o);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p><strong>物体反射到摄像机中的光线方向，可以由光路可逆的原则来反向求得。也就是说，我们可以计算视角方向关于顶点法线的反射方向来求得入射光线的方向。</strong></p>
+</blockquote>
+<p>🔥 <strong>"光路可逆"这四个字，就是那个 <code>-</code> 号的来历，必须掰开</strong>：</p>
+<blockquote>
+<p><strong><code>reflect(I, N)</code> 的 <code>I</code> 要求是"入射方向"，也就是"从眼睛射向表面"的方向</strong>（<strong>光走的路</strong>）。<br>
+<strong>但 <code>UnityWorldSpaceViewDir</code> 给我们的是"从表面指向眼睛"</strong>（<strong>因为光照公式里 <code>dot(N, V)</code> 需要它指向眼睛</strong>）。<br>
+<strong>两者正好相反</strong> → <strong>所以传 <code>-o.worldViewDir</code></strong>。<br>
+📌 <strong>如果忘了这个负号，会发生什么？</strong> —— <strong>反射方向会"翻到背面"</strong> → <strong>茶壶上会映出"背后的世界"</strong> → <strong>看起来像"反射装反了"</strong>，<strong>但这种错误很容易被误认为"素材不对"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>顺便提一个版本差异</strong>：代码里 <code>mul(UNITY_MATRIX_MVP, v.vertex)</code> 和 <code>mul(_Object2World, v.vertex)</code> <strong>都是 Unity 5 时代的写法</strong>；<strong>新版 Unity 里 <code>UNITY_MATRIX_MVP</code> 已废弃</strong>（改用 <code>UnityObjectToClipPos</code>），<code>_Object2World</code> 也改成了 <code>unity_ObjectToWorld</code>。<strong>原理完全一样，只是名字换了。</strong></p>
+<blockquote>
+<p>（3）<strong>在片元着色器中，利用反射方向来对立方体纹理采样：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+    fixed3 worldViewDir = normalize(i.worldViewDir);
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    fixed3 diffuse = _LightColor0.rgb * _Color.rgb * max(0, dot(worldNormal, worldLightDir));
+
+    // Use the reflect dir in world space to access the cubemap
+    fixed3 reflection = texCUBE(_Cubemap, i.worldRefl).rgb * _ReflectColor.rgb;
+
+    UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+    // Mix the diffuse color with the reflected color
+    fixed3 color = ambient + lerp(diffuse, reflection, _ReflectAmount) * atten;
+
+    return fixed4(color, 1.0);
+}
+</code></pre>
+<blockquote>
+<p><strong>对立方体纹理的采样需要使用 CG 的 <code>texCUBE</code> 函数。</strong><br>
+<strong>注意到，在上面的计算中，我们在采样时并没有对 <code>i.worldRefl</code> 进行归一化操作。这是因为，用于采样的参数仅仅是作为方向变量传递给 texCUBE 函数的，因此我们没有必要进行一次归一化的操作。</strong> 然后，我们使用 <code>_ReflectAmount</code> 来（混合漫反射和反射颜色）。</p>
+</blockquote>
+<p>🔥 <strong>"不需要归一化"这一点，很多人会觉得"不放心"，但它的理由很硬</strong>：</p>
+<blockquote>
+<p><strong><code>texCUBE</code> 只需要"方向"，它内部会拿三个分量去比大小，看"哪个分量绝对值最大"来决定撞哪个面，其余两个分量做除法求 UV。</strong><br>
+<strong>整个过程中"长度"根本不参与计算</strong>——<strong>你把向量乘 10，方向不变，结果完全一样。</strong><br>
+📌 <strong>所以归一化在这里是"白算"</strong>——<strong>而在片元着色器里，一次 <code>normalize</code> 就是一次开方 + 三次除法，能省就省。</strong>（<strong>这和第 34 段"用距离平方代替距离"是同一个思路。</strong>）<br>
+⚠️ <strong>但注意：<code>i.worldNormal</code>、<code>worldLightDir</code>、<code>worldViewDir</code> 那三个是必须归一化的</strong>（<strong>因为它们要参与 <code>dot</code></strong>）。<strong>"哪些要归一化"取决于"这个量要不要参与点积/长度计算"，不是"一律归一化"。</strong></p>
+</blockquote>
+<p>🎯 <strong>最后那个 <code>lerp(diffuse, reflection, _ReflectAmount)</code> 是"金属质感"的开关，也是全段最值得记的一行</strong>：</p>
+<blockquote>
+<p><strong><code>_ReflectAmount = 0</code></strong> → <strong><code>color = ambient + diffuse * atten</code></strong> → <strong>纯漫反射，像塑料、像陶土。</strong><br>
+<strong><code>_ReflectAmount = 1</code></strong> → <strong><code>color = ambient + reflection * atten</code></strong> → <strong>纯反射，像镜子、像抛光金属。</strong><br>
+<strong>中间值</strong> → <strong>"半金属"</strong>，<strong>既有自身的颜色，又能映出环境</strong>。<br>
+📌 <strong>这就是"金属度（Metallic）"的雏形</strong>——<strong>后来 PBR 里那个 <code>_Metallic</code> 滑条，本质上就是在做同一件事</strong>：<strong>"这个表面是更'自己'，还是更'环境'？"</strong></p>
+</blockquote>
+<p>⚠️ <strong>一个我自己的观察（原书没提，但值得留意）</strong>：<strong><code>lerp(...) * atten</code> 意味着"反射也会被光照衰减乘一下"。</strong></p>
+<blockquote>
+<p><strong>严格讲，环境反射是"间接光"</strong>，<strong>它不该被"某一盏灯的距离衰减"影响</strong>——<strong>你在暗处，镜子该照样映出亮的东西。</strong><br>
+<strong>但教学代码为了简洁，把整串结果一起乘了 <code>atten</code></strong>。<strong>在单光源、近距离的场景里看不出问题</strong>；<strong>一旦灯光离得远、衰减变强，反射就会跟着变暗</strong>。<br>
+📌 <strong>这算是"教学简化"的一个小破绽</strong>——<strong>它不影响你理解原理，但你以后写正式反射 Shader 时，可以把反射项提到 <code>atten</code> 外面。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>Cubemap = 环境映射</strong>：<strong>它不是"物体的花纹"，是"周围世界的快照"</strong>——所以看起像"镀了层金属"。</li>
+<li><strong>采样给的是"方向"不是"位置"</strong>：<strong>从立方体中心射出一条射线，撞到哪面就采哪面</strong>——<code>texCUBE(cubemap, dir)</code>。</li>
+<li>⚠️ <strong>三个缺点</strong>：<strong>场景一变动就要重新生成</strong>（快照是死数据）、<strong>反射不到它自己</strong>（鸡生蛋）、<strong>凹面体会"自己照自己"所以要用凸面体</strong>（否则一眼假）。</li>
+<li><strong>天空盒 = Sky（模拟天空）+ box（一个盒子）</strong>：<strong>整个场景被包在一个立方体里，每个面用的就是 Cubemap 映射。</strong></li>
+<li>⚠️ <strong>6 张纹理的 Wrap Mode 必须设 <code>Clamp</code></strong>——<strong>用 <code>Repeat</code> 会在接缝处"绕回来"，出现色带</strong>（"接缝不匹配"多半是这个）。</li>
+<li><strong>Skybox 材质的三个属性</strong>：<strong><code>Tint Color</code> 染色 / <code>Exposure</code> 亮度 / <code>Rotation</code> 绕 Y 轴转。</strong></li>
+<li>⚠️ <strong>摄像机的 <code>Clear Flags</code> 必须设成 <code>Skybox</code></strong>，<strong>否则背景被清成纯色，天空盒根本不出现</strong>——<strong>"我设了天空盒怎么看不见"先查这里。</strong></li>
+<li><strong>Lighting 里的 Skybox 对所有摄像机生效；想单独覆盖就给那个摄像机加 <code>Skybox</code> 组件。</strong></li>
+<li>🎯 <strong>天空盒"在所有不透明物体之后渲染"</strong>：<strong>靠深度测试，只画"没被挡住的地方"</strong>，<strong>所以它"看起来包住世界"，实际只为背景付钱</strong>；<strong>网格是立方体或细分球，你看到的是内壁，而且它永远跟着摄像机。</strong></li>
+<li><strong>三种创建 Cubemap 的方法</strong>：<strong>① 特殊布局图 + <code>Texture Type = Cubemap</code>（官方推荐）② 手动拖 6 张图（Unity 5 前）③ 脚本 <code>Camera.RenderToCubemap</code>。</strong></li>
+<li><strong>为什么推荐①</strong>：<strong>它能压缩、能做边缘修正、能带 HDR、能生成 mipmap 做"光滑反射"</strong>（<strong>粗糙表面反射"糊掉"就需要 mip</strong>）——<strong>这些"六张裸图"做不到。</strong></li>
+<li><strong><code>RenderToCubemap</code> 的九行代码</strong>：<strong>造临时摄像机 → 摆到目标位置 → 渲 6 个方向 → <code>DestroyImmediate</code> 删掉</strong>；<strong>必须放 <code>Editor</code> 文件夹</strong>（用了编辑器向导与菜单），<strong>Cubemap 资源要勾 <code>Readable</code></strong>（否则 CPU 写不进去）。</li>
+<li><strong><code>Face size</code> = 立方体一个面的边长</strong>，<strong>越大越清晰、内存是"六倍"地涨</strong>。</li>
+<li>🔥 <strong>反射的算法</strong>：<strong>算出反射方向 → 去 Cubemap 查 → 查到的就是它映出的东西</strong>，<strong>没有 BRDF、没有积分</strong>（环境已经预存在六张图里）。</li>
+<li>🔥 <strong><code>reflect(-worldViewDir, worldNormal)</code> 的负号来自"光路可逆"</strong>：<strong><code>reflect</code> 的 <code>I</code> 要"指向表面"，而 <code>WorldSpaceViewDir</code> 是"指向眼睛"</strong>——<strong>忘掉负号，反射会"翻到背面"。</strong></li>
+<li>🔥 <strong><code>_Cubemap ("...", Cube) = "_Skybox" {}</code></strong>：<strong><code>Cube</code> 类型的默认值是场景天空盒</strong>，<strong>所以你忘了拖贴图也能"反射天空"</strong>；<strong>后面那对 <code>{}</code> 是语法要求，漏了就报错。</strong></li>
+<li>🔥 <strong><code>texCUBE</code> 采样不需要归一化</strong>：<strong>只用方向、不看长度</strong>，<strong>乘 10 结果一样</strong>——<strong>但 <code>dot</code> 用的三个量（法线、光方向、视角）必须归一化</strong>。<strong>"哪些要归一化"看"要不要参与点积"，不是一律归一化。</strong></li>
+<li>🎯 <strong><code>lerp(diffuse, reflection, _ReflectAmount)</code> 是"金属度"的雏形</strong>：<strong>0 = 塑料/陶土，1 = 镜面/抛光金属</strong>——<strong>后来 PBR 的 <code>_Metallic</code> 就是在问同一件事。</strong></li>
+<li>⚠️ <strong>我自己的观察</strong>：<strong><code>lerp(...) * atten</code> 让"环境反射"也跟着光照衰减变暗</strong>，<strong>物理上间接光不该这样</strong>——<strong>这是教学简化，正式写法可以把反射项提到 <code>atten</code> 外面。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_37.html" rel="noopener noreferrer">上一篇：半透明阴影与标准 Shader</a>　·　<a href="posts-draft_unity_shader_39.html" rel="noopener noreferrer">下一篇：折射与菲涅耳反射</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_39.html">‹ <!-- -->Unity Shader 入门精要 · 39｜折射与菲涅耳反射</a><a href="posts-draft_unity_shader_37.html">Unity Shader 入门精要 · 37｜半透明阴影与标准 Shader<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

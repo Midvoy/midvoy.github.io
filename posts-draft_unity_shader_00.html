@@ -1,0 +1,169 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 00｜导读与连载目录 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_00"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 00｜导读与连载目录</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><blockquote>
+<p><strong>原书</strong>：《Unity Shader 入门精要》，冯乐乐著，人民邮电出版社，2016 年。</p>
+<p>本系列沿用原书的 Unity 5 内置渲染管线。使用 URP 或 HDRP 时，示例代码需要相应适配。</p>
+</blockquote>
+<h2>先说清楚这本书是啥</h2>
+<p><strong>书名</strong>：《Unity Shader 入门精要》，作者冯乐乐，2016 年人民邮电出版社出版。全书 20 章、五个大篇。</p>
+<p><strong>它想解决的核心困惑</strong>，就是很多新手卡住的那句话：</p>
+<blockquote>
+<p>"我照着网上的代码贴进 Unity，效果出来了，可我完全不知道 <code>vert</code> 和 <code>frag</code> 是干嘛的、为什么里面有矩阵运算、为什么换个写法就报错。"</p>
+</blockquote>
+<p>作者的态度很明确：<strong>Shader 不能只靠背语法学会</strong>。因为 Shader 只是"渲染流水线"这一个巨大流程中的一个小零件，你只学这个零件，就永远看不懂它为什么长这样。所以这本书有一半篇幅在讲"流水线是怎么跑的"，剩下才讲"代码怎么写"。</p>
+<p><strong>读之前作者要求你具备</strong>（他也承认这是门槛）：</p>
+<ol>
+<li>一点点编程经验（会点 C# 最好，因为语法像）；</li>
+<li>用过 Unity，知道怎么建场景、挂脚本；</li>
+<li><strong>耐心</strong> —— 他原话说，很多人"今天看，明天就想会"，这是学 Shader 最大的坑；</li>
+<li>一点数学：四则运算、三角函数、向量和矩阵。大学的线性代数会更好，但书里第 4 章会专门补。</li>
+</ol>
+<p>前三条里，第 3 条最关键。用大白话讲：<strong>Shader 是"懂原理才会写"的东西，不是"抄多了自然会"的东西。</strong></p>
+<h2>按章节阅读</h2>
+<h3>第 1 章 · 欢迎来到 Shader 的世界</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_01.html" rel="noopener noreferrer">01 · 欢迎来到 Shader 的世界</a></li>
+</ul>
+<h3>第 2 章 · 渲染流水线</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_02.html" rel="noopener noreferrer">02 · 渲染流水线与 CPU、GPU 的分工</a></li>
+<li><a href="posts-draft_unity_shader_03.html" rel="noopener noreferrer">03 · GPU 内部：顶点如何变成像素</a></li>
+<li><a href="posts-draft_unity_shader_04.html" rel="noopener noreferrer">04 · OpenGL、DirectX、着色语言与 Draw Call</a></li>
+</ul>
+<h3>第 3 章 · Unity Shader 基础</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_05.html" rel="noopener noreferrer">05 · 材质、Shader 与 ShaderLab 的基本结构</a></li>
+<li><a href="posts-draft_unity_shader_06.html" rel="noopener noreferrer">06 · 表面着色器、顶点片元着色器与固定管线</a></li>
+</ul>
+<h3>第 4 章 · Shader 所需的数学基础</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_07.html" rel="noopener noreferrer">07 · 从农场游戏理解笛卡儿坐标系</a></li>
+<li><a href="posts-draft_unity_shader_08.html" rel="noopener noreferrer">08 · 点、矢量、点积与叉积</a></li>
+<li><a href="posts-draft_unity_shader_09.html" rel="noopener noreferrer">09 · 矩阵运算与特殊矩阵</a></li>
+<li><a href="posts-draft_unity_shader_10.html" rel="noopener noreferrer">10 · 用矩阵描述平移、旋转和缩放</a></li>
+<li><a href="posts-draft_unity_shader_11.html" rel="noopener noreferrer">11 · 模型、世界与坐标空间</a></li>
+<li><a href="posts-draft_unity_shader_12.html" rel="noopener noreferrer">12 · 观察空间、投影与裁剪空间</a></li>
+<li><a href="posts-draft_unity_shader_13.html" rel="noopener noreferrer">13 · 从投影到屏幕空间</a></li>
+<li><a href="posts-draft_unity_shader_14.html" rel="noopener noreferrer">14 · 法线变换与 Unity 的内置变量</a></li>
+<li><a href="posts-draft_unity_shader_15.html" rel="noopener noreferrer">15 · 坐标系答疑与数学练习题</a></li>
+</ul>
+<h3>第 5 章 · 开始 Unity Shader 学习之旅</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_16.html" rel="noopener noreferrer">16 · 动手写第一个顶点片元着色器</a></li>
+<li><a href="posts-draft_unity_shader_17.html" rel="noopener noreferrer">17 · Shader 属性、内置文件与语义</a></li>
+<li><a href="posts-draft_unity_shader_18.html" rel="noopener noreferrer">18 · 调试 Shader、处理平台差异与组织代码</a></li>
+</ul>
+<h3>第 6 章 · Unity 中的基础光照</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_19.html" rel="noopener noreferrer">19 · 光与材质：标准光照模型</a></li>
+<li><a href="posts-draft_unity_shader_20.html" rel="noopener noreferrer">20 · 环境光、自发光与漫反射</a></li>
+<li><a href="posts-draft_unity_shader_21.html" rel="noopener noreferrer">21 · Phong、Blinn-Phong 与高光反射</a></li>
+</ul>
+<h3>第 7 章 · 基础纹理</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_22.html" rel="noopener noreferrer">22 · 纹理属性与单张纹理采样</a></li>
+<li><a href="posts-draft_unity_shader_23.html" rel="noopener noreferrer">23 · 高度纹理、法线纹理与切线空间</a></li>
+<li><a href="posts-draft_unity_shader_24.html" rel="noopener noreferrer">24 · 在切线空间中实现法线映射</a></li>
+<li><a href="posts-draft_unity_shader_25.html" rel="noopener noreferrer">25 · 世界空间法线映射与渐变纹理</a></li>
+<li><a href="posts-draft_unity_shader_26.html" rel="noopener noreferrer">26 · 用遮罩纹理控制材质细节</a></li>
+</ul>
+<h3>第 8 章 · 透明效果</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_27.html" rel="noopener noreferrer">27 · 不透明与半透明物体的渲染顺序</a></li>
+<li><a href="posts-draft_unity_shader_28.html" rel="noopener noreferrer">28 · 透明度测试：Alpha Test</a></li>
+<li><a href="posts-draft_unity_shader_29.html" rel="noopener noreferrer">29 · 透明度混合与深度写入</a></li>
+<li><a href="posts-draft_unity_shader_30.html" rel="noopener noreferrer">30 · ShaderLab 混合命令与双面渲染</a></li>
+</ul>
+<h3>第 9 章 · 更复杂的光照</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_31.html" rel="noopener noreferrer">31 · 前向渲染路径</a></li>
+<li><a href="posts-draft_unity_shader_32.html" rel="noopener noreferrer">32 · 顶点照明、延迟渲染与路径选择</a></li>
+<li><a href="posts-draft_unity_shader_33.html" rel="noopener noreferrer">33 · 三种光源在前向渲染中的处理</a></li>
+<li><a href="posts-draft_unity_shader_34.html" rel="noopener noreferrer">34 · Not Important 光源与光照衰减</a></li>
+<li><a href="posts-draft_unity_shader_35.html" rel="noopener noreferrer">35 · 阴影映射与阴影投射</a></li>
+<li><a href="posts-draft_unity_shader_36.html" rel="noopener noreferrer">36 · 统一处理衰减和阴影，兼谈透明物体</a></li>
+<li><a href="posts-draft_unity_shader_37.html" rel="noopener noreferrer">37 · 半透明阴影与标准 Shader</a></li>
+</ul>
+<h3>第 10 章 · 高级纹理</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_38.html" rel="noopener noreferrer">38 · 立方体纹理、天空盒与反射</a></li>
+<li><a href="posts-draft_unity_shader_39.html" rel="noopener noreferrer">39 · 折射与菲涅耳反射</a></li>
+<li><a href="posts-draft_unity_shader_40.html" rel="noopener noreferrer">40 · 菲涅耳的实现与渲染纹理</a></li>
+<li><a href="posts-draft_unity_shader_41.html" rel="noopener noreferrer">41 · 用渲染纹理做镜子，认识 GrabPass</a></li>
+<li><a href="posts-draft_unity_shader_42.html" rel="noopener noreferrer">42 · 用 GrabPass 实现玻璃</a></li>
+<li><a href="posts-draft_unity_shader_43.html" rel="noopener noreferrer">43 · 程序纹理与贴图的三种来源</a></li>
+</ul>
+<h3>第 11 章 · 让画面动起来</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_44.html" rel="noopener noreferrer">44 · 时间变量与序列帧动画</a></li>
+<li><a href="posts-draft_unity_shader_45.html" rel="noopener noreferrer">45 · 滚动背景、视差与顶点动画</a></li>
+<li><a href="posts-draft_unity_shader_46.html" rel="noopener noreferrer">46 · 顶点动画做河流，坐标变换做广告牌</a></li>
+<li><a href="posts-draft_unity_shader_47.html" rel="noopener noreferrer">47 · 广告牌的实现与顶点动画的三个坑</a></li>
+</ul>
+<h3>第 12 章 · 屏幕后处理效果</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_48.html" rel="noopener noreferrer">48 · 搭建屏幕后处理的脚本框架</a></li>
+<li><a href="posts-draft_unity_shader_49.html" rel="noopener noreferrer">49 · 后处理基类与亮度、饱和度、对比度</a></li>
+<li><a href="posts-draft_unity_shader_50.html" rel="noopener noreferrer">50 · 卷积与 Sobel 边缘检测</a></li>
+<li><a href="posts-draft_unity_shader_51.html" rel="noopener noreferrer">51 · 实现 Sobel 边缘检测着色器</a></li>
+<li><a href="posts-draft_unity_shader_52.html" rel="noopener noreferrer">52 · 可分离的高斯模糊与脚本优化</a></li>
+<li><a href="posts-draft_unity_shader_53.html" rel="noopener noreferrer">53 · 高斯模糊 Shader：共享代码与五次采样</a></li>
+<li><a href="posts-draft_unity_shader_54.html" rel="noopener noreferrer">54 · 用亮部提取与模糊实现 Bloom</a></li>
+<li><a href="posts-draft_unity_shader_55.html" rel="noopener noreferrer">55 · 运动模糊与屏幕后处理回顾</a></li>
+</ul>
+<h3>第 13 章 · 使用深度和法线纹理</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_56.html" rel="noopener noreferrer">56 · 深度纹理与深度值的含义</a></li>
+<li><a href="posts-draft_unity_shader_57.html" rel="noopener noreferrer">57 · 从深度重建像素速度，实现运动模糊</a></li>
+<li><a href="posts-draft_unity_shader_58.html" rel="noopener noreferrer">58 · 用视锥射线重建世界坐标和全局雾效</a></li>
+<li><a href="posts-draft_unity_shader_59.html" rel="noopener noreferrer">59 · 用深度和法线做边缘检测</a></li>
+</ul>
+<h3>第 14 章 · 非真实感渲染</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_60.html" rel="noopener noreferrer">60 · 卡通渲染：描边方法与背面外扩</a></li>
+<li><a href="posts-draft_unity_shader_61.html" rel="noopener noreferrer">61 · 卡通高光的抗锯齿与双 Pass 实现</a></li>
+<li><a href="posts-draft_unity_shader_62.html" rel="noopener noreferrer">62 · 素描渲染与色调艺术映射</a></li>
+</ul>
+<h3>第 15 章 · 使用噪声</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_63.html" rel="noopener noreferrer">63 · 用噪声实现消融与阴影投射</a></li>
+<li><a href="posts-draft_unity_shader_64.html" rel="noopener noreferrer">64 · 噪声水波、法线与菲涅耳</a></li>
+<li><a href="posts-draft_unity_shader_65.html" rel="noopener noreferrer">65 · 用噪声扰动全局雾效</a></li>
+</ul>
+<h3>第 16 章 · Unity 中的渲染优化技术</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_66.html" rel="noopener noreferrer">66 · 移动平台的渲染瓶颈</a></li>
+<li><a href="posts-draft_unity_shader_67.html" rel="noopener noreferrer">67 · 用 Unity 分析工具定位渲染开销</a></li>
+<li><a href="posts-draft_unity_shader_68.html" rel="noopener noreferrer">68 · 静态批处理、动态批处理与 Draw Call</a></li>
+<li><a href="posts-draft_unity_shader_69.html" rel="noopener noreferrer">69 · 模型顶点数与顶点优化</a></li>
+<li><a href="posts-draft_unity_shader_70.html" rel="noopener noreferrer">70 · Overdraw 与片元优化</a></li>
+<li><a href="posts-draft_unity_shader_71.html" rel="noopener noreferrer">71 · 纹理尺寸、Mipmap 与带宽</a></li>
+<li><a href="posts-draft_unity_shader_72.html" rel="noopener noreferrer">72 · 按对象、顶点、像素分配计算</a></li>
+</ul>
+<h3>第 17 章 · Unity 的表面着色器探秘</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_73.html" rel="noopener noreferrer">73 · 表面着色器的生成机制</a></li>
+<li><a href="posts-draft_unity_shader_74.html" rel="noopener noreferrer">74 · 表面着色器的 Input 与 SurfaceOutput</a></li>
+<li><a href="posts-draft_unity_shader_75.html" rel="noopener noreferrer">75 · 拆解 Unity 自动生成的着色器</a></li>
+<li><a href="posts-draft_unity_shader_76.html" rel="noopener noreferrer">76 · 逐行读生成代码与表面着色器的局限</a></li>
+</ul>
+<h3>第 18 章 · 基于物理的渲染</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_77.html" rel="noopener noreferrer">77 · PBR 的起点：辐射度量与 BRDF</a></li>
+<li><a href="posts-draft_unity_shader_78.html" rel="noopener noreferrer">78 · 反射方程、微表面与能量守恒</a></li>
+<li><a href="posts-draft_unity_shader_79.html" rel="noopener noreferrer">79 · Unity 的 PBS 实现与 Standard Shader 工作流</a></li>
+<li><a href="posts-draft_unity_shader_80.html" rel="noopener noreferrer">80 · 配置标准材质与线性颜色空间</a></li>
+<li><a href="posts-draft_unity_shader_81.html" rel="noopener noreferrer">81 · Standard Shader 的渲染模式与场景照明</a></li>
+<li><a href="posts-draft_unity_shader_82.html" rel="noopener noreferrer">82 · 环境光、全局光照与三种烘焙模式</a></li>
+<li><a href="posts-draft_unity_shader_83.html" rel="noopener noreferrer">83 · 反射探针、材质调整与线性空间</a></li>
+<li><a href="posts-draft_unity_shader_84.html" rel="noopener noreferrer">84 · 预计算全局光照与伽马校正</a></li>
+<li><a href="posts-draft_unity_shader_85.html" rel="noopener noreferrer">85 · HDR、PBS 的取舍与物理渲染回顾</a></li>
+</ul>
+<h3>第 19 章 · Unity 5 更新了什么</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_86.html" rel="noopener noreferrer">86 · Unity 5 的光照、插值寄存器与固定管线变化</a></li>
+</ul>
+<h3>第 20 章 · 还有更多内容吗（扩展阅读）</h3>
+<ul>
+<li><a href="posts-draft_unity_shader_87.html" rel="noopener noreferrer">87 · 继续学习渲染的路线与全书回望</a></li>
+</ul>
+<hr>
+<p><a href="posts-draft_unity_shader_01.html" rel="noopener noreferrer">下一篇：欢迎来到 Shader 的世界</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_01.html">‹ <!-- -->Unity Shader 入门精要 · 01｜欢迎来到 Shader 的世界</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

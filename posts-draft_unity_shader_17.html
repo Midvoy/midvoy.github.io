@@ -1,0 +1,400 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 17｜Shader 属性、内置文件与语义 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_17"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 17｜Shader 属性、内置文件与语义</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 17 段 · 原书第 5 章《开始 Unity Shader 学习之旅》</p>
+<h2>5.2.4 如何使用属性</h2>
+<blockquote>
+<p>现在，我们有了新的需求。<strong>我们想要在材质面板显示一个颜色拾取器，从而可以直接控制模型在屏幕上显示的颜色。为此，我们继续修改上面的代码。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 5/Simple Shader" {
+    Properties {
+        // 声明一个 Color 类型的属性
+        _Color ("Color Tint", Color) = (1.0, 1.0, 1.0, 1.0)
+    }
+    SubShader {
+        Pass {
+            CGPROGRAM
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            // 在 CG 代码中，我们需要定义一个与属性名称和类型都匹配的变量
+            fixed4 _Color;
+
+            struct a2v {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float4 texcoord : TEXCOORD0;
+            };
+
+            struct v2f {
+                float4 pos : SV_POSITION;
+                fixed3 color : COLOR0;
+            };
+
+            v2f vert(a2v v) : SV_POSITION {
+                v2f o;
+                o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+                o.color = v.normal * 0.5 + fixed3(0.5, 0.5, 0.5);
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target {
+                fixed3 c = i.color;
+                // 使用 _Color 属性来控制输出颜色
+                c *= _Color.rgb;
+                return fixed4(c, 1.0);
+            }
+
+            ENDCG
+        }
+    }
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们首先添加了 Properties 语义块，并在其中声明了一个属性 _Color，它的类型是 Color，初始值是 (1.0,1.0,1.0,1.0)，对应白色。</strong><br>
+<strong>为了在 CG 代码中可以访问它，我们还需要在 CG 代码片段中提前定义一个新的变量，这个变量的名称和类型必须与 Properties 语义块中的属性定义相匹配。</strong></p>
+</blockquote>
+<p>🔥 <strong>这就是我在第 5 段埋的那个伏笔的正式答案</strong>：</p>
+<blockquote>
+<p><strong>Properties 里写的是"面板上的旋钮"，CG 里那句 <code>fixed4 _Color;</code> 才是"真正接上电路的那根线"。两个名字必须一模一样（连下划线都不能少），类型还必须"匹配"。</strong></p>
+</blockquote>
+<p><strong>表 5.1 ShaderLab 属性类型和 CG 变量类型的匹配关系</strong></p>
+<table>
+<thead>
+<tr>
+<th>ShaderLab 属性类型</th>
+<th>CG 变量类型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Color, Vector</strong></td>
+<td><strong>float4, half4, fixed4</strong></td>
+</tr>
+<tr>
+<td><strong>Range, Float</strong></td>
+<td><strong>float, half, fixed</strong></td>
+</tr>
+<tr>
+<td><strong>2D</strong></td>
+<td><strong>sampler2D</strong></td>
+</tr>
+<tr>
+<td><strong>Cube</strong></td>
+<td><strong>samplerCube</strong></td>
+</tr>
+<tr>
+<td><strong>3D</strong></td>
+<td><strong>sampler3D</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>这张表请记住</strong>：它解释了为什么你写 <code>_MainTex ("Texture", 2D) = "white" {}</code> 之后，CG 里必须写 <code>sampler2D _MainTex;</code> —— <strong>不是 float4，是 sampler2D</strong>。</p>
+<p><strong>那个 <code>uniform</code> 关键字是干嘛的？</strong></p>
+<blockquote>
+<p>有时，读者可能会发现在 CG 变量前会有一个 uniform 关键字，例如：</p>
+</blockquote>
+<pre><code class="language-hlsl">uniform fixed4 _Color;
+</code></pre>
+<blockquote>
+<p><strong>uniform 关键字是 CG 中修饰变量和参数的一种修饰词，它仅仅用于提供一些关于该变量的初始值是如何指定和存储的相关信息</strong>（这和其他一些图像编程接口中的 uniform 关键字的作用不太一样）。<br>
+<strong>在 Unity Shader 中，uniform 关键字是可以省略的。</strong></p>
+</blockquote>
+<hr>
+<h2>5.3 强大的助手：Unity 提供的内置文件和变量</h2>
+<blockquote>
+<p>上一节讲述了如何在 Unity 中编写一个基本的顶点/片元着色器的过程。<strong>顶点/片元着色的复杂之处在于，很多事情都需要我们"亲力亲为"，例如我们需要自己转换法线方向，自己处理光照、阴影等。</strong><br>
+<strong>为了方开发者的编码过程，Unity 提供了很多内置文件，这些文件包含了很多提前定义的函数、变量和宏。</strong></p>
+<p><strong>如果读者在学习他人编写的 Unity Shader 代码时，遇到了一些从未见过的变量、函数，而又无法找到对应的声明和定义，那么很有可能就是这些代码使用了 Unity 内置文件提供的函数和变量。</strong></p>
+</blockquote>
+<p>（这句话很实用：<strong>看到不认识的函数，先去 <code>UnityCG.cginc</code> 里搜</strong>，八成就在那。）</p>
+<h3>5.3.1 内置的包含文件</h3>
+<blockquote>
+<p><strong>包含文件（include file），是类似于 C++ 中头文件的一种文件。在 Unity 中，它们的文件后缀是 .cginc。</strong><br>
+在编写 Shader 时，我们可以使用 <strong>#include</strong> 指令把这些文件包含进来，这样我们就可以使用 Unity 为我们提供的一些非常有用的变量和帮助函数。例如：</p>
+</blockquote>
+<pre><code class="language-hlsl">CGPROGRAM
+// ...
+#include "UnityCG.cginc"
+// ...
+ENDCG
+</code></pre>
+<p><strong>这些文件在哪？</strong></p>
+<blockquote>
+<p>那么，这些文件在哪里呢？<strong>我们可以在官方网站上选择下载 -&gt; 内置着色器来直接下载这些文件。</strong><br>
+从图中可以看出，从官网下载的文件中包含了多个文件夹。其中：<br>
+- <strong>CGIncludes 文件夹中包含了所有的内置包含文件</strong>；<br>
+- <strong>DefaultResources 文件夹中包含了一些内置组件或功能所需要的 Unity Shader</strong>，例如一些 GUI 元素使用的 Shader；<br>
+- <strong>DefaultResourcesExtra 则包含了所有 Unity 中内置的 Unity Shader</strong>；<br>
+- <strong>Editor 文件夹目前只包含了一个脚本文件，它用于定义 Unity 5 引入的 Standard Shader（详见第 18 章）所用的材质面板</strong>。</p>
+<p><strong>这些文件都是非常好的参考资料，在我们想要学习内置着色器的实现或是寻找内置函数的实现时，都可以在这里找到内部实现。</strong> 但在本节中，我们只关注 CGIncludes 文件夹下的相关文件。</p>
+<p>我们也可以从 Unity 的应用程序中直接找到 CGIncludes 文件夹。<strong>在 Mac 上，它们的位置是：/Applications/Unity/Unity.app/Contents/CGIncludes；在 Windows 上，它们的位置是：Unity 的安装路径/Data/CGIncludes。</strong></p>
+</blockquote>
+<p>💡 <strong>这个路径值得你亲自去翻一次</strong>——<strong>当你想知道 <code>UnityObjectToWorldNormal</code> 到底怎么写的，直接打开文件看源码，比查文档快十倍。</strong></p>
+<p><strong>表 5.2 Unity 中一些常用的包含文件</strong></p>
+<table>
+<thead>
+<tr>
+<th>文件名</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>UnityCG.cginc</strong></td>
+<td>包含了最常使用的帮助函数、宏和结构体等</td>
+</tr>
+<tr>
+<td><strong>UnityShaderVariables.cginc</strong></td>
+<td><strong>在编译 Unity Shader 时，会被自动包含进来。</strong> 包含了许多内置的全局变量，如 UNITY_MATRIX_MVP 等</td>
+</tr>
+<tr>
+<td><strong>Lighting.cginc</strong></td>
+<td>包含了各种内置的光照模型，<strong>如果编写的是 Surface Shader 的话，会自动包含进来</strong></td>
+</tr>
+<tr>
+<td><strong>HLSLSupport.cginc</strong></td>
+<td><strong>在编译 Unity Shader 时，会被自动包含进来。</strong> 声明了很多用于跨平台编译的宏和定义</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>可以看出，有一些文件是即使我们没有使用 #include 指令，它们也是会被自动包含进来的，例如 UnityShaderVariables.cginc。因此，在前面的例子中，我们可以直接使用 UNITY_MATRIX_MVP 变量来进行顶点变换。</strong></p>
+<p>除了表 5.2 中列出的包含文件外，<strong>Unity 5 引入了许多新的重要的包含文件，如 UnityStandardBRDF.cginc、UnityStandardCore.cginc 等，这些包含文件用于实现基于物理的渲染</strong>，我们会在第 18 章中再次遇到它们。</p>
+</blockquote>
+<h4>预定义结构体（能省你一堆代码）</h4>
+<blockquote>
+<p><strong>UnityCG.cginc 是我们最常接触的一个包含文件。</strong> 在后面的学习中，我们将使用很多该文件提供的结构体和函数，为我们的编写提供方便。<strong>例如，我们可以直接使用 UnityCG.cginc 中预定义的结构体作为顶点着色器的输入和输出。</strong></p>
+</blockquote>
+<p><strong>表 5.3 UnityCG.cginc 中一些常用的结构体</strong></p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>描述</th>
+<th>包含的变量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>appdata_base</strong></td>
+<td>可用于<strong>顶点着色器的输入</strong></td>
+<td><strong>顶点位置、顶点法线、第一组纹理坐标</strong></td>
+</tr>
+<tr>
+<td><strong>appdata_tan</strong></td>
+<td>可用于顶点着色器的输入</td>
+<td>顶点位置、顶点切线、顶点法线、第一组纹理坐标</td>
+</tr>
+<tr>
+<td><strong>appdata_full</strong></td>
+<td>可用于顶点着色器的输入</td>
+<td>顶点位置、顶点切线、顶点法线、四组（或更多）纹理坐标</td>
+</tr>
+<tr>
+<td><strong>appdata_img</strong></td>
+<td>可用于顶点着色器的输入</td>
+<td>顶点位置、第一组纹理坐标</td>
+</tr>
+<tr>
+<td><strong>v2f_img</strong></td>
+<td>可用于<strong>顶点着色器的输出</strong></td>
+<td><strong>裁剪空间中的位置、纹理坐标</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>强烈建议读者找到 UnityCG.cginc 文件并查看上述结构体的声明</strong>，这样的过程可以帮助我们快速理解 Unity 中一些内置变量的工作原理。</p>
+</blockquote>
+<p>（<strong>这就是"少写 a2v/v2f"的官方捷径</strong>：小例子直接用 <code>appdata_base</code>、<code>v2f_img</code>，省掉自己定义结构体。）</p>
+<h4>预定义帮助函数（Shader 里的"标准库"）</h4>
+<blockquote>
+<p>除了结构体外，<strong>UnityCG.cginc 也提供了一些常用的帮助函数。</strong></p>
+</blockquote>
+<p><strong>表 5.4 UnityCG.cginc 中一些常用的帮助函数</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数名</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>float3 WorldSpaceViewDir(float4 v)</strong></td>
+<td>输入一个模型空间中的顶点位置，返回<strong>世界空间中从该点到摄像机的观察方向</strong></td>
+</tr>
+<tr>
+<td><strong>float3 ObjSpaceViewDir(float4 v)</strong></td>
+<td>输入一个模型空间中的顶点位置，返回<strong>模型空间中从该点到摄像机的观察方向</strong></td>
+</tr>
+<tr>
+<td><strong>float3 WorldSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中。</strong> 输入一个模型空间中的顶点位置，返回世界空间中从该点到光源的光照方向。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 ObjSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中。</strong> 输入一个模型空间中的顶点位置，返回模型空间中从该点到光源的光照方向。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 UnityObjectToWorldNormal(float3 norm)</strong></td>
+<td>把<strong>法线方向</strong>从模型空间转换到世界空间中</td>
+</tr>
+<tr>
+<td><strong>float3 UnityObjectToWorldDir(float3 dir)</strong></td>
+<td>把<strong>方向矢量</strong>从模型空间转换到世界空间中</td>
+</tr>
+<tr>
+<td><strong>float3 UnityWorldToObjectDir(float3 dir)</strong></td>
+<td>把方向矢量从世界空间转换到模型空间中</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>我们建议读者在 UnityCG.cginc 文件找到这些函数的定义，并尝试理解它们。<strong>一些函数我们完全可以自己实现，例如 UnityObjectToWorldDir 和 UnityWorldToObjectDir，这两个函数实际上就是对方向矢量进行了一次坐标空间变换。而 UnityCG.cginc 文件可以帮助我们提高代码的复用率。</strong><br>
+UnityCG.cginc 还包含了很多宏，在后面的学习中，我们就会遇到它们。</p>
+</blockquote>
+<p>⚠️ <strong>注意表里的两个细节，以后一定会坑到你</strong>：<br>
+- <strong><code>WorldSpaceLightDir</code> / <code>ObjSpaceLightDir</code> 返回的光照方向"没有被归一化"</strong> → 用之前要 <code>normalize()</code>（回忆第 8 段那句"十次里有三次是忘了归一化"）；<br>
+- <strong>带 <code>Normal</code> 的那个才是给法线用的</strong>（内部用逆转置矩阵，第 14 段讲过），<strong>方向矢量用 <code>...Dir</code> 那个</strong>。<strong>这俩搞混，光照就会在缩放时出错。</strong></p>
+<h3>5.3.2 内置的变量</h3>
+<blockquote>
+<p>我们在 4.8 节给出了一些用于坐标变换和摄像机参数的内置变量。<strong>除此之外，Unity 还提供了用于访问时间、光照、雾效和环境光等目的的变量。</strong><br>
+<strong>这些内置变量大多位于 UnityShaderVariables.cginc 中，与光照有关的内置变量还会位于 Lighting.cginc、AutoLight.cginc 等文件中。</strong> 当我们在后面的学习中遇到这些变量时，再进行详细的讲解。</p>
+</blockquote>
+<hr>
+<h2>5.4 Unity 提供的 CG/HLSL 语义</h2>
+<blockquote>
+<p>读者在平时的 Shader 学习中可能经常看到，<strong>在顶点着色器和片元着色器的输入输出变量后还有一个冒号以及一个全部大写的名称</strong>，例如在 5.2 节看到的 SV_POSITION、POSITION、COLOR0。<br>
+<strong>这些大写的名字是什么意思呢？它们有什么用呢？</strong></p>
+</blockquote>
+<h3>5.4.1 什么是语义</h3>
+<blockquote>
+<p>实际上，<strong>这些是 CG/HLSL 提供的语义（semantics）</strong>。如果读者从前接触过 CG/HLSL 编程的话，可能对这些语义很熟悉。</p>
+<p>根据文档我们可以知道，<strong>语义实际上就是一个赋予 Shader 输入和输出的字符串，这个字符串表达了这个参数的含义。</strong><br>
+<strong>通俗地讲，这些语义可以让 Shader 知道从哪里读取数据，并把数据输出到哪里，它们在 CG/HLSL 的 Shader 流水线中是不可或缺的。</strong><br>
+需要注意是，<strong>Unity 并没有支持所有的语义。</strong></p>
+</blockquote>
+<p>🔥 <strong>一个特别反直觉但重要的点</strong>：</p>
+<blockquote>
+<p>通常情况下，<strong>这些输入输出变量并不需要有特别的意义，也就是说，我们可以自行决定这些变量的用途。</strong><br>
+例如在上面的代码中，顶点着色器的输出结构体中我们用 <strong>COLOR0</strong> 语义去描述 color 变量。<strong>color 变量本身存储了什么，Shader 流水线并不关心。</strong></p>
+</blockquote>
+<p><strong>但有些语义是"有身份"的：</strong></p>
+<blockquote>
+<p>而 Unity 为了方便对模型数据的传输，<strong>对一些语义进行了特别的含义规定</strong>。<br>
+例如，在顶点着色器的输入结构体 a2v 用 <strong>TEXCOORD0</strong> 来描述 texcoord，<strong>Unity 会识别 TEXCOORD0 语义，以把模型的第一组纹理坐标填充到 texcoord 中。</strong></p>
+</blockquote>
+<p>⚠️ <strong>同一个名字，位置不同含义不同（这点非常容易混）：</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>即便语义的名称一样，如果出现的位置不同，含义也不同</strong>。<br>
+例如，<strong>TEXCOORD0 既可以用于描述顶点着色器的输入结构体 a2v，也可用于描述输出结构体 v2f。但在输入结构体 a2v 中，TEXCOORD0 有特别的含义，即把模型的第一组纹理坐标存储在该变量中，而在输出结构体 v2f 中，TEXCOORD0 修饰的变量含义就可以由我们来决定。</strong></p>
+</blockquote>
+<p>（大白话：<strong>输入端的 <code>TEXCOORD0</code> 是"引擎喂给你的 UV"；输出端的 <code>TEXCOORD0</code> 是你自己随便塞的"快递包裹"，片元着色器收到的是插值后的它。</strong>）</p>
+<h3>SV 开头的是什么？</h3>
+<blockquote>
+<p><strong>在 DirectX 10 以后，有了一种新的语义类型，就是系统数值语义（system-value semantics）。这类语义是以 SV 开头的，SV 代表的含义就是系统数值（system-value）。这些语义在渲染流水线中有特殊的含义。</strong></p>
+<p>例如在上面的代码中，我们使用 <strong>SV_POSITION</strong> 语义去修饰顶点着色器的输出变量 pos，<strong>那么就表示 pos 包含了可用于光栅化后的顶点坐标（即齐次裁剪空间中的坐标）</strong>。<br>
+<strong>用这些语义描述的变量是不可以随便赋值的，因为流水线需要使用它们来完成特定的目的</strong>，例如渲染引擎会把用 SV_POSITION 修饰的变量经过光栅化后显示在屏幕上。</p>
+<p>读者有时可能会看到一个变量在不同的 Shader 里面使用了不同的语义修饰。例如，<strong>一些 Shader 会使用 POSITION 而非 SV_POSITION 来修饰顶点着色器的输出</strong>。<br>
+<strong>SV_POSITION 是 DirectX 10 中引入的系统数值语义，在绝大多数平台上，它和 POSITION 语义是等价的，但在某些平台（例如索尼 PS4）上必须使用 SV_POSITION 来修饰顶点着色器的输出，否则无法让 Shader 正常工作。同样的例子还有 COLOR 和 SV_Target。</strong><br>
+<strong>因此，为了让我们的 Shader 有更好的跨平台性，对于这些有特殊含义的变量我们最好使用以 SV 开头的语义进行修饰。</strong></p>
+</blockquote>
+<p>📌 结论：<strong>写新代码一律用 <code>SV_</code> 开头</strong>（<code>SV_POSITION</code>、<code>SV_Target</code>），老代码里的 <code>POSITION</code>/<code>COLOR</code> 是 DirectX 9 时代的写法。</p>
+<h3>5.4.2 Unity 支持的语义</h3>
+<blockquote>
+<p><strong>表 5.5 总结了从应用阶段传递模型数据给顶点着色器时 Unity 使用的常用语义。这些语义虽然没有使用 SV 开头，但 Unity 内部赋予了它们特殊的含义。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>语义</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>POSITION</strong></td>
+<td><strong>模型空间中的顶点位置</strong>，通常是 float4 类型</td>
+</tr>
+<tr>
+<td><strong>NORMAL</strong></td>
+<td><strong>顶点法线</strong>，通常是 float3 类型</td>
+</tr>
+<tr>
+<td><strong>TANGENT</strong></td>
+<td><strong>顶点切线</strong>，通常是 float4 类型</td>
+</tr>
+<tr>
+<td><strong>TEXCOORDn</strong>（如 TEXCOORD0、TEXCOORD1）</td>
+<td><strong>该顶点的纹理坐标</strong>，TEXCOORD0 表示第一组纹理坐标，依此类推。通常是 float2 或 float4 类型</td>
+</tr>
+<tr>
+<td><strong>COLOR</strong></td>
+<td><strong>顶点颜色</strong>，通常是 fixed4 或 float4 类型</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>其中 <strong>TEXCOORDn 中 n 的数目是和 Shader Model 有关的</strong>，例如一般在 <strong>Shader Model 2（即 Unity 默认编译到的 Shader Model 版本）和 Shader Model 3 中，n 等于 8，而在 Shader Model 4 和 Shader Model 5 中，n 等于 16</strong>。<br>
+<strong>通常情况下，一个模型的纹理坐标组数一般不超过 2，即我们往往只使用 TEXCOORD0 和 TEXCOORD1。</strong> 在 Unity 内置的数据结构体 <strong>appdata_full 中，它最多使用了 6 个坐标纹理组</strong>。</p>
+<p><strong>表 5.6 总结了从顶点着色器阶段到片元着色器阶段 Unity 支持的常用语义。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>语义</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SV_POSITION</strong></td>
+<td><strong>裁剪空间中的顶点坐标，结构体中必须包含一个用该语义修饰的变量。</strong> 等同于 DirectX 9 中的 POSITION，但最好使用 SV_POSITION</td>
+</tr>
+<tr>
+<td><strong>COLOR0</strong></td>
+<td>通常用于输出<strong>第一组顶点颜色</strong>，但不是必需的</td>
+</tr>
+<tr>
+<td><strong>COLOR1</strong></td>
+<td>通常用于输出第二组顶点颜色，但不是必需的</td>
+</tr>
+<tr>
+<td><strong>TEXCOORD0 ~ TEXCOORD7</strong></td>
+<td>通常用于输出纹理坐标，但不是必需的</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>上面的语义中，除了 SV_POSITION 是有特别含义外，其他语义对变量的含义没有明确要求，也就是说，我们可以存储任意值到这些语义描述的变量中。</strong><br>
+<strong>通常，如果我们需要把一些自定义的数据从顶点着色器传递给片元着色器，一般选用 TEXCOORD0 等。</strong></p>
+</blockquote>
+<p>💡 <strong>这条经验极其有用</strong>：<strong>你以后想在顶点和片元之间"私运"任何数据（自定义的值、噪声种子、屏幕坐标），都用 <code>TEXCOORD0</code>~<code>TEXCOORD7</code></strong>，它们就是"通用快递通道"。</p>
+<blockquote>
+<p><strong>表 5.7 给出了 Unity 中支持的片元着色器的输出语义。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>语义</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SV_Target</strong></td>
+<td><strong>输出值将会存储到渲染目标（render target）中。等同于 DirectX 9 中的 COLOR 语义，但最好使用 SV_Target</strong></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>Properties 里的属性，必须在 CG 里用"同名 + 匹配类型"再声明一次</strong>；对应关系是 <strong>Color/Vector → float4/half4/fixed4</strong>、<strong>Range/Float → float/half/fixed</strong>、<strong>2D/Cube/3D → sampler2D/samplerCube/sampler3D</strong>。</li>
+<li><strong><code>uniform</code> 在 Unity Shader 里可以省略</strong>（它只是 CG 的修饰词）。</li>
+<li><strong><code>.cginc</code> 就是 Unity 的"头文件"</strong>，<code>#include "UnityCG.cginc"</code> 后你就能用一堆现成函数；<strong><code>UnityShaderVariables.cginc</code>、<code>HLSLSupport.cginc</code> 是自动包含的</strong>，所以 <code>UNITY_MATRIX_MVP</code> 直接就能用。</li>
+<li><strong>预定义结构体省事</strong>：<code>appdata_base</code>（位置+法线+UV0）、<code>appdata_full</code>（全家桶）、<code>v2f_img</code>（裁剪空间位置+UV）。</li>
+<li><strong>预定义函数要分清</strong>：<strong>法线用 <code>UnityObjectToWorldNormal</code></strong>（内部逆转置），<strong>方向用 <code>UnityObjectToWorldDir</code></strong>；<strong><code>WorldSpaceLightDir</code> 返回的光照方向没有归一化</strong>，用前记得 <code>normalize</code>。</li>
+<li><strong>语义 = "这格数据是什么"</strong>：输入端有特殊含义（<code>POSITION</code>/<code>NORMAL</code>/<code>TEXCOORD0</code>…），<strong>输出端除了 <code>SV_POSITION</code> 之外可以随便塞</strong>（用 <code>TEXCOORDn</code> 当通用通道）；<strong>新代码统一用 <code>SV_</code> 前缀</strong>（跨平台更稳）。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_16.html" rel="noopener noreferrer">上一篇：动手写第一个顶点片元着色器</a>　·　<a href="posts-draft_unity_shader_18.html" rel="noopener noreferrer">下一篇：调试 Shader、处理平台差异与组织代码</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_18.html">‹ <!-- -->Unity Shader 入门精要 · 18｜调试 Shader、处理平台差异与组织代码</a><a href="posts-draft_unity_shader_16.html">Unity Shader 入门精要 · 16｜动手写第一个顶点片元着色器<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

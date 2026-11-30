@@ -1,0 +1,403 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 79｜Unity 的 PBS 实现与 Standard Shader 工作流 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_79"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 79｜Unity 的 PBS 实现与 Standard Shader 工作流</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 79 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>上一段讲了"微表面的三筛选"。这一段把它们<strong>落到 Unity 的具体公式</strong>上，然后进 18.2 看 <code>Standard Shader</code>。</p>
+<hr>
+<h2>一、18.1.5 三个公式：D / G / F</h2>
+<blockquote>
+<p>下面我们给出<strong>基于 GGX 模型的高光反射项公式</strong>。对于<strong>基于归一化的 <code>Blinn-Phong</code> 模型</strong>的高光反射公式，读者可以从 <code>UnityStandardBRDF.cginc</code> 文件找到它们的实现。</p>
+</blockquote>
+<p><strong>先看三个公式（书页 348）：</strong></p>
+<p><strong>① 法线分布函数（GGX）：</strong></p>
+<blockquote>
+<p>Unity 对高光反射项中的<strong>法线分布函数 <code>D(h)</code> 采用了 GGX 模型</strong>的一种实现：</p>
+<p><strong><code>D_GGX = α² / (π ((α² - 1)(n·h)² + 1)²)</code></strong></p>
+<p>其中，<strong><code>α = roughness²</code></strong></p>
+<p>⚠️📌 <strong>先挑一个印刷问题：书里印的是 <code>π(α² -1)(n·h)₂ + 1)²</code></strong> —— <strong>括号不匹配（多了一个 <code>)</code>），而 <code>(n·h)₂</code> 的下标 <code>2</code> 应该是"平方"</strong>（扫描版把"上标"印成了"下标"）。</p>
+<p><strong>正确的写法是：</strong><br>
+<strong><code>D_GGX = α² / (π × ((n·h)² (α² - 1) + 1)²)</code></strong></p>
+<p><strong>判据：</strong> <strong><code>D</code> 在 <code>n·h = 1</code>（正对）时应该是"峰值"<code>1/(πα²)</code></strong>（粗糙度越小越尖），<strong><code>n·h = 0</code>（掠射）时趋于 <code>α²/π</code>（很小）。</strong> <strong>把 <code>n·h = 1</code> 代进正确式子：<code>α²/(π((α²-1)+1)²) = α²/(πα⁴) = 1/(πα²)</code> ✅</strong>。<strong>而如果按书的错误写法（<code>(α²-1)(n·h)²</code> 顺序不对），代进去就对不上了。</strong></p>
+<p>🎯 <strong>这就是"读公式要代端点验证"的实用技巧</strong> —— <strong><code>n·h = 1</code> 和 <code>n·h = 0</code> 两个极端，能帮你判断"公式有没有印错"。</strong></p>
+</blockquote>
+<p><strong>② 阴影-遮挡函数（Smith-Schlick）：</strong></p>
+<blockquote>
+<p><strong>阴影-遮掩函数 <code>G(I,v,h)</code> 则使用了一种由 GGX 衍生出的 Smith-Schlick 模型</strong>：</p>
+<p><strong><code>G = 1 / ( ((n·l)(1-k)+k) × ((n·v)(1-k)+k) )</code></strong></p>
+<p>其中，<strong><code>k = roughness² / 2</code></strong></p>
+<p>⚠️🔥 <strong>这个式子的"术语"有个坑，我要说清楚：</strong></p>
+<p><strong>真正的"几何项 <code>G</code>"是"两个因子的乘积"，每个因子形如：</strong><br>
+<code>G1(x) = (n·x) / ((n·x)(1-k) + k)</code><br>
+<strong>所以 <code>G = G1(l) × G1(v) = (n·l)(n·v) / ( ((n·l)(1-k)+k) × ((n·v)(1-k)+k) )</code></strong> —— <strong>分子应该有一个 <code>(n·l)(n·v)</code>。</strong></p>
+<p><strong>而书里那个式子"没有分子"</strong> —— <strong>它其实是"可见性函数（visibility）<code>V</code>"：</strong><br>
+<code>V = G / (4 (n·l)(n·v)) = 1 / (4 × ((n·l)(1-k)+k) × ((n·v)(1-k)+k))</code><br>
+<strong>只差一个常数 <code>4</code>。</strong></p>
+<p>🎯 <strong>所以：书里把"<code>V</code>"叫作"<code>G</code>"，是个"术语不严谨"；但它的"形状"（<code>1/(...)</code>）是 <code>V</code> 的形状，不是 <code>G</code> 的形状。</strong></p>
+<p>📌 <strong>而这个"混淆"正好对应 Unity 的实现选择：</strong> <strong>Unity 的 <code>BRDF1_Unity_PBS</code> 里，<code>specularTerm = V × D</code></strong> —— <strong>它确实把 <code>G/(4(n·l)(n·v))</code> 合并成了一个 <code>V</code> 函数。</strong></p>
+<p><strong>为什么这么合并？两个好处：</strong><br>
+1. <strong>省一次除法</strong>（<code>4(n·l)(n·v)</code> 的分母被吸收进 <code>V</code> 的"倒数"里）；<br>
+2. <strong>防止除零</strong>（当 <code>n·l = 0</code> 或 <code>n·v = 0</code> 时，直接除会"除以 0 → 无穷/NaN"；而 <code>V</code> 的写法"天然有界"）。</p>
+<p>🎯 <strong>"防除零"这条很重要</strong> —— <strong>在"掠射"时（<code>n·l → 0</code>），如果直接算 <code>G/(4(n·l)(n·v))</code>，会出现 <code>0/0</code></strong> → <strong>像素变黑/变白（NaN）</strong> → <strong>"模型边缘出现黑边"</strong>。<br>
+<strong>而 Unity 的 <code>V</code> 写法，让"边缘"变成"平滑趋近 0"</strong> → <strong>没黑边。</strong> <strong>这就是"为什么 Unity 要用 <code>V</code> 而不是 <code>G</code>"</strong> —— <strong>不是数学偏好，是"数值稳定"。</strong></p>
+</blockquote>
+<p><strong>③ 菲涅耳（Schlick 近似）：</strong></p>
+<blockquote>
+<p>而<strong>菲涅耳反射 <code>F(I,h)</code> 则使用了图形学中经常使用的 Schlick 菲涅耳近似等式</strong>：</p>
+<p><strong><code>F(I,h) = F0 + (1 - F0)(1 - l·h)^5</code></strong></p>
+<p>其中 <strong><code>F0</code> 表示高光反射系数，在 Unity 中往往指的就是高光反射颜色。</strong></p>
+<p>🔥🔥 <strong>这就是第 77 段我讲的 Schlick 近似，正式兑现了：</strong><br>
+<strong><code>F0 + (1-F0)(1-cosθ)^5</code></strong> —— <strong>5 次方，<code>F0</code> 是"垂直入射的反射率"。</strong></p>
+<p>📌 <strong>注意它写的是 <code>(1 - l·h)</code> 而不是 <code>(1 - v·h)</code></strong> —— <strong>因为"镜面反射时 <code>l·h = v·h</code>"（半角向量的定义）。</strong> <strong>两者等价，写 <code>l·h</code> 是"从入射方向算"。</strong></p>
+<p>🎯 <strong>而"<code>F0</code> 在 Unity 里就是'高光反射颜色'"这句话，把 17.3 那个 <code>SurfaceOutputStandard</code> 的 <code>Albedo</code>/<code>Metallic</code> 和这里的 <code>F0</code> 接上了</strong> —— <strong>金属工作流里，<code>F0 = lerp(0.04, albedo, metallic)</code></strong>（下面 18.2 会讲）。</p>
+</blockquote>
+<hr>
+<h2>二、"这些数学是拟合出来的"</h2>
+<blockquote>
+<p>上面的公式对于某些读者来说可能晦涩难懂，实际上，<strong>这些数学大多来源于对真实世界中各种物体的 BRDF 的分析，再使用不同的数学模型进行逼近。</strong> 如果读者想要深入了解基于物理的渲染的数学原理和应用的话，可以参见本章的扩展阅读部分。</p>
+<p><strong>幸运的是，在 Unity 中我们不需要自己在 shader 中实现上面的公式</strong>，Unity 已经为我们提供了<strong>现成的基于物理着色的 shader，也就是 <code>Standard Shader</code>。</strong></p>
+<p>🎯🔥 <strong>"逼近（approximation）"是这一段的关键词 —— 它承认了一件事：</strong></p>
+<p><strong>GGX 不是"物理定律"，是"对实测数据的拟合函数"。</strong></p>
+<p><strong>所以"GGX 为什么长这样"的答案不是"从第一原理推出来的"，而是"它拟合得好、形状对、又便宜"。</strong></p>
+<p>📌 <strong>这解释了"为什么有 Beckmann / GGX / Phong 多种 NDF"</strong> —— <strong>它们都是"不同的拟合函数"，各有优劣：</strong><br>
+| NDF | 形状 | 优点 | 缺点 |<br>
+|---|---|---|---|<br>
+| <strong>Phong</strong>（<code>(n·h)^gloss</code>） | 幂函数 | <strong>最便宜</strong> | <strong>不归一化、尾巴短</strong> |<br>
+| <strong>Beckmann</strong> | 高斯 | <strong>物理上"最正确"</strong>（对"高斯分布的表面"） | <strong>尾巴也短</strong>（对"真实金属"不够） |<br>
+| <strong>GGX</strong> | <strong>长尾</strong> | <strong>最像真实金属</strong>（高光有"柔和的长尾"） | <strong>稍贵</strong> |</p>
+<p>🎯 <strong>"GGX 赢了"不是"数学更优美"，是"它长得像真的"。</strong> <strong>这就是 PBR 的"工程美学"。</strong></p>
+</blockquote>
+<p><strong>然后是一个"过渡"：</strong></p>
+<blockquote>
+<p>幸运的是，在 Unity 中我们不需要自己在 shader 中实现上面的公式，Unity 已经为我们提供了现成的基于物理着色的 shader，也就是 <code>Standard Shader</code>。</p>
+<p>📌 <strong>这一句划清了 18.1 和 18.2 的分工：</strong><br>
+- <strong>18.1 讲"数学"</strong> —— <strong>你以后要"调参"，得知道在调什么</strong>（<code>roughness</code> 控制 <code>α</code>、<code>F0</code> 控制菲涅耳）；<br>
+- <strong>18.2 讲"Unity 的实现"</strong> —— <strong>你实际用的时候怎么调</strong>。</p>
+<p><strong>而"不需要自己实现"也意味着"你要相信它"</strong> —— <strong>这正好是 17.6 那个"抽象"的代价</strong>（你失去控制，但省事）。<strong>PBR 是这个交易的"最佳案例"</strong> —— <strong>数学太复杂，几乎没人从零写。</strong></p>
+</blockquote>
+<hr>
+<h2>三、18.2 两条工作流：只是参数化不同</h2>
+<blockquote>
+<p>当我们在 Unity 5 中新建一个模型或是新建一个材质时，<strong>其默认使用的着色器都是一个名为 <code>Standard</code> 的着色器。</strong> 这个 <code>Standard Shader</code> 就使用了我们之前所讲的基于物理的渲染。</p>
+<p><strong>Unity 支持两种流行的基于物理的工作流程：金属工作流（<code>Metallic workflow</code>）和高光反射工作流（<code>Specular workflow</code>）。</strong> 其中，<strong>金属工作流是默认的工作流程，对应的 Shader 为 <code>Standard Shader</code>。而如果想要使用高光反射工作流，就需要在材质的 Shader 下拉框中选择 <code>Standard (Specular setup)</code>。</strong></p>
+</blockquote>
+<p><strong>然后是这一节最重要的一句：</strong></p>
+<blockquote>
+<p><strong>需要注意的是，通常来讲，使用不同的工作流可以实现相同的效果，只是它们使用的参数不同而已。</strong></p>
+</blockquote>
+<p><strong>书里紧接着解释了"名字的由来"：</strong></p>
+<blockquote>
+<p><strong>金属工作流也不意味着它只能模拟金属类型的材质，金属工作流的名字来源于它定义了材质表面的金属值（是金属类型的还是非金属类型的）。</strong> <strong>高光反射工作流的名字来源于它可以直接指定表面的高光反射颜色（有很强的高光反射还是很弱的高光反射）等</strong>，而<strong>在金属工作流中这个颜色需要由漫反射颜色和金属值衍生而来。</strong></p>
+</blockquote>
+<p><strong>最后是一句很"实用主义"的话：</strong></p>
+<blockquote>
+<p>在实际的游戏制作过程中，<strong>我们可以选择自己更偏好的工作流来制作场景，这更多的是个人喜好的问题。当然也可以同时混用两种工作流。</strong></p>
+</blockquote>
+<p><strong>这两条工作流的"参数对照"我列一下：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>金属工作流（Metallic）</strong></th>
+<th><strong>高光工作流（Specular）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Shader</strong></td>
+<td><strong><code>Standard</code></strong>（默认）</td>
+<td><strong><code>Standard (Specular setup)</code></strong></td>
+</tr>
+<tr>
+<td><strong>参数</strong></td>
+<td><strong><code>Albedo</code> + <code>Metallic</code> + <code>Smoothness</code></strong></td>
+<td><strong><code>Albedo</code> + <code>Specular</code>（颜色）+ <code>Smoothness</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>F0</code></strong></td>
+<td><strong>由 <code>Albedo</code> × <code>Metallic</code> 反推</strong>（<code>lerp(0.04, albedo, metallic)</code>）</td>
+<td><strong>直接给 <code>Specular</code> 颜色</strong></td>
+</tr>
+<tr>
+<td><strong>优点</strong></td>
+<td><strong>参数少、不容易"物理错误"</strong>（<code>F0</code> 自动合理）</td>
+<td><strong>控制强</strong>（可以给任意 <code>F0</code>）</td>
+</tr>
+<tr>
+<td><strong>缺点</strong></td>
+<td><strong>"金属的 <code>Albedo</code> 就是它的反射色"</strong>（容易理解错）</td>
+<td><strong>参数多、容易"物理错误"</strong>（<code>F0</code> 给得不对）</td>
+</tr>
+<tr>
+<td><strong>典型用途</strong></td>
+<td><strong>写实、标准材质</strong></td>
+<td><strong>特殊材质</strong>（宝石、多层、非物理）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>"两条工作流能实现相同效果" —— 因为它们只是"同一个 <code>F0</code> 的两种'描述方式'"：</strong><br>
+- <strong>金属工作流</strong>：<strong>"这是不是金属（<code>Metallic</code>）+ 它的颜色（<code>Albedo</code>）"</strong> → <strong>引擎去算 <code>F0</code></strong>；<br>
+- <strong>高光工作流</strong>：<strong>"高光是什么颜色（<code>Specular</code>）"</strong> → <strong>直接就是 <code>F0</code></strong>。</p>
+<p>📌 <strong>而"混用"是允许的</strong> —— <strong>因为它们是"逐材质的"，不是"逐项目的"。</strong> <strong>同一个场景里，金属用 Metallic、宝石用 Specular，完全 OK。</strong></p>
+<p><strong>这也是"为什么 Unity 保留了两套"</strong> —— <strong>不是"历史包袱"，是"两种美术习惯"。</strong> <strong>做写实的人喜欢 Metallic（参数少），做特效/珠宝的人喜欢 Specular（控制强）。</strong></p>
+</blockquote>
+<hr>
+<h2>四、给自己打一个补丁：第 77 段那个"金属 albedo 要白"说错了</h2>
+<p><strong>上一段（第 77 段）我在讲"金属 vs 电介质"时，写了一句：</strong></p>
+<blockquote>
+<p><strong>"金属的 <code>albedo</code> 应该接近白/材质色"</strong></p>
+</blockquote>
+<p><strong>现在有了 18.2 这个"两条工作流"的框架，我要把这个说法</strong>更正<strong>一下：</strong></p>
+<blockquote>
+<p>⚠️🔥 <strong>"接近白"是错的。</strong></p>
+<p><strong>正确的说法是：</strong><br>
+- <strong>在金属工作流（Metallic）里</strong>：<strong>金属的 <code>Albedo</code> 就是它的"反射色"（<code>F0</code>）</strong> —— <strong>金的 <code>Albedo</code> 是金色 <code>(1.0, 0.766, 0.336)</code>、铜是铜色、银才是白色。</strong><br>
+- <strong>在高光工作流（Specular）里</strong>：<strong>金属的 <code>Albedo</code> 是黑色（没有漫反射）、<code>Specular</code> 才是反射色。</strong></p>
+<p><strong>所以"金属的 <code>Albedo</code> 要接近白"只对"银/铝"成立</strong>，<strong>对"金/铜/铁"不成立。</strong></p>
+<p>🎯 <strong>我那个"红色金属门把手"的例子也举反了：</strong><br>
+- <strong><code>Albedo</code> 红 + <code>Metallic = 1</code></strong> → <strong>"红铜门把手"</strong>（✅ 正确，因为"红铜的反射色就是红"）；<br>
+- <strong><code>Albedo</code> 红 + <code>Metallic = 0</code></strong> → <strong>"红色塑料/红漆门把手"</strong>（✅ 也正确，只是"材质不同"）。<br>
+<strong>两者都不是"错"，只是"你想做的是哪种材质"。</strong></p>
+<p><strong>那"真正的常见错误"是什么？</strong> <strong>是"金属度给错"：</strong><br>
+- <strong>把"金属"设成 <code>Metallic = 0</code></strong> → <strong>它会有"白色的漫反射 + 白色的高光"</strong> → <strong>看起来像"刷了金属漆的塑料"</strong>（金属的"颜色"消失了）；<br>
+- <strong>把"电介质"设成 <code>Metallic = 1</code></strong> → <strong>它"没有漫反射"</strong> → <strong>看起来"又暗又怪"</strong>（塑料/木头变成了"黑金属"）。</p>
+<p>📌 <strong>判据：</strong> <strong>"金属的 <code>Albedo</code> 是'颜色'，电介质的 <code>Albedo</code> 是'漫反射颜色'"</strong> —— <strong>两者在公式里的"作用"不同</strong>（金属里 <code>Albedo</code> 只进 <code>F0</code>，电介质里 <code>Albedo</code> 进 <code>diffuse</code>）。</p>
+<p>🎯 <strong>而"为什么容易搞混"？</strong> <strong>因为 <code>Albedo</code> 那个槽的名字一直叫 "Base Color"，"看起来像'颜色'"</strong> —— <strong>但它在"金属"和"电介质"里的"物理含义"完全不同。</strong> <strong>这是 PBR 里最容易"理解错"的一个点，也是我上一段"翻车"的原因。</strong></p>
+<p><strong>补丁打完了。</strong> <strong>这类"回头修正"很重要</strong> —— <strong>因为"错误的理解"如果不纠正，会一直"传染"到后面的实践里。</strong></p>
+</blockquote>
+<hr>
+<h2>五、18.2.1 表 18.1：Unity 的 PBR 文件地图</h2>
+<blockquote>
+<p><code>Standard</code> 和 <code>Standard (Specular setup)</code> 的 Shader 源代码可以在 <strong>Unity 内置的 <code>builtin_shaders-5.x/DefaultResourcesExtra</code> 文件夹</strong>中找到，这些 shader <strong>依赖于 <code>builtin_shaders-5.x/CGIncludes</code> 文件夹中定义的一些头文件。</strong> 这些相关的头文件的名称大多类似于 <code>UnityStandardXXX.cginc</code>，其中定义了<strong>和 PBS 相关的各个函数、结构体和宏等。</strong></p>
+</blockquote>
+<p><strong>表 18.1（书页 349）是"Unity 的 PBR 是怎么组织的"的完整地图，我完整搬一遍：</strong></p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>UnityPBSLighting.cginc</code></strong></td>
+<td><strong>定义了表面着色器使用的标准光照函数和相关的结构体等</strong>（<code>LightingStandardSpecular</code> 函数、<code>SurfaceOutputStandardSpecular</code> 结构体）</td>
+</tr>
+<tr>
+<td><strong><code>UnityStandardCore.cginc</code></strong></td>
+<td><strong>定义了 <code>Standard</code> 和 <code>Standard (Specular setup)</code> Shader 使用的顶点/片元着色器和相关的结构体、辅助函数等</strong>（<code>vertForwardBase</code>、<code>fragForwardBase</code>、<code>MetallicSetup</code>、<code>SpecularSetup</code>、<code>VertexOutputForwardBase</code>、<code>FragmentCommonData</code> 结构体）</td>
+</tr>
+<tr>
+<td><strong><code>UnityStandardBRDF.cginc</code></strong></td>
+<td><strong>实现了 Unity 中基于物理的渲染技术</strong>，定义了 <code>BRDF1_Unity_PBS</code>、<code>BRDF2_Unity_PBS</code> 和 <code>BRDF3_Unity_PBS</code> 等函数，来<strong>实现不同平台下的 BRDF</strong></td>
+</tr>
+<tr>
+<td><strong><code>UnityStandardInput.cginc</code></strong></td>
+<td><strong>声明了 <code>Standard Shader</code> 使用的相关输入</strong>，包括 shader 使用的属性和顶点着色器的输入结构体 <code>VertexInput</code>，并<strong>定义了基于这些输入的辅助函数</strong>（如 <code>TexCoords</code>、<code>Albedo</code>、<code>Occlusion</code>、<code>SpecularGloss</code> 等函数）</td>
+</tr>
+<tr>
+<td><strong><code>UnityStandardUtils.cginc</code></strong></td>
+<td><strong><code>Standard Shader</code> 使用的一些辅助函数</strong>，将来可能会移到 <code>UnityCG.cginc</code> 文件中</td>
+</tr>
+<tr>
+<td><strong><code>UnityStandardConfig.cginc</code></strong></td>
+<td><strong>对 <code>Standard Shader</code> 的相关配置</strong>，例如<strong>默认情况下关闭简化版的 PBS 实现</strong>（将 <code>UNITY_STANDARD_SIMPLE</code> 设为 0），以及<strong>使用基于归一化的 <code>Blinn-Phong</code> 模型而非 GGX 模型来实现 BRDF</strong>（将 <code>UNITY_BRDF_GGX</code> 设为 0）</td>
+</tr>
+<tr>
+<td><strong><code>UnityStandardMeta.cginc</code></strong></td>
+<td><strong>定义了 <code>Standard Shader</code> 中 <code>LightMode</code> 为 <code>Meta</code> 的 Pass</strong>（用于<strong>提取光照纹理和全局光照的相关信息</strong>）使用的顶点/片元着色器，以及它们使用的输入/输出结构体</td>
+</tr>
+<tr>
+<td><strong><code>UnityStandardShadow.cginc</code></strong></td>
+<td><strong>定义了 <code>Standard Shader</code> 中 <code>LightMode</code> 为 <code>ShadowCaster</code> 的 Pass</strong>（用于<strong>投射阴影</strong>）使用的顶点/片元着色器，以及它们使用的输入/输出结构体</td>
+</tr>
+<tr>
+<td><strong><code>UnityGlobalIllumination.cginc</code></strong></td>
+<td><strong>定义了和全局光照相关的函数</strong>，如 <code>UnityGlobalIllumination</code> 函数</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>这张表的"结构"非常有启发 —— 它是一个"PBR 引擎的标准架构"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>文件</th>
+<th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>光照模型</strong></td>
+<td><code>UnityPBSLighting.cginc</code></td>
+<td><strong><code>LightingStandard*</code>（表面着色器的光照函数）</strong></td>
+</tr>
+<tr>
+<td><strong>骨架</strong></td>
+<td><code>UnityStandardCore.cginc</code></td>
+<td><strong><code>vertForwardBase</code> / <code>fragForwardBase</code>（Pass 的实现）</strong></td>
+</tr>
+<tr>
+<td><strong>BRDF</strong></td>
+<td><code>UnityStandardBRDF.cginc</code></td>
+<td><strong><code>BRDF1/2/3</code>（可换的实现）</strong></td>
+</tr>
+<tr>
+<td><strong>输入</strong></td>
+<td><code>UnityStandardInput.cginc</code></td>
+<td><strong>材质参数怎么读</strong>（<code>Albedo</code>/<code>Occlusion</code>/<code>SpecularGloss</code>）</td>
+</tr>
+<tr>
+<td><strong>开关</strong></td>
+<td><code>UnityStandardConfig.cginc</code></td>
+<td><strong><code>UNITY_STANDARD_SIMPLE</code> / <code>UNITY_BRDF_GGX</code>（变体的源头）</strong></td>
+</tr>
+<tr>
+<td><strong>额外 Pass</strong></td>
+<td><code>UnityStandardMeta</code> / <code>UnityStandardShadow</code></td>
+<td><strong>烘焙 / 阴影</strong></td>
+</tr>
+<tr>
+<td><strong>GI</strong></td>
+<td><code>UnityGlobalIllumination.cginc</code></td>
+<td><strong>环境光 / 光照探针</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>"BRDF 单独一个文件"是"最关键的架构决定"</strong> —— <strong>因为它意味着"BRDF 是可以换的"</strong>（<code>BRDF1</code> / <code>BRDF2</code> / <code>BRDF3</code> 三个版本，按平台/质量选）。</p>
+<p><strong>而 <code>Config.cginc</code> 里那两个宏（<code>UNITY_STANDARD_SIMPLE</code>、<code>UNITY_BRDF_GGX</code>）就是"变体的总开关"</strong> —— <strong>第 72 段（16.8）那个"几十个变体"的源头，就在这里。</strong></p>
+<p>📌 <strong>而这个"分层"，URP 也继承了</strong> —— <strong>URP 的 <code>Lighting.hlsl</code>（光照） / <code>SurfaceData.hlsl</code>（输入） / <code>BRDF.hlsl</code>（BRDF） / <code>Core.hlsl</code>（骨架）</strong> —— <strong>结构和 Unity 5 的 <code>Standard</code> 一模一样。</strong></p>
+<p>🎯 <strong>所以"读懂 Unity 5 的 <code>Standard</code>"，就读懂了 URP 的一半。</strong> <strong>这也解释了"为什么这本书花这么多篇幅讲 5 年前的实现"</strong> —— <strong>因为"架构"没变。</strong></p>
+</blockquote>
+<hr>
+<h2>六、两个 SubShader：一个"全功能"、一个"移动版"</h2>
+<blockquote>
+<p>我们可以打开 <code>Standard.shader</code> 和 <code>StandardSpecular.shader</code> 文件来分析 Unity 是如何实现基于物理的渲染的。<strong>总体来讲，这两个 shader 的代码基本相同</strong> ——</p>
+<p>它们<strong>都定义了两个 <code>SubShader</code></strong>：<br>
+- <strong>第一个 <code>SubShader</code> 使用的计算更加复杂，主要针对非移动平台</strong>（通过 <code>#pragma exclude_renderers gles</code> 代码来<strong>排除 GLES 平台</strong>），并<strong>定义了前向渲染路径和延迟渲染路径使用的 Pass，以及用于投射阴影和提取元数据的 Pass</strong>；<br>
+- <strong>第二个 <code>SubShader</code> 定义了 4 个 Pass</strong>，其中<strong>两个 Pass 用于前向渲染路径</strong>，一个 Pass 用于<strong>投射阴影</strong>，另一个 Pass 用于<strong>提取元数据</strong>，该 <code>SubShader</code> 主要<strong>针对移动平台</strong>。</p>
+</blockquote>
+<p><strong>这是一个"很聪明"的设计，我把它拆开：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>第一个 SubShader（全功能）</th>
+<th>第二个 SubShader（移动版）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>目标平台</strong></td>
+<td><strong>非移动</strong>（桌面/主机）</td>
+<td><strong>GLES（移动）</strong></td>
+</tr>
+<tr>
+<td><strong>怎么排除</strong></td>
+<td><strong><code>#pragma exclude_renderers gles</code></strong></td>
+<td><strong>（不用写，会自动落到这个）</strong></td>
+</tr>
+<tr>
+<td><strong>Pass 数</strong></td>
+<td><strong>前向 + 延迟 + 阴影 + Meta</strong></td>
+<td><strong>2 个前向 + 1 阴影 + 1 Meta</strong></td>
+</tr>
+<tr>
+<td><strong>有没有延迟</strong></td>
+<td><strong>✅ 有</strong>（G-buffer）</td>
+<td><strong>❌ 没有</strong>（GLES 2.0 不支持 MRT）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>"<code>exclude_renderers gles</code>"这个 pragma，是"SubShader 级的 LOD"：</strong><br>
+- <strong>它告诉 Unity："这个 SubShader 不要给 GLES 用"</strong>；<br>
+- <strong>Unity 于是"跳过它"，落到第二个 SubShader</strong>；<br>
+- <strong>第二个就是"移动版精简版"。</strong></p>
+<p>📌 <strong>这比"<code>Shader LOD</code>"更"硬"</strong> —— <strong><code>LOD</code> 是"按数值筛"，<code>exclude_renderers</code> 是"按渲染器能力筛"。</strong></p>
+<p><strong>为什么 GLES 要"单独一个 SubShader"？两个原因：</strong><br>
+1. <strong>GLES 2.0 不支持"延迟渲染"</strong>（没有 MRT / 浮点 RT）→ <strong>必须"去掉延迟的 Pass"</strong>；<br>
+2. <strong>GLES 的"指令数 / 寄存器"有限</strong> → <strong>要"精简"</strong>（比如第 75 段那个 <code>nometa</code> 的效果）。</p>
+<p>🎯 <strong>而"两个 SubShader"也解释了"为什么 <code>Standard</code> 的变体特别多"</strong> —— <strong>两个 SubShader × 各自的变体 = 一大片。</strong> <strong>第 75 段那个"600 行"和"几十个变体"，在这里要乘以 2。</strong></p>
+<p>📌 <strong>这也是"为什么移动端项目要 <code>Shader Stripping</code>"</strong> —— <strong>因为"桌面版的那些 SubShader/变体"在手机上"永远用不到"，白占包体。</strong></p>
+</blockquote>
+<hr>
+<h2>七、<code>MetallicSetup</code> / <code>SpecularSetup</code>：两条工作流的"唯一差异"</h2>
+<blockquote>
+<p><code>Standard.shader</code> 和 <code>StandardSpecular.shader</code> <strong>最大的不同之处，在于它们在设置 BRDF 的输入时使用了不同的函数来设置各个参数</strong> ——<br>
+- <strong>基于金属工作流的 <code>Standard Shader</code> 使用 <code>MetallicSetup</code> 函数来设置各个参数</strong>；<br>
+- <strong>基于高光反射工作流的 <code>Standard (Specular setup)</code> Shader 使用 <code>SpecularSetup</code> 函数来设置</strong>。</p>
+<p><code>MetallicSetup</code> 和 <code>SpecularSetup</code> 函数<strong>均在 <code>UnityStandardCore.cginc</code> 文件中被定义。</strong></p>
+<p>🎯🔥 <strong>"最大的不同之处，只在两个函数" —— 这句话把"两条工作流"的"工程量"说透了：</strong></p>
+<p><strong>整个 <code>Standard</code>（几千行）里，两条工作流的差异只有"两个函数"</strong> —— <strong><code>MetallicSetup</code> 和 <code>SpecularSetup</code>。</strong></p>
+<p><strong>它们干的事："从材质参数算出 <code>F0</code>（和 <code>diffuse</code>）"。</strong></p>
+<p><strong>而"剩下的全部"（顶点/片元骨架、BRDF、光照、阴影、Meta）</strong> —— <strong>两条工作流完全共用。</strong></p>
+<p>📌 <strong>这就是"好的架构"：</strong> <strong>"变化的只有'参数化'，不变的（物理/BRDF）全部复用"。</strong></p>
+<p><strong>而"两条工作流"的"具体差异"（我补一下）：</strong><br>
+```<br>
+// MetallicSetup：从 Albedo + Metallic 算<br>
+albedo = _Color.rgb * texColor.rgb;<br>
+specColor = lerp(0.04, albedo, _Metallic);   // 关键：金属时 F0 = albedo</p>
+<p>// SpecularSetup：直接给<br>
+albedo = _Color.rgb * texColor.rgb;          // 漫反射颜色（金属时是黑）<br>
+specColor = _SpecColor.rgb * texSpecular.rgb; // 直接就是 F0<br>
+<code>``
+**看 ——</code>MetallicSetup<code>里那个</code>lerp(0.04, albedo, metallic)<code>就是"</code>F0<code>的反推公式"**（第 77 段我提过）。
+**而</code>SpecularSetup<code>里</code>specColor` 是"直接给的"。**</p>
+<p>🎯 <strong>而 <code>0.04</code> 这个数字（电介质的 <code>F0</code>）在 <code>MetallicSetup</code> 里是"硬编码"的</strong> —— <strong>这就是"为什么金属工作流'参数少、不容易错'"</strong>（<code>F0</code> 的"电介质部分"被固定成 <code>0.04</code>，你只能调"金属度"）。<strong>而 <code>SpecularSetup</code> 让你"随便给 <code>F0</code>"</strong>（所以"容易给错"）。</p>
+</blockquote>
+<hr>
+<h2>八、图 18.7：Base 和 Add 的分工（回指第 31 段）</h2>
+<blockquote>
+<p>图 18.7 给出了 <strong><code>Standard Shader</code> 中用于前向渲染路径的典型实现</strong>，这是<strong>由对内置文件的分析所得</strong>。</p>
+<p>从图 18.7 中可以看出，<strong>两个 Pass 的代码大体相同，只是 <code>ForwardBase</code> Pass 进行了更多的光照计算</strong>，例如，<strong>计算全局光照、自发光等效果</strong>，<strong>这些计算只需要在物体的整个渲染过程中计算一次即可，因此不需要在 <code>ForwardAdd</code> Pass 中再计算一次</strong>，这与<strong>我们之前学习前向渲染时的经验一致。</strong></p>
+<p>🎯 <strong>这就是第 31 段（9.1 渲染路径）那句"<code>Base Pass</code> 管主光 + 环境光 + 阴影 + lightmap，<code>Add Pass</code> 只管'每个额外光源'"的 Unity 实现版。</strong></p>
+<p><strong>"这些计算只需要计算一次"列出了三样：</strong><br>
+- <strong>全局光照（GI）</strong> —— 环境光、光照探针、lightmap；<br>
+- <strong>自发光（Emission）</strong> —— 第 74 段那个 <code>c.rgb += o.Emission</code>；<br>
+- <strong>（还有）雾效</strong> —— 虽然书里没列，但 <code>Base Pass</code> 里也会加。</p>
+<p>📌 <strong>"为什么不在 <code>Add Pass</code> 里算？"</strong> —— <strong>因为"如果有 4 个光源，自发光加 4 次就亮了 4 倍"</strong> → <strong>"只加一次"是"正确性"要求，不只是"性能"。</strong></p>
+<p>🎯 <strong>这条能解释一个"常见 bug"：</strong> <strong>"我的自发光物体在多个光源下'发白'"</strong> —— <strong>如果你的 Shader 在 <code>Add Pass</code> 里也加了 <code>Emission</code>，就会"每个光源加一次"</strong> → <strong>过曝。</strong> <strong>正确做法：<code>Emission</code> 只在 <code>Base Pass</code> 里加。</strong></p>
+<p><strong>这也是"前向渲染的 <code>Base</code>/<code>Add</code> 分工"最实用的一条"踩坑经验"</strong> —— <strong>"只算一次的东西"（GI、Emission、雾）放 <code>Base</code>，"每个光源算一次的东西"（直接光）放 <code>Add</code>。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong>三个公式</strong>：<strong><code>D_GGX</code>（法线分布）+ <code>G</code>（Smith-Schlick 阴影遮挡）+ <code>F</code>（Schlick 菲涅耳）</strong>，<strong>而 <code>α = roughness²</code></strong>（第 78 段那个"美术友好参数化"的兑现）。</li>
+<li>⚠️ <strong>书里 <code>D_GGX</code> 有排版错误</strong>：<strong>印成 <code>π(α²-1)(n·h)₂ + 1)²</code>（括号不匹配、上标印成下标）</strong>，<strong>正确是 <code>α²/(π((n·h)²(α²-1)+1)²)</code></strong>。</li>
+<li>🎯 <strong>实用技巧：读公式要"代端点验证"</strong> —— <strong><code>D</code> 在 <code>n·h=1</code> 时应是峰值 <code>1/(πα²)</code></strong>（代进正确式子 ✅，代进错误式子 ❌）。</li>
+<li>⚠️🔥 <strong>书里那个"<code>G</code>"其实是"可见性 <code>V</code>"</strong>（<code>G/(4(n·l)(n·v))</code>）—— <strong>它的"形状"（<code>1/(...)</code>）是 <code>V</code> 的形状，不是 <code>G</code> 的形状（<code>G</code> 的分子应有 <code>(n·l)(n·v)</code>）。</strong> <strong>书里把 <code>V</code> 叫成 <code>G</code>，是"术语不严谨"。</strong></li>
+<li>🎯 <strong>而"为什么 Unity 要用 <code>V</code> 不用 <code>G</code>"—— 两个好处：省一次除法、防除零。</strong></li>
+<li>📌 <strong>"防除零"很重要</strong>：<strong>掠射时 <code>n·l → 0</code>，直接算 <code>G/(4(n·l)(n·v))</code> 会出现 <code>0/0</code> → NaN → "模型边缘黑边"</strong>；<strong>而 <code>V</code> 的写法"天然有界"，边缘平滑趋近 0。</strong> <strong>不是数学偏好，是"数值稳定"。</strong></li>
+<li>🔥 <strong><code>F_Schlick = F0 + (1-F0)(1-l·h)^5</code> 兑现第 77 段的 Schlick 近似</strong>（5 次方 + <code>F0</code>）。📌 <strong>写 <code>l·h</code> 而不是 <code>v·h</code> 是因为"镜面反射时两者相等"（半角向量的定义）。</strong></li>
+<li>🎯 <strong>"<code>F0</code> 在 Unity 里就是'高光反射颜色'"—— 这句把 17.3 的 <code>SurfaceOutputStandard</code> 和这里的 <code>F0</code> 接上了</strong>（<code>F0 = lerp(0.04, albedo, metallic)</code>）。</li>
+<li>🎯🔥 <strong>"逼近（approximation）"是关键词 —— GGX 不是"物理定律"，是"对实测数据的拟合函数"。</strong> <strong>"GGX 为什么长这样"的答案是"它拟合得好、又便宜"，不是"从第一原理推出"。</strong></li>
+<li>📌 <strong>这解释了"为什么有 Beckmann / GGX / Phong 多种 NDF"</strong>：<strong>Phong 最便宜但不归一化、Beckmann 对"高斯表面"最正确但尾巴短、GGX 最像真实金属（长尾）。</strong> <strong>"GGX 赢了"不是"数学优美"，是"长得像真的"</strong> —— <strong>PBR 的"工程美学"。</strong></li>
+<li>🎯 <strong>18.1 和 18.2 的分工</strong>：<strong>18.1 讲数学（你调参要知道在调什么）、18.2 讲 Unity 实现（你实际怎么用）。</strong> <strong>而"不需要自己实现"也意味着"你要相信它"</strong> —— <strong>PBR 是"抽象交易"的最佳案例</strong>（数学太复杂，几乎没人从零写）。</li>
+<li>🎯 <strong>两条工作流"能实现相同效果，只是参数不同"</strong> —— <strong>它们是"同一个 <code>F0</code> 的两种描述方式"。</strong></li>
+<li>📌 <strong>金属工作流</strong>：<strong><code>Albedo</code> + <code>Metallic</code> + <code>Smoothness</code></strong>（<code>F0</code> 由引擎反推，参数少、不易错）；<strong>高光工作流</strong>：<strong><code>Albedo</code> + <code>Specular</code>（颜色）+ <code>Smoothness</code></strong>（<code>F0</code> 直接给，控制强、易错）。</li>
+<li>🎯 <strong>"混用"是允许的</strong> —— <strong>因为是"逐材质"的</strong>（金属用 Metallic、宝石用 Specular）。<strong>这也是"为什么 Unity 保留两套"</strong> —— <strong>不是历史包袱，是"两种美术习惯"。</strong></li>
+<li>⚠️🔥 <strong>给自己打补丁：第 77 段"金属的 <code>albedo</code> 要接近白"是错的。</strong><ul>
+<li><strong>金属工作流</strong>：<strong>金属的 <code>Albedo</code> 就是它的"反射色"</strong>（金是金色、铜是铜色、银才是白）；</li>
+<li><strong>高光工作流</strong>：<strong>金属的 <code>Albedo</code> 是黑（没漫反射）、<code>Specular</code> 才是反射色。</strong></li>
+</ul>
+</li>
+<li>🎯 <strong>"红色金属门把手"的例子也举反了</strong>：<strong><code>Albedo</code> 红 + <code>Metallic=1</code> = 红铜（✅ 对）</strong>；<strong><code>Albedo</code> 红 + <code>Metallic=0</code> = 红色塑料（✅ 也对）</strong> —— <strong>两者都不是"错"，只是"材质不同"。</strong></li>
+<li>📌 <strong>"真正的常见错误"是"金属度给错"</strong>：<strong>把金属设成 <code>Metallic=0</code> → 白色漫反射 + 白色高光 → 像"刷了金属漆的塑料"</strong>；<strong>把电介质设成 <code>Metallic=1</code> → 没漫反射 → 又暗又怪。</strong></li>
+<li>🎯 <strong>"为什么容易搞混"—— 因为 <code>Albedo</code> 那个槽叫 "Base Color"</strong>（看起来像"颜色"），<strong>但它在"金属"和"电介质"里的"物理含义"完全不同。</strong> <strong>这是 PBR 里最容易理解错的一个点。</strong></li>
+<li>📌 <strong>"回头修正"很重要</strong> —— <strong>"错误的理解"如果不纠正，会一直"传染"到后面的实践里。</strong></li>
+<li>🔥🔥 <strong>表 18.1 是"Unity 的 PBR 文件地图"，也是一个"PBR 引擎的标准架构"</strong>：<strong>光照模型（<code>UnityPBSLighting</code>）/ 骨架（<code>UnityStandardCore</code>）/ BRDF（<code>UnityStandardBRDF</code>）/ 输入（<code>UnityStandardInput</code>）/ 开关（<code>UnityStandardConfig</code>）/ 额外 Pass（<code>Meta</code>/<code>Shadow</code>）/ GI（<code>UnityGlobalIllumination</code>）。</strong></li>
+<li>🎯 <strong>"BRDF 单独一个文件"是"最关键的架构决定"</strong> —— <strong>它意味着"BRDF 可以换"</strong>（<code>BRDF1</code>/<code>BRDF2</code>/<code>BRDF3</code> 三个版本，按平台/质量选）。</li>
+<li>📌 <strong><code>Config.cginc</code> 里 <code>UNITY_STANDARD_SIMPLE</code> / <code>UNITY_BRDF_GGX</code> 两个宏，就是"变体的总开关"</strong> —— <strong>第 72 段那个"几十个变体"的源头。</strong></li>
+<li>🎯 <strong>这个"分层"URP 也继承了</strong>（<code>Lighting.hlsl</code> / <code>SurfaceData.hlsl</code> / <code>BRDF.hlsl</code> / <code>Core.hlsl</code>）—— <strong>结构和 Unity 5 的 <code>Standard</code> 一模一样。</strong> <strong>所以"读懂 <code>Standard</code>，就读懂 URP 的一半"</strong>，<strong>也解释了"为什么这本书花这么多篇幅讲 5 年前的实现"</strong>（架构没变）。</li>
+<li>🔥 <strong>两个 SubShader：一个"全功能"（非移动）、一个"移动版"（GLES）</strong> —— <strong>用 <code>#pragma exclude_renderers gles</code> 让 GLES "跳过第一个"。</strong></li>
+<li>🎯 <strong>"为什么 GLES 要单独一个 SubShader"</strong>：<strong>GLES 2.0 不支持延迟渲染（没 MRT/浮点 RT）→ 必须去掉延迟 Pass</strong>；<strong>而且"指令/寄存器有限"→ 要精简。</strong></li>
+<li>📌 <strong>这也是"SubShader 级 LOD"</strong>（比 <code>Shader LOD</code> 更"硬"，因为"按渲染器能力筛"），<strong>也是"为什么 <code>Standard</code> 变体特别多"</strong>（两个 SubShader × 各自变体，第 75 段那个"600 行"要乘 2）。</li>
+<li>🎯 <strong>"两条工作流的唯一差异，只有两个函数"</strong>（<code>MetallicSetup</code> / <code>SpecularSetup</code>）—— <strong>它们干的事是"从材质参数算出 <code>F0</code>（和 <code>diffuse</code>）"，剩下全部共用。</strong> <strong>这是"好的架构"：变化的只有"参数化"，不变的（物理/BRDF）全部复用。</strong></li>
+<li>📌 <strong><code>MetallicSetup</code> 里 <code>specColor = lerp(0.04, albedo, metallic)</code> 就是"<code>F0</code> 的反推公式"</strong>；<strong><code>0.04</code> 硬编码 = "电介质的 <code>F0</code>"</strong> → <strong>所以金属工作流"参数少、不易错"</strong>（<code>F0</code> 的电介质部分固定），<strong>而 <code>SpecularSetup</code> 让你"随便给 <code>F0</code>"（所以容易给错）。</strong></li>
+<li>🎯 <strong>图 18.7 就是第 31 段"<code>Base</code>/<code>Add</code> 分工"的 Unity 实现版</strong>：<strong><code>ForwardBase</code> 多了"全局光照、自发光"，因为这些"只需要算一次"。</strong></li>
+<li>📌 <strong>"为什么不在 <code>Add Pass</code> 里算？"—— 因为"4 个光源加 4 次自发光就亮 4 倍"</strong> → <strong>"只加一次"是"正确性"要求，不只是"性能"。</strong></li>
+<li>🎯 <strong>实用踩坑："自发光物体在多个光源下发白" = 你在 <code>Add Pass</code> 里也加了 <code>Emission</code></strong> → <strong>过曝。</strong> <strong>正确做法：<code>Emission</code> 只在 <code>Base Pass</code> 里加。</strong></li>
+<li>📌 <strong>总结一条"<code>Base</code>/<code>Add</code> 分工"的判据</strong>：<strong>"只算一次的东西"（GI、Emission、雾）放 <code>Base</code>；"每个光源算一次的东西"（直接光）放 <code>Add</code>。</strong></li>
+<li><strong>下一段（18.2.2 如何使用 Standard Shader + 18.3）预告</strong>：<strong>"为什么不同材质看起来如此不同"</strong> —— <strong><code>Albedo</code> / <code>Metallic</code> / <code>Smoothness</code> / <code>Normal</code> / <code>Height</code> / <code>Occlusion</code> / <code>Emission</code> / <code>Detail Mask</code> / 二级贴图（<code>Secondary Maps</code>）的完整参数表，以及"这些参数怎么组合出'金属/塑料/木头/皮肤'"的实践指南。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_78.html" rel="noopener noreferrer">上一篇：反射方程、微表面与能量守恒</a>　·　<a href="posts-draft_unity_shader_80.html" rel="noopener noreferrer">下一篇：配置标准材质与线性颜色空间</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_80.html">‹ <!-- -->Unity Shader 入门精要 · 80｜配置标准材质与线性颜色空间</a><a href="posts-draft_unity_shader_78.html">Unity Shader 入门精要 · 78｜反射方程、微表面与能量守恒<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,157 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 26｜用遮罩纹理控制材质细节 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_26"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 26｜用遮罩纹理控制材质细节</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 26 段 · 原书第 7 章《基础纹理》</p>
+<h2>7.4 遮罩纹理</h2>
+<blockquote>
+<p><strong>遮罩纹理（mask texture）是本章要介绍的最后一种纹理，它非常有用，在很多商业游戏中都可以见到它的身影。</strong><br>
+<strong>那么什么是遮罩呢？简单来讲，遮罩允许我们可以保护某些区域，使它们免于某些修改。</strong></p>
+</blockquote>
+<p><strong>作者举了两个典型场景：</strong></p>
+<blockquote>
+<p>例如，<strong>在之前的实现中，我们都是把高光反射应用到模型表面的所有地方，即所有的像素都使用同样大小的高光强度和高光指数。但有时，我们希望模型表面某些区域的反光强烈一些，而某些区域弱一些。为了得到更加细腻的效果，我们就可以使用一张遮罩纹理来控制光照。</strong><br>
+<strong>另一种常见的应用是在制作地形材质时需要混合多张图片</strong>，例如表现草地的纹理、表现石子的纹理、表现裸露土地的纹理等，<strong>使用遮罩纹理可以控制如何混合这些纹理。</strong></p>
+</blockquote>
+<p><strong>使用流程（一句话记住）：</strong></p>
+<blockquote>
+<p><strong>使用遮罩纹理的流程一般是：通过采样得到遮罩纹理的纹素值，然后使用其中某个（或某几个）通道的值（例如 texel.r）来与某种表面属性进行相乘，这样，当该通道的值为 0 时，可以保护表面不受该属性的影响。</strong><br>
+<strong>总而言之，使用遮罩纹理可以让美术人员更加精准（像素级别）地控制模型表面的各种性质。</strong></p>
+</blockquote>
+<p>🔥 <strong>用大白话说</strong>：<strong>遮罩就是"乘法开关"</strong>——值 1 全开、值 0 全关、中间值半开。<strong>你把它乘在哪个属性上，就等于"图上画什么样的亮度，那个属性就在哪里生效"。</strong></p>
+<h3>7.4.1 实践：高光遮罩纹理</h3>
+<blockquote>
+<p>在本节中，<strong>我们将学习如何使用一张高光遮罩纹理，逐像素地控制模型表面的高光反射强度。</strong><br>
+图 7.20 显示了<strong>只包含漫反射、未使用遮罩的高光反射和使用遮罩的高光反射</strong>的对比效果。</p>
+<p>我们使用的遮罩纹理如图 7.21 所示。<strong>可以看出，遮罩纹理可以让我们更加精细地控制光照细节，得到更细腻的效果。</strong></p>
+</blockquote>
+<p><strong>准备：</strong></p>
+<blockquote>
+<p>（1）新建场景 <strong>Scene_7_4</strong>；Window -&gt; Lighting -&gt; Skybox 去掉天空盒子。<br>
+（2）新建材质 <strong>MaskTextureMat</strong>。<br>
+（3）新建 Unity Shader <strong>Chapter7-MaskTexture</strong>，赋给材质。<br>
+（4）创建胶囊体，把材质赋给它。<br>
+（5）保存场景。</p>
+</blockquote>
+<p><strong>（2）属性：多了遮罩和"遮罩强度"</strong></p>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1,1,1,1)
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _BumpMap ("Normal Map", 2D) = "bump" {}
+    _BumpScale ("Bump Scale", Float) = 1.0
+    _SpecularMask ("Specular Mask", 2D) = "white" {}
+    _SpecularScale ("Specular Scale", Float) = 1.0
+    _Specular ("Specular", Color) = (1, 1, 1, 1)
+    _Gloss ("Gloss", Range(8.0, 256)) = 20
+}
+</code></pre>
+<blockquote>
+<p>上面属性中的 <strong>_SpecularMask 即是我们需要使用的高光反射遮罩纹理，_SpecularScale 则是用于控制遮罩影响度的系数。</strong></p>
+</blockquote>
+<p><strong>（6）变量：三张纹理共用一个 <code>_MainTex_ST</code>（这条很关键）</strong></p>
+<pre><code class="language-hlsl">fixed4 _Color;
+sampler2D _MainTex;
+float4 _MainTex_ST;
+sampler2D _BumpMap;
+float _BumpScale;
+sampler2D _SpecularMask;
+float _SpecularScale;
+fixed4 _Specular;
+float _Gloss;
+</code></pre>
+<blockquote>
+<p><strong>我们为主纹理 _MainTex、法线纹理 _BumpMap 和遮罩纹理 _SpecularMask 定义了它们共同使用的纹理属性变量 _MainTex_ST。</strong><br>
+<strong>这意味着，在材质面板中修改主纹理的平铺系数和偏移系数会同时影响 3 个纹理的采样。</strong><br>
+<strong>使用这种方式可以让我们节省需要存储的纹理坐标数目，如果我们为每一个纹理都使用一个单独的属性变量 TextureName_ST，那么随着使用的纹理数目的增加，我们会迅速占满顶点着色器中可以使用的插值寄存器。</strong><br>
+<strong>而很多时候，我们不需要对纹理进行平铺和位移操作，或者很多纹理可以使用同一种平铺和位移操作，此时我们就可以对这些纹理使用同一个变换后的纹理坐标进行采样。</strong></p>
+</blockquote>
+<p>📌 <strong>这是个很实用的优化思路</strong>：<strong>三张图共用一套 UV</strong>（因为它们通常由同一套 UV 展开画出来的），<strong>省两个插值寄存器</strong>。等你想让某张贴图单独滚动（比如描边流动）时，才需要给它单独的 <code>_ST</code>。</p>
+<p><strong>（8）顶点着色器：切线空间那套</strong></p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uv.xy = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+
+    TANGENT_SPACE_ROTATION;
+    o.lightDir = mul(rotation, ObjSpaceLightDir(v.vertex)).xyz;
+    o.viewDir = mul(rotation, ObjSpaceViewDir(v.vertex)).xyz;
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>在顶点着色器中，<strong>我们对光照方向和视角方向进行了坐标空间的变换，把它们从模型空间变换到了切线空间中，以便在片元着色器和法线进行光照运算。</strong></p>
+</blockquote>
+<p><strong>（9）片元着色器：遮罩就一行</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 tangentLightDir = normalize(i.lightDir);
+    fixed3 tangentViewDir = normalize(i.viewDir);
+
+    fixed3 tangentNormal = UnpackNormal(tex2D(_BumpMap, i.uv));
+    tangentNormal.xy *= _BumpScale;
+    tangentNormal.z = sqrt(1.0 - saturate(dot(tangentNormal.xy, tangentNormal.xy)));
+
+    fixed3 albedo = tex2D(_MainTex, i.uv).rgb * _Color.rgb;
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+    fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(tangentNormal, tangentLightDir));
+
+    fixed3 halfDir = normalize(tangentLightDir + tangentViewDir);
+    // Get the mask value
+    fixed specularMask = tex2D(_SpecularMask, i.uv).r * _SpecularScale;
+    // Compute specular term with the specular mask
+    fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(tangentNormal, halfDir)), _Gloss) * specularMask;
+
+    return fixed4(ambient + diffuse + specular, 1.0);
+}
+</code></pre>
+<p><strong>作者的解释：</strong></p>
+<blockquote>
+<p><strong>环境光照和漫反射光照和之前使用过的代码完全一样。</strong><br>
+<strong>在计算高光反射时，我们首先对遮罩纹理 _SpecularMask 进行采样。由于本书使用的遮罩纹理中每个纹素的 rgb 分量其实都是一样的，表明了该点对应的高光反射强度，在这里我们选择使用 r 分量来计算掩码值。</strong><br>
+<strong>然后，我们用得到的掩码值和 _SpecularScale 相乘，一起来控制高光反射的强度。</strong></p>
+</blockquote>
+<p><strong>最后那句"自省"很值得留意：</strong></p>
+<blockquote>
+<p><strong>需要说明的是，我们使用的这张遮罩纹理其实有很多空间被浪费了——它的 rgb 分量存储的都是同一个值。</strong><br>
+<strong>在实际的游戏制作中，我们往往会充分利用遮罩纹理中的每一个颜色通道来存储不同的表面属性</strong>，我们会在 7.4.2 节中介绍这样一个例子。</p>
+</blockquote>
+<p>（⚠️ <strong>这就是"灰度图当遮罩"的通病</strong>：<strong>RGB 三个通道存的是同一个数，等于浪费了 2/3 的显存</strong>。所以真实项目里都是"四通道打包"——这正是下一节要讲的。）</p>
+<h3>7.4.2 其他遮罩纹理（商业项目的标配玩法）</h3>
+<blockquote>
+<p><strong>在真实的游戏制作过程中，遮罩纹理已经不止于保护某些区域使它们免于某些修改，而是可以存储任何我们希望逐像素控制的表面属性。</strong><br>
+<strong>通常，我们会充分利用一张纹理的 RGBA 四个通道，用于存储不同的属性。</strong><br>
+<strong>例如，我们可以把高光反射的强度存储在 R 通道，把边缘光照的强度存储在 G 通道，把高光反射的指数部分存储在 B 通道，最后把自发光强度存储在 A 通道。</strong></p>
+</blockquote>
+<p><strong>《DOTA2》的例子（很有说服力）：</strong></p>
+<blockquote>
+<p><strong>在游戏《DOTA2》的开发中，开发人员为每个模型使用了 4 张纹理：一张用于定义模型颜色，一张用于定义表面法线，另外两张则都是遮罩纹理。</strong><br>
+<strong>这样，两张遮罩纹理提供了共 8 种额外的表面属性，这使得游戏中的人物材质自由度很强，可以支持很多高级的模型属性。</strong><br>
+读者可以在他们的官网上找到关于《DOTA2》的更加详细的制作资料，包括游戏中的人物模型、纹理以及制作手册等。<strong>这是非常好的学习资料。</strong></p>
+</blockquote>
+<p>🎯 <strong>一句话总结这套思路</strong>：<br>
+<strong>"一张图 = 一个属性"是小作坊；"一张图的四个通道 = 四个属性"才是工业做法。</strong><br>
+<strong>因为贴图带宽（采样次数）和显存才是真瓶颈</strong>——<strong>你多唱一次 <code>tex2D</code>，就多一次采样</strong>；<strong>把四个属性塞进一张图，一次采样全拿到。</strong></p>
+<p><strong>第 7 章到此结束 ✅</strong></p>
+<hr>
+<h2>第 7 章整体回顾（用一句话串起来）</h2>
+<ol>
+<li><strong>7.1 单张纹理</strong>：把"纯色漫反射"换成"逐像素查表"，核心是 <strong>UV + <code>_ST</code> + <code>tex2D</code></strong>。</li>
+<li><strong>7.2 凹凸映射</strong>：<strong>不改几何、只改法线</strong>；切线空间法线贴图之所以是<strong>蓝紫色</strong>，因为默认值 <code>(0,0,1)</code> → <code>(0.5,0.5,1)</code>。</li>
+<li><strong>7.3 渐变纹理</strong>：<strong>把点积当 UV 去查配色表</strong>，这是卡通渲染的起点。</li>
+<li><strong>7.4 遮罩纹理</strong>：<strong>纹理不只是颜色，还能存"每像素的参数"</strong>；<strong>四通道打包</strong>是工业级玩法。</li>
+</ol>
+<p><strong>这一章的核心思想其实只有一句</strong>：</p>
+<blockquote>
+<p><strong>纹理 = 一张"每像素一张小纸条"的数据表，你想控制什么，就往里写什么。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>遮罩纹理 = 乘法开关</strong>：采样某个通道的值，乘到目标属性上；<strong>0 = 完全屏蔽，1 = 完全生效</strong>。</li>
+<li><strong>高光遮罩的写法</strong>：<code>specularMask = tex2D(_SpecularMask, uv).r * _SpecularScale</code>，然后<strong>乘到高光项最后</strong>。</li>
+<li><strong>多张图可以共用一套 <code>_ST</code></strong>（省插值寄存器），前提是它们用同一套 UV。</li>
+<li>⚠️ <strong>灰度遮罩浪费 3/4 空间</strong>（RGB 存同一个值）——<strong>真实项目请四通道打包</strong>。</li>
+<li>🎯 <strong>四通道打包 = 工业标准</strong>：<strong>R 高光强度、G 边缘光强度、B 高光指数、A 自发光</strong>（或任意组合），<strong>一次采样拿四个属性</strong>。</li>
+<li><strong>纹理的本质是"数据容器"</strong>：颜色、法线、遮罩、噪声……<strong>你想逐像素控制的一切，都可以塞进纹理</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_25.html" rel="noopener noreferrer">上一篇：世界空间法线映射与渐变纹理</a>　·　<a href="posts-draft_unity_shader_27.html" rel="noopener noreferrer">下一篇：不透明与半透明物体的渲染顺序</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_27.html">‹ <!-- -->Unity Shader 入门精要 · 27｜不透明与半透明物体的渲染顺序</a><a href="posts-draft_unity_shader_25.html">Unity Shader 入门精要 · 25｜世界空间法线映射与渐变纹理<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

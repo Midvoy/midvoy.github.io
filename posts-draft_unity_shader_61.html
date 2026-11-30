@@ -1,0 +1,524 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 61｜卡通高光的抗锯齿与双 Pass 实现 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_61"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 61｜卡通高光的抗锯齿与双 Pass 实现</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 61 段 · 原书第 14 章《非真实感渲染》</p>
+<p>上一段讲到卡通的"边缘"用 <code>Cull Front</code> 撑出来。这一段接 14.1.2，作者要解决的是<strong>高光那一刀切下去后留下的狗牙</strong>——然后是 14.1.3 整份代码。</p>
+<p>先回顾一下作者在 14.1.2 开头做的事：</p>
+<blockquote>
+<p>前面提到过，卡通风格中的高光往往是模型上一块块分界明显的纯色区域。为了实现这种效果，我们就<strong>不能再使用之前学习的光照模型</strong>。回顾一下，在之前实现 Blinn-Phong 模型的过程中，我们使用<strong>法线点乘光照方向以及视角方向和的一半</strong>，再和另一个参数进行<strong>指数操作</strong>得到高光反射系数。</p>
+</blockquote>
+<p>这句话是在"复习旧账"，但复习的方式很讲究——他把 Blinn-Phong 拆成两个动作：</p>
+<ol>
+<li><strong>算一个数</strong>：<code>dot(normal, halfDir)</code>；</li>
+<li><strong>把这个数"塑形"</strong>：<code>pow(..., _Gloss)</code>。</li>
+</ol>
+<p>作者的意思是：<strong>第 1 个动作我要，第 2 个动作我不要。</strong></p>
+<hr>
+<h2>一、先把高光切成硬块：<code>step</code></h2>
+<blockquote>
+<p>对于卡通渲染需要的高光反射光照模型，我们同样需要计算 <code>normal</code> 和 <code>halfDir</code> 的点乘结果，<strong>但不同的是，我们把这个值和一个阈值进行比较，如果小于该阈值，则高光反射系数为 0，否则返回 1</strong>。</p>
+</blockquote>
+<pre><code class="language-hlsl">float spec = dot(worldNormal, worldHalfDir);
+spec = step(threshold, spec);
+</code></pre>
+<p>然后他解释了 <code>step</code>：</p>
+<blockquote>
+<p>在上面的代码中，我们使用 CG 的 <code>step</code> 函数来实现阈值比较的目的。<code>step</code> 函数接受两个参数，第一个参数是<strong>参考值</strong>，第二个参数是<strong>待比较的数值</strong>。如果<strong>第二个参数大于等于第一个参数，则返回 1，否则返回 0</strong>。</p>
+<p>📌 这个定义值得抄在本子上：<strong><code>step(edge, x)</code> → <code>x &gt;= edge ? 1 : 0</code></strong>。注意<strong>参数顺序是反的</strong>（参考值在前、被比较的值在后），这一点很多人第一次写都写错，写成 <code>step(spec, threshold)</code> 就变成了"<code>threshold &gt;= spec</code>"，效果正好反过来——<strong>而且它不报错，只是高光跑到背面去了。</strong></p>
+</blockquote>
+<p><code>pow</code> 和 <code>step</code> 的区别，我用一个比喻收尾：</p>
+<ul>
+<li><strong><code>pow</code> 是"调光台"</strong>：你拧，亮度连续变化，从亮到暗一整条过渡；</li>
+<li><strong><code>step</code> 是"电灯开关"</strong>：要么亮、要么灭，中间没有任何过程。</li>
+</ul>
+<p>卡通要开关。<strong>但开关有个副作用——断口是"直角"的。</strong></p>
+<hr>
+<h2>二、狗牙从哪来（图 14.3 左边）</h2>
+<p>作者马上自己指出：</p>
+<blockquote>
+<p>但是，这种粗暴的判断方法会在<strong>高光区域的边界造成锯齿</strong>，如图 14.3 左图所示。出现这种问题的原因在于，<strong>高光区域的边缘不是平滑渐变的，而是由 0 突变到 1</strong>。</p>
+</blockquote>
+<p>图 14.3 是两张并排的球（书页 290 中间那张）：左边的高光是一个<strong>边缘毛糙、一圈台阶状狗牙</strong>的圆斑，右边的高光是<strong>边缘光滑</strong>的圆斑。差别只在"过渡带"。</p>
+<p><strong>为什么"0 突变到 1"会变成狗牙？</strong> 这里要把第 2 章"光栅化"那一课调出来：</p>
+<ul>
+<li>像素是<strong>方格</strong>，一个像素只有一个颜色；</li>
+<li>世界里的"高光边界"是一条<strong>光滑的曲线</strong>；</li>
+<li><code>step</code> 判定的结果是——<strong>曲线左边算 1、右边算 0</strong>；</li>
+<li>于是这条曲线要"落"到方格上，<strong>每个像素只能全取 1 或全取 0</strong>；</li>
+<li>结果：<strong>边界变成一级一级的阶梯</strong>。这就是锯齿（aliasing）。</li>
+</ul>
+<p><strong>根因不是 <code>step</code> 写错了，是"硬边"本身和"像素方格"天生不合。</strong> 你让一个像素"要么全白要么全黑"，它就只能画出台阶。<strong>这也是为什么生成"硬边"的东西（描边、剪影、粒子边缘）都特别容易看到狗牙。</strong></p>
+<p>作者的原话是"<strong>想要对其进行抗锯齿处理</strong>"，方法是：</p>
+<blockquote>
+<p>我们可以在<strong>边界处很小的一块区域内，进行平滑处理</strong>。</p>
+</blockquote>
+<hr>
+<h2>三、<code>smoothstep(-w, w, ...)</code> 与 <code>fwidth</code>：一条"自动定宽"的过渡带</h2>
+<pre><code class="language-hlsl">float spec = dot(worldNormal, worldHalfDir);
+spec = lerp(0, 1, smoothstep(-w, w, spec - threshold));
+</code></pre>
+<p>作者的解释，我几乎逐句抄：</p>
+<blockquote>
+<p>在上面的代码中，我们没有像之前一样直接使用 <code>step</code> 函数返回 0 或 1，而是首先使用了 CG 的 <code>smoothstep</code> 函数。其中，<code>w</code> 是一个很小的值，当 <code>spec - threshold</code> <strong>小于 <code>-w</code> 时，返回 0</strong>，<strong>大于 <code>w</code> 时，返回 1</strong>，<strong>否则在 0 到 1 之间进行插值</strong>。这样的效果是，我们可以在 <code>[-w, w]</code> 区间内，即高光区域的边界处，得到一个<strong>从 0 到 1 平滑变化的 <code>spec</code> 值</strong>，从而实现抗锯齿的目的。</p>
+</blockquote>
+<p>我把这个"三段式"画出来：</p>
+<pre><code>spec - threshold
+   ...  -w  ──────  +w  ...
+    0   │ 0    渐变    1 │   1
+</code></pre>
+<ul>
+<li><strong>远离边界（<code>&lt; -w</code>）</strong>：老老实实 0；</li>
+<li><strong>远离边界（<code>&gt; +w</code>）</strong>：老老实实 1；</li>
+<li><strong>只有边界那一小条（<code>[-w, +w]</code>）</strong>：从 0 平滑爬到 1。</li>
+</ul>
+<p>于是那条"曲线"在落到像素方格上时，<strong>边界像素能拿到 0.37、0.62 这种中间值</strong>，光栅化时这些中间值会和邻居混合，<strong>台阶被抹成斜坡</strong>——狗牙消失。</p>
+<blockquote>
+<p>📌 为什么外面要套一层 <code>lerp(0, 1, ...)</code>？因为 <code>smoothstep</code> 本身已经返回 <code>0~1</code>，<strong>这个 <code>lerp</code> 是纯粹的多余</strong>。书里这么写是因为"和上面 <code>step</code> 那版保持形状一致"，读代码时别被它晃到——<strong><code>lerp(0, 1, x)</code> 就是 <code>x</code>。</strong></p>
+</blockquote>
+<h3><code>w</code> 怎么定？——<code>fwidth</code> 出场</h3>
+<blockquote>
+<p>尽管我们可以把 <code>w</code> 设为一个很小的<strong>定值</strong>，但在本例中，我们选择使用<strong>邻域像素之间的近似导数值</strong>，这可以通过 CG 的 <strong><code>fwidth</code></strong> 函数来得到。</p>
+</blockquote>
+<p>这是全段最"高级"的一句，也是最容易被跳过的一句。我把 <code>fwidth</code> 拆开：</p>
+<p><strong><code>fwidth(x)</code> = <code>abs(ddx(x)) + abs(ddy(x))</code></strong> —— 也就是<strong>"这个值在屏幕上，往右挪一个像素变多少、往下挪一个像素变多少，加起来"</strong>。</p>
+<p>所以 <code>fwidth(spec)</code> 回答的是：<strong>"在我这一小块屏幕上，<code>spec</code> 变化得有多快？"</strong></p>
+<ul>
+<li><strong>高光边缘陡峭的地方</strong>（球面曲率大、<code>spec</code> 从 0.98 一下掉到 0.5）→ <code>fwidth</code> 大 → 过渡带<strong>宽</strong>；</li>
+<li><strong>高光边缘平缓的地方</strong>（曲面很平）→ <code>fwidth</code> 小 → 过渡带<strong>窄</strong>。</li>
+</ul>
+<p><strong>这就叫"自动定宽"：过渡带永远刚好约等于"一个像素的宽度"。</strong> 这件事特别关键，因为：</p>
+<ul>
+<li>如果你把 <code>w</code> 写死成 <code>0.01</code>：物体<strong>近</strong>的时候一个像素跨的 <code>spec</code> 范围很大 → 0.01 的过渡带<strong>不够盖住一个像素</strong> → 还是狗牙；物体<strong>远</strong>的时候一个像素跨的 <code>spec</code> 很小 → 0.01 的过渡带<strong>太宽</strong> → 高光被糊成一团。</li>
+<li>用 <code>fwidth</code>：<strong>不管远近，过渡带都刚好一个像素宽。</strong> 这是"自适应"的经典手法。</li>
+</ul>
+<blockquote>
+<p>🔥 这就是为什么抗锯齿里到处是 <code>fwidth</code>：<strong>它把"世界里的距离"翻译成"屏幕上的像素数"。</strong> 前面第 13 章那个 <code>0.1 * centerDepth</code> 是在<strong>手动模拟</strong>这种事（按距离缩放阈值），而 <code>fwidth</code> 是<strong>硬件直接给你</strong>——<code>ddx/ddy</code> 是 GPU 光栅化时天然就有的信息，几乎免费。</p>
+</blockquote>
+<p><strong>关于那个 <code>* 2.0</code>：</strong> 书里写 <code>fixed w = fwidth(spec) * 2.0;</code>，但<strong>没有解释为什么乘 2</strong>。我的理解是：<code>smoothstep(-w, w, ...)</code> 的<strong>总过渡宽度是 <code>2w</code></strong>，所以 <code>w = 2 * fwidth</code> 意味着<strong>实际过渡带 ≈ 4 个像素宽</strong>。这纯粹是"看着好看"的经验倍数——太窄（1 个像素）边缘还有点硬，太宽（8 个像素）高光就糊了。<strong>没有第二个解释，就是调参。</strong></p>
+<h3>Anjoy 那篇论文：高光也能"风格化"</h3>
+<p>作者在 14.1.2 末尾补了一句：</p>
+<blockquote>
+<p>当然，卡通渲染中的高光往往有更多个性化的需要。例如，很多卡通高光特效希望可以<strong>随意伸缩、方块化光照区域</strong>。Anjoy 等人在他们 2003 年的一篇论文中给出了一种<strong>风格化的卡通高光</strong>的实现。</p>
+</blockquote>
+<p>这就是"高光不一定是个圆"。<strong>可以是个方块、可以是朵云、可以是颗星星</strong>——《美少女战士》那种眼睛里的星星高光就是这路子。原理上它就是把"<code>dot</code> 的比较"换成了"采样一张高光形状图"，<strong>形状你想画成什么就画成什么</strong>。</p>
+<blockquote>
+<p>📌 这句话的意义在于：<strong>它提醒你，卡通渲染的每一个参数都是"美术需求"，不是"物理正确"。</strong> 你觉得高光该是方的，那就做成方的——<strong>没有任何一条物理定律拦着你。</strong></p>
+</blockquote>
+<hr>
+<h2>四、<code>_SpecularScale</code> 的两处用法，是全段最绕的</h2>
+<p>先把最终那行抄出来（书页 292）：</p>
+<pre><code class="language-hlsl">fixed3 specular = _Specular.rgb
+                * lerp(0, 1, smoothstep(-w, w, spec + _SpecularScale - 1))
+                * step(0.0001, _SpecularScale);
+</code></pre>
+<p>这里有<strong>两个</strong> <code>_SpecularScale</code>，用法完全不同。这是整段代码里最容易读错的地方，我拆开。</p>
+<h3>第一处：<code>spec + _SpecularScale - 1</code> —— 它其实在"平移阈值"</h3>
+<p>回忆 14.1.2 的原型是 <code>smoothstep(-w, w, spec - threshold)</code>。现在把 <code>threshold</code> 定成什么？</p>
+<p>看书的写法：<code>spec + _SpecularScale - 1</code> = <code>spec - (1 - _SpecularScale)</code>。</p>
+<p><strong>所以阈值 <code>threshold = 1 - _SpecularScale</code>。</strong></p>
+<ul>
+<li><code>_SpecularScale = 0.01</code>（默认）→ 阈值 <code>0.99</code> → 只有 <code>dot(normal, halfDir) &gt; 0.99</code> 才有高光 → <strong>一小块</strong>；</li>
+<li><code>_SpecularScale = 0.05</code> → 阈值 <code>0.95</code> → <strong>大一圈</strong>；</li>
+<li><code>_SpecularScale = 0.1</code>（Range 上限）→ 阈值 <code>0.9</code> → <strong>更大一圈</strong>。</li>
+</ul>
+<p><strong>看出来了吗：<code>_SpecularScale</code> 干的是 Blinn-Phong 里 <code>_Gloss</code> 的活。</strong> 但它<strong>不是指数</strong>，是<strong>阈值平移</strong>：</p>
+<ul>
+<li><code>_Gloss</code> 是"把曲线压尖"，<strong>高光范围随指数非线性收缩</strong>；</li>
+<li><code>_SpecularScale</code> 是"把门槛降低"，<strong>高光范围随阈值线性扩大</strong>。</li>
+</ul>
+<p><strong>对卡通来说，"线性可调"比"物理正确"重要得多</strong> —— 美术在 Inspector 里拖动滑条，希望的是"拖多少、大多少"，而不是"拖到 2 高光没了、拖到 8 高光刚好"。<strong>这是同一个"高光大小"，两种完全不同的设计哲学。</strong></p>
+<blockquote>
+<p>⚠️ 而且注意 <code>_SpecularScale</code> 的声明：<code>Range(0, 0.1)</code>，<strong>上限只有 0.1</strong>。为什么这么小？因为阈值 = <code>1 - _SpecularScale</code>，<strong>如果 <code>_SpecularScale</code> 能到 1，阈值就是 0，整个物体全亮，那不叫高光叫自发光了。</strong> 卡在 0.1 是"高光范围最多到 <code>dot = 0.9</code>"，还是个小斑。</p>
+</blockquote>
+<h3>第二处：<code>step(0.0001, _SpecularScale)</code> —— 这是"总开关"</h3>
+<pre><code class="language-hlsl">... * step(0.0001, _SpecularScale);
+</code></pre>
+<p>它是一个<strong>乘法开关</strong>：</p>
+<ul>
+<li><code>_SpecularScale &gt; 0.0001</code> → <code>step</code> 返回 1 → 高光<strong>原样保留</strong>；</li>
+<li><code>_SpecularScale = 0</code> → <code>step</code> 返回 0 → <strong>整个 <code>specular</code> 被乘成 0 → 高光彻底消失。</strong></li>
+</ul>
+<p><strong>为什么需要这个开关？</strong> 因为 <code>_SpecularScale = 0</code> 时阈值 = <code>1 - 0 = 1</code>，理论上 <code>dot</code> 最大也就 1，<code>spec - 1</code> 最大是 0，<code>smoothstep(-w, w, 0)</code> 在 <code>w &gt; 0</code> 时返回 <strong>0.5 而不是 0</strong>！</p>
+<p><strong>看，<code>smoothstep</code> 在 <code>x = 0</code> 时返回的是中间值 0.5。</strong> 所以 <code>_SpecularScale = 0</code> 时，<strong>整个半球面都会拿到一个 0.5 的高光</strong>——满屏发白，而不是"没有高光"。</p>
+<p>作者的原话，在书页 293：</p>
+<blockquote>
+<p>值得注意的是，我们在最后还使用了 <code>step(0.000 1, _SpecularScale)</code>，这是为了在 <code>_SpecularScale</code> 为 0 时，<strong>可以完全消除高光反射的光照</strong>。</p>
+<p>🔥 <strong>这一行是"参数归零时的兜底"，非常值得学。</strong> 任何用 <code>smoothstep</code> 做开关的地方，<strong>"0" 都不会真的变成"没有"</strong>（因为 <code>smoothstep</code> 的中点是 0.5）。<strong>要么把阈值推远到保证落在 0 区，要么像这样硬乘一个 <code>step</code>。</strong> 这是"看起来更精细"和"真的干净"之间的差别。</p>
+</blockquote>
+<hr>
+<h2>五、14.1.3 准备：五步，其中第 1 步有个"为什么要去天空盒"</h2>
+<p>作者的准备工作五步（书页 290~291）：</p>
+<blockquote>
+<p>（1）在 Unity 中新建一个场景。在本书资源中，该场景名为 <code>Scene_14_1</code>。在 Unity 5.2 中，默认情况下场景将包含一个<strong>摄像机</strong>和一个<strong>平行光</strong>，并且使用了<strong>内置的天空盒子</strong>。在 <code>Window → Lighting → Skybox</code> 中<strong>去掉场景中的天空盒子</strong>。<br>
+（2）新建一个<strong>材质</strong>。在本书资源中，该材质名为 <code>ToonShadingMat</code>。<br>
+（3）新建一个 <strong>Unity Shader</strong>。在本书资源中，该 Unity Shader 名为 <code>Chapter14-ToonShading</code>。把新的 Unity Shader 赋给第 2 步中创建的材质。<br>
+（4）在场景中拖曳一个 <strong>Suzanne 模型</strong>，并把第 2 步中的材质赋给该模型。<br>
+（5）保存场景。</p>
+</blockquote>
+<p><strong>第（1）步的"去掉天空盒"书里没解释为什么，我猜有两个原因：</strong></p>
+<ol>
+<li><strong>看效果</strong>：卡通渲染的描边是<strong>黑线</strong>，天空盒是个彩色的复杂背景，黑线混在云里根本看不清。<strong>纯色背景才能看出"这条线到底画对了没有"</strong> —— 这是调试习惯。</li>
+<li><strong>Suzanne 是个猴头</strong>，天空盒的太阳/云会占掉一半屏幕，视觉重心全乱了。</li>
+</ol>
+<p><strong>记住这个习惯：做效果 Demo 时，先把背景变干净。</strong> 第 7 章的纹理、第 10 章的天空盒、第 12 章的后处理，作者都在强调"场景要简单"——<strong>因为你是来验证一个技术点的，不是来做作品的。</strong></p>
+<p><strong>Suzanne 是 Blender 的吉祥物猴头</strong>——为什么用它？因为它<strong>圆润、有眼窝（内凹！）、有耳朵和下巴的转折</strong>。上一段我们讲的"内凹模型会自己挡住自己"这个坑，<strong>正好能在这个猴头上被验证</strong>：如果 <code>normal.z = -0.5</code> 那行没写，猴头的眼窝会糊成一团。</p>
+<blockquote>
+<p>📌 作者选模型从来不是随机的。第 7 章用球看纹理、第 8 章用立方体/平面看透明、第 14 章用猴子看描边。<strong>"用能暴露问题的模型"，这本身就是一种方法论。</strong></p>
+</blockquote>
+<hr>
+<h2>六、Properties：七个属性，各管一件事</h2>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1, 1, 1, 1)
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _Ramp ("Ramp Texture", 2D) = "white" {}
+    _Outline ("Outline", Range(0, 1)) = 0.1
+    _OutlineColor ("Outline Color", Color) = (0, 0, 0, 1)
+    _Specular ("Specular", Color) = (1, 1, 1, 1)
+    _SpecularScale ("Specular Scale", Range(0, 0.1)) = 0.01
+}
+</code></pre>
+<p>作者的分工说明：</p>
+<blockquote>
+<p>其中，<code>_Ramp</code> 是用于控制<strong>漫反射色调的渐变纹理</strong>，<code>_Outline</code> 用于控制<strong>轮廓线宽度</strong>，<code>_OutlineColor</code> 对应了<strong>轮廓线颜色</strong>，<code>_Specular</code> 是<strong>高光反射颜色</strong>，<code>_SpecularScale</code> 用于控制<strong>计算高光反射时使用的阈值</strong>。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>类型</th>
+<th>干什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_Color</code></td>
+<td>Color</td>
+<td>整体染色（乘到 albedo 上）</td>
+</tr>
+<tr>
+<td><code>_MainTex</code></td>
+<td>2D</td>
+<td>主纹理</td>
+</tr>
+<tr>
+<td><code>_Ramp</code></td>
+<td>2D</td>
+<td><strong>色阶表</strong>（这就是 7.3 渐变纹理）</td>
+</tr>
+<tr>
+<td><code>_Outline</code></td>
+<td><code>Range(0, 1)</code></td>
+<td>描边粗细</td>
+</tr>
+<tr>
+<td><code>_OutlineColor</code></td>
+<td>Color</td>
+<td>描边颜色（默认纯黑，符合"黑线"）</td>
+</tr>
+<tr>
+<td><code>_Specular</code></td>
+<td>Color</td>
+<td>高光颜色</td>
+</tr>
+<tr>
+<td><code>_SpecularScale</code></td>
+<td><code>Range(0, 0.1)</code></td>
+<td>高光阈值（外加总开关）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>两个 <code>Range</code> 的上限很有意思</strong>：<code>_Outline</code> 卡在 1，<code>_SpecularScale</code> 卡在 0.1。<strong>这俩上限都不是随便写的，都是从"效果会被调坏"倒推出来的</strong>（<code>_Outline</code> 超过 1 猴头直接变成一团黑球；<code>_SpecularScale</code> 超过 0.1 高光就没边了）。<strong>好的 <code>Range</code> 上限比任何注释都更能防呆。</strong></p>
+<blockquote>
+<p>⚠️ <strong>一个书里没提、但会坑死人的点：<code>_Ramp</code> 的导入设置。</strong><br>
+它<strong>必须</strong>：<code>Wrap Mode = Clamp</code>（否则边缘会重复采样，色阶最亮/最暗那档跑偏）、<strong><code>sRGB</code> 勾上</strong>（它是颜色，不是数据）、<strong>压缩建议关掉或用高质量</strong>（因为你要的是精确的几档灰，压缩会在档与档之间造出假台阶）。<br>
+<strong>这张图不是"贴图"，是"查找表（LUT）"，它的精度就是色阶的精度。</strong> 很多人做出来色阶"糊糊的"，问题都在这儿，不在 Shader。</p>
+</blockquote>
+<hr>
+<h2>七、<code>OUTLINE</code> Pass：上一段讲的原理落到代码</h2>
+<pre><code class="language-hlsl">Pass {
+    NAME "OUTLINE"
+
+    Cull Front
+
+    CGPROGRAM
+
+    #pragma vertex vert
+    #pragma fragment frag
+
+    #include "UnityCG.cginc"
+
+    float _Outline;
+    float4 _OutlineColor;
+
+    struct a2v {
+        float4 vertex : POSITION;
+        float3 normal : NORMAL;
+    };
+
+    struct v2f {
+        float4 pos : SV_POSITION;
+    };
+
+    v2f vert (a2v v) {
+        v2f o;
+
+        float4 pos = mul(UNITY_MATRIX_MV, v.vertex);
+        float3 normal = mul((float3x3)UNITY_MATRIX_IT_MV, v.normal);
+        normal.z = -0.5;
+        pos = pos + float4(normalize(normal), 0) * _Outline;
+        o.pos = mul(UNITY_MATRIX_P, pos);
+
+        return o;
+    }
+
+    float4 frag (v2f i) : SV_Target {
+        return float4(_OutlineColor.rgb, 1);
+    }
+
+    ENDCG
+}
+</code></pre>
+<p><strong>注意几件事：</strong></p>
+<ol>
+<li><strong><code>v2f</code> 只有一个 <code>pos</code>。</strong> 上一段的 <code>OUTLINE</code> 不需要 UV、不需要法线、不需要世界坐标——<strong>它只输出一个纯色。</strong> 这是"极简 Pass"的典范，<strong>能省的全省了</strong>。这也是它便宜的原因。</li>
+<li><strong><code>UNITY_MATRIX_MV</code> + <code>UNITY_MATRIX_P</code> 两次乘，而不是 <code>UNITY_MATRIX_MVP</code> 一次乘。</strong> 为什么？因为<strong>中间要插一脚 <code>normal.z = -0.5</code> 的位移</strong>，而且这个位移<strong>必须在视角空间里做</strong>（上一段讲的"为什么要视角空间"）。<strong><code>MVP</code> 一步到位到裁剪空间，中间你就没地方插手了。</strong> 这是一个很典型的"矩阵分步"理由。</li>
+<li><strong><code>normal.z = -0.5</code> 之后再 <code>normalize</code></strong> —— 顺序不能反。先压平再归一化，<strong>压平的"方向倾斜"才会被保留下来</strong>。要是先归一化再压平，最后那个向量长度就不是 1 了，<code>_Outline</code> 的实际膨胀量会<strong>忽大忽小</strong>。</li>
+<li><strong><code>frag</code> 里 <code>return float4(_OutlineColor.rgb, 1)</code></strong> —— 不采样、不计算、不归一化，<strong>纯输出一个常量</strong>。这行唯一的作用就是"把背面涂成黑"。</li>
+</ol>
+<blockquote>
+<p>📌 关于 <code>float4(..., 1)</code> 那个 <strong><code>alpha = 1</code></strong>：这里对象是<strong>不透明</strong>物体（默认渲染队列 2000），alpha 根本不被混合使用，<strong>写 1 是"表态"</strong>。如果你哪天把这个 Shader 改成透明的（比如 <code>"Queue"="Transparent"</code> + <code>Blend SrcAlpha OneMinusSrcAlpha</code>），<strong>这个 1 就会让描边变成完全不透明的黑罩子</strong>——<strong>改透明度时，所有 Pass 的 alpha 都得跟着看一遍。</strong> 这是第 8 章"透明"那个坑的复发。</p>
+</blockquote>
+<hr>
+<h2>八、光照 Pass：从 <code>v2f</code> 到 <code>frag</code></h2>
+<pre><code class="language-hlsl">Pass {
+    Tags { "LightMode"="ForwardBase" }
+
+    Cull Back
+
+    CGPROGRAM
+
+    #pragma vertex vert
+    #pragma fragment frag
+
+    #pragma multi_compile_fwdbase
+
+    #include "UnityCG.cginc"
+    #include "Lighting.cginc"
+    #include "AutoLight.cginc"
+    ...
+}
+</code></pre>
+<h3>三个 <code>Tags</code>/<code>pragma</code>，三个来自不同章节的"老面孔"</h3>
+<ol>
+<li><strong><code>Tags { "LightMode"="ForwardBase" }</code></strong> —— 第 31 段（9.1 渲染路径）讲的：<strong>前向渲染的第一个 Pass 必须叫 <code>ForwardBase</code></strong>，它负责主平行光、环境光、阴影、光照贴图。</li>
+<li><strong><code>#pragma multi_compile_fwdbase</code></strong> —— 同上一段讲的：<strong>它是"编译变体"开关</strong>，让 Unity 为不同的光照/阴影组合<strong>生成多份 Shader</strong>。<strong>没有它，<code>UNITY_LIGHT_ATTENUATION</code> 里的阴影采样会直接编译不过或者永远返回 1。</strong></li>
+<li><strong><code>Cull Back</code></strong> —— 第 8 章那个开关的第三档。<strong>这里其实是默认值（不写也行），写出来是"表白"</strong>：上一个 Pass 我 <code>Cull Front</code>，这个 Pass 我要正常画正面，别搞混。</li>
+</ol>
+<p><strong>注意：Pass 之间的渲染状态是独立的。</strong> 上一个 Pass 写了 <code>Cull Front</code>，不会"传染"到下一个 Pass。所以严格说这个 <code>Cull Back</code> 是冗余的——<strong>但它是好习惯，因为读代码的人不用回头确认。</strong></p>
+<h3><code>v2f</code>：三个 <code>TEXCOORD</code> + 一个阴影宏</h3>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : POSITION;
+    float2 uv : TEXCOORD0;
+    float3 worldNormal : TEXCOORD1;
+    float3 worldPos : TEXCOORD2;
+    SHADOW_COORDS(3)
+};
+</code></pre>
+<p>这个结构体几乎是<strong>第 9 章"阴影"那节的复印件</strong>（第 35 段）。重点看 <code>SHADOW_COORDS(3)</code>：</p>
+<ul>
+<li>它展开成 <code>float4 _ShadowCoord : TEXCOORD3;</code></li>
+<li><strong>为什么占一个 <code>TEXCOORD</code>？</strong> 因为阴影需要在<strong>顶点阶段</strong>算好一个采样坐标，<strong>插值到片元阶段</strong>去采阴影图。<strong><code>3</code> 是"给我第 3 号寄存器"</strong> —— 前面 0/1/2 已经被占用了，所以顺位是 3。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>一个老坑</strong>：<code>SHADOW_COORDS(n)</code> 里的 <code>n</code> 必须<strong>和 <code>v2f</code> 里其他 <code>TEXCOORD</code> 不冲突</strong>。你如果再加一个 <code>float3 worldTangent : TEXCOORD3</code>，就和阴影撞了——<strong>编译可能过，效果是阴影乱飞。</strong></p>
+</blockquote>
+<h3><code>vert</code>：四行，四种坐标变换</h3>
+<pre><code class="language-hlsl">v2f vert (a2v v) {
+    v2f o;
+
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+    o.uv = TRANSFORM_TEX (v.texcoord, _MainTex);
+    o.worldNormal = mul(v.normal, (float3x3)_World2Object);
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+
+    TRANSFER_SHADOW(o);
+
+    return o;
+}
+</code></pre>
+<p><strong><code>o.worldNormal</code> 这行是全段第二个"书里没讲透"的地方。</strong></p>
+<p>看它的写法：<strong><code>mul(v.normal, (float3x3)_World2Object)</code></strong> —— 不是 <code>mul(_Object2World, v.normal)</code>，而是<strong>用 <code>world → object</code> 的矩阵、并且把法线放在左边（右乘）</strong>。</p>
+<p>为什么？因为：</p>
+<ul>
+<li><code>_Object2World</code> 是"模型 → 世界"，用它变顶点；</li>
+<li><strong>法线要的是"世界 → 模型"的转置</strong>（也就是"模型 → 世界"的逆转置）；</li>
+<li>而 <strong><code>mul(行向量, 矩阵)</code> 等价于 <code>mul(转置(矩阵), 列向量)</code></strong>。</li>
+</ul>
+<p><strong>所以 <code>mul(v.normal, _World2Object)</code> = 用 <code>_World2Object</code> 的转置来乘法线 = 正好是"模型 → 世界"的逆转置。</strong></p>
+<p><strong>这是第 4 章那条铁律的第二种写法</strong>：上一段 <code>OUTLINE</code> 用的是 <code>UNITY_MATRIX_IT_MV</code>（Unity 直接给的逆转置），这里用的是"<code>world→object</code> 右乘"（自己拼出来的）。<strong>两种写法等价，Unity 的老代码里后者更常见。</strong></p>
+<blockquote>
+<p>📌 顺带说一句：<strong><code>_Object2World</code> / <code>_World2Object</code> 是 Unity 5 的旧名字</strong>，现在叫 <code>unity_ObjectToWorld</code> / <code>unity_WorldToObject</code>。<strong>书里的代码在新版本里会报"未定义"</strong>——这是第 5 章"Unity 版本差异"那个坑的又一次复发。<strong>原理不变，名字变了。</strong></p>
+</blockquote>
+<h3><code>frag</code>：十二行，每一行都有来处</h3>
+<pre><code class="language-hlsl">float4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+    fixed3 worldViewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
+    fixed3 worldHalfDir = normalize(worldLightDir + worldViewDir);
+
+    fixed4 c = tex2D(_MainTex, i.uv);
+    fixed3 albedo = c.rgb * _Color.rgb;
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+    UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+    fixed diff = dot(worldNormal, worldLightDir);
+    diff = (diff * 0.5 + 0.5) * atten;
+
+    fixed3 diffuse = _LightColor0.rgb * albedo * tex2D(_Ramp, float2(diff, diff)).rgb;
+
+    fixed spec = dot(worldNormal, worldHalfDir);
+    fixed w = fwidth(spec) * 2.0;
+    fixed3 specular = _Specular.rgb * lerp(0, 1, smoothstep(-w, w, spec + _SpecularScale - 1)) * step(0.0001, _SpecularScale);
+
+    return fixed4(ambient + diffuse + specular, 1.0);
+}
+</code></pre>
+<p>作者的逐段解释（书页 293），我按行对一遍：</p>
+<blockquote>
+<p>首先，我们计算了光照模型中需要的各个方向矢量，并对它们进行了归一化处理。</p>
+</blockquote>
+<p><strong>四行 <code>normalize</code>。</strong> 为什么每个都要归一化？</p>
+<ul>
+<li><code>i.worldNormal</code> 插值之后<strong>长度会变</strong>（插值不保长），必须重新归一化；</li>
+<li><code>UnityWorldSpaceLightDir</code> / <code>UnityWorldSpaceViewDir</code> 返回的是<strong>未归一化</strong>的向量（朝向光/相机的方向，长度是距离）；</li>
+<li><code>worldHalfDir</code> 是两者相加，<strong>长度肯定不是 1</strong>。</li>
+</ul>
+<p><strong>这四行是"防御性编程"</strong>：你永远不知道插值进来的是什么长度。<strong>第 19 段（6.1 光照模型）就强调过 —— 不归一化不会有明显报错，只是"光照强度莫名其妙不对"。</strong></p>
+<blockquote>
+<p>然后，我们计算了材质的反射率 <code>albedo</code> 和环境光照 <code>ambient</code>。</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed3 albedo = c.rgb * _Color.rgb;
+fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+</code></pre>
+<p><code>albedo</code> 是"物体本身多亮"，<code>ambient</code> 是"环境光打上去"（<strong>第 19 段的老朋友</strong>）。<strong>注意 <code>ambient</code> 是乘 <code>albedo</code> 的</strong> —— 红色的物体在环境光下还是偏红，不会变成白光。</p>
+<blockquote>
+<p>接着，我们使用内置的 <code>UNITY_LIGHT_ATTENUATION</code> 宏来计算当前世界坐标下的阴影值。</p>
+</blockquote>
+<p><strong>第 35 段（9.4 阴影）的三剑客之一。</strong> 它一次干两件事：</p>
+<ol>
+<li>算<strong>光源衰减</strong>（距离衰减、Spot 的角度衰减）；</li>
+<li>算<strong>阴影</strong>（采阴影图、做 PCF）。</li>
+</ol>
+<p><strong>这就是为什么 <code>v2f</code> 里要有 <code>SHADOW_COORDS(3)</code> 和 <code>worldPos</code></strong> —— 宏要靠这两个东西去采样。<strong>宏是"黑盒"，但它的输入是你能看见的。</strong></p>
+<blockquote>
+<p>随后，我们计算了半兰伯特漫反射系数，并和阴影值相乘得到最终的漫反射系数。</p>
+</blockquote>
+<pre><code class="language-hlsl">diff = (diff * 0.5 + 0.5) * atten;
+</code></pre>
+<p><strong>半兰伯特（第 19 段讲过）</strong> 把 <code>[-1, 1]</code> 映射到 <code>[0, 1]</code>，好处是<strong>背光面不会全黑</strong>。<strong>再乘 <code>atten</code></strong> —— 这一步很关键：</p>
+<ul>
+<li>如果没有 <code>atten</code>，<strong>阴影里的物体依然会被"半兰伯特"照亮</strong>，阴影就白打了；</li>
+<li>乘上之后，<strong>阴影区整体压暗，落到 <code>_Ramp</code> 的最左边那一档。</strong></li>
+</ul>
+<blockquote>
+<p>我们使用这个漫反射系数对渐变纹理 <code>_Ramp</code> 进行采样，并将结果和材质的反射率、光照颜色相乘，作为最后的漫反射光照。</p>
+</blockquote>
+<pre><code class="language-hlsl">tex2D(_Ramp, float2(diff, diff))
+</code></pre>
+<p><strong>这里有个小问题书里没解释：为什么是 <code>float2(diff, diff)</code>，而不是 <code>float2(diff, 0.5)</code>？</strong></p>
+<p><code>_Ramp</code> 是个 <strong>2D 纹理</strong>（Unity 没有"1D 纹理"的直观类型，所以大家都拿 2D 模拟），<strong>它的颜色只在横向（<code>u</code>）变化，纵向（<code>v</code>）是"一竖到底同色"的</strong>。</p>
+<ul>
+<li>用 <code>float2(diff, 0.5)</code>：<code>v</code> 固定在中间，采到那条横线上的颜色——<strong>最正确</strong>；</li>
+<li>用 <code>float2(diff, diff)</code>：<code>v</code> 跟着 <code>u</code> 一起动，采的是<strong>对角线上的颜色</strong>。</li>
+</ul>
+<p><strong>为什么对角线也行？</strong> 因为那张纹理<strong>纵向不变</strong>，所以对角线上任意一点的<strong>颜色只由 <code>u</code> 决定</strong>。<strong>只要 <code>v</code> 也在 <code>[0,1]</code> 内（不越界进入 Clamp 区），结果就一样。</strong></p>
+<blockquote>
+<p>📌 书里用 <code>float2(diff, diff)</code> 其实是个<strong>"凑巧正确"的写法</strong>。你要是哪天把 <code>_Ramp</code> 换成纵向也有变化的图（比如一张 2D LUT），<strong>这个写法立刻露馅</strong>。<strong>"正确"和"能跑"之间，就隔着这么一个 <code>v</code> 分量。</strong></p>
+<p>高光反射的计算和 14.1.2 节中介绍的方法一致，我们使用 <code>fwidth</code> 对高光区域的边界进行抗锯齿处理，并将计算而得的高光反射系数和高光反射颜色相乘，得到高光反射的光照部分。</p>
+</blockquote>
+<p>就是上一段讲过的两步。</p>
+<blockquote>
+<p>值得注意的是，我们在最后还使用了 <code>step(0.000 1, _SpecularScale)</code>……最后，返回环境光照、漫反射光照和高光反射光照叠加的结果。</p>
+</blockquote>
+<pre><code class="language-hlsl">return fixed4(ambient + diffuse + specular, 1.0);
+</code></pre>
+<p><strong>三项相加，第 19 段那个公式的"卡通版"。</strong> 只是把"漫反射项"换成了"采样色阶表"，把"高光项"换成了"开关式高光"。</p>
+<blockquote>
+<p>⚠️ <strong>一个我能指出、但书里没提的简化</strong>：<code>specular</code> 那一行<strong>没有乘 <code>atten</code></strong>。</p>
+<p>后果是：<strong>阴影里的物体照样有高光。</strong> 一个猴头被树挡住一半，被照亮的那半点有高光、暗处那半边<strong>也会有</strong>——这在物理上完全说不通，在卡通里也通常不好看（因为卡通的"暗面"是要<strong>统一压平</strong>的）。</p>
+<p>修法很简单：<code>specular *= atten;</code>。<strong>书里省略它，大概是因为演示场景只有一个平行光、没有遮挡，看不出来。</strong> <strong>但你拿这份代码去做项目，第一件事就该把这行补上。</strong> 这类"演示代码的简化"在书里出现了不止一次，<strong>它们的共同点是"不报错、只在特定场景露馅"</strong> —— 这也是为什么我一直说"抄代码前先想清楚每一行在干什么"。</p>
+</blockquote>
+<hr>
+<h2>九、<code>Fallback "Diffuse"</code> 不是可选项</h2>
+<pre><code class="language-hlsl">Fallback "Diffuse"
+</code></pre>
+<p>作者：</p>
+<blockquote>
+<p>（7）最后，我们为 Shader 设置了合适的 <code>Fallback</code>：<br>
+<code>hlsl
+Fallback "Diffuse"</code><br>
+这对<strong>产生正确的阴影投射效果很重要</strong>（详见 9.4 节）。</p>
+</blockquote>
+<p><strong>这句话的因果链值得展开：</strong></p>
+<ol>
+<li>这个 Shader <strong>只定义了两个 Pass</strong>：<code>OUTLINE</code> 和 <code>ForwardBase</code>；</li>
+<li><strong>没有定义 <code>ShadowCaster</code> Pass</strong>；</li>
+<li>但物体需要<strong>投影</strong>（把影子投到别的物体上），这需要 <code>ShadowCaster</code>；</li>
+<li><code>Fallback "Diffuse"</code> 的意思是：<strong>"我这个 Shader 没写的 Pass，去 <code>Diffuse</code> 里借"</strong> —— 而 <code>Diffuse</code> 有 <code>ShadowCaster</code>；</li>
+<li>于是<strong>投影正常工作</strong>。</li>
+</ol>
+<p><strong>这就是第 11 章 11.3（广告牌）那个坑的翻版</strong>：当时我们做顶点动画，物体动了但<strong>影子不动</strong>，因为 <code>ShadowCaster</code> 用的是"顶点没动"的版本。<strong>解决方案是"自定义 ShadowCaster Pass"</strong>；而这里的解决方案更省事——<strong>我只是"缺"一个，借来就行。</strong></p>
+<blockquote>
+<p>📌 <strong>判断标准</strong>：如果你改的是<strong>顶点位置</strong>（动画、形变）→ 必须<strong>自己写</strong> <code>ShadowCaster</code>；如果你只是<strong>改了颜色/光照模型</strong>（像本节这样）→ <strong><code>Fallback</code> 借来就够。</strong> 前者"影子会错"，后者"影子借用默认逻辑正好对"。</p>
+</blockquote>
+<hr>
+<h2>十、作者的自评：TF2 与"商业项目不一样"</h2>
+<p>本节最后，作者很诚实地泼了盆冷水：</p>
+<blockquote>
+<p>本节实现的卡通渲染光照模型是一种<strong>非常简单的实现</strong>。在商业项目中，我们往往需要设计和实现<strong>更复杂的光照模型</strong>，以得到出色的卡通效果。一个很好的例子是游戏<strong>《军团要塞 2》（英文名：Team Fortress 2）</strong>的渲染效果。Valve 公司在 2007 年发表了一篇著名的文章，解释了他们在实现该游戏时使用的相关技术。</p>
+</blockquote>
+<p><strong>《军团要塞 2》</strong> 那篇文章（Illustrative Rendering in Team Fortress 2）是卡通渲染的经典文献，里面有几个后来被抄烂的点：</p>
+<ul>
+<li><strong>用"色调（hue）漂移"表达明暗</strong>：亮面偏暖、暗面偏冷，而不只是"变暗"；</li>
+<li><strong>Rim Light 分层</strong>：不同材质（金属/布料/皮肤）给不同的边缘光；</li>
+<li><strong>高光不是"一块"而是"一撇"</strong>：加速线、笔触感；</li>
+<li><strong>完全不用写实的光照模型</strong>，一切为了"读得懂"（readability）——<strong>玩家要一眼看出"这人在哪、朝哪、什么材质"。</strong></li>
+</ul>
+<blockquote>
+<p>🎯 <strong>这就是本节最该记住的态度</strong>：作者给了你一个<strong>能跑的最小实现</strong>，然后<strong>主动告诉你它不够用</strong>，并指出了往哪走。<strong>"这个能跑，但商业项目要更复杂"——比任何"完美教程"都更有用。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong>Blinn-Phong 拆成两个动作</strong>：<strong>"算一个数"（<code>dot(normal, halfDir)</code>）+ "塑形"（<code>pow(.., _Gloss)</code>）</strong>。<strong>卡通要第一个，扔掉第二个。</strong></li>
+<li>🔥 <strong><code>step(edge, x)</code> = <code>x &gt;= edge ? 1 : 0</code></strong>，⚠️ <strong>参数顺序是反的</strong>（参考值在前）；<strong>写反了不报错，只是高光跑到背面。</strong></li>
+<li>🎯 <strong>一个比喻记住 <code>pow</code> vs <code>step</code></strong>：<strong><code>pow</code> 是"调光台"（连续拧），<code>step</code> 是"电灯开关"（要么亮要么灭）。</strong> <strong>开关的副作用是断口是直角的。</strong></li>
+<li>⚠️ <strong>狗牙的根因不是 <code>step</code> 写错，是"硬边"和"像素方格"天生不合</strong>：<strong>一个像素只能全取 1 或全取 0，光滑曲线落到方格上必然变台阶。</strong> <strong>所有硬边效果（描边/剪影/粒子）都特别显狗牙，原因同此。</strong></li>
+<li>🔥 <strong><code>smoothstep(-w, w, x)</code> 的三段式</strong>：<strong><code>x &lt; -w</code> → 0；<code>x &gt; w</code> → 1；中间平滑插值</strong>。<strong>过渡带里像素能拿到 0.37 这种中间值，台阶被抹成斜坡。</strong></li>
+<li>⚠️ <strong>外面那层 <code>lerp(0, 1, ...)</code> 是纯多余</strong>（<code>smoothstep</code> 已经返回 0~1），<strong>书里那么写是为了和上面的 <code>step</code> 版保持形状一致。</strong></li>
+<li>🔥🔥 <strong><code>fwidth(x)</code> = <code>abs(ddx(x)) + abs(ddy(x))</code></strong> —— <strong>"这个值往右挪一个像素变多少、往下挪一个像素变多少，加起来"</strong>；<strong>它回答"在这块屏幕上 <code>x</code> 变化得多快"。</strong></li>
+<li>🔥 <strong><code>fwidth</code> 的价值 = "自动定宽"</strong>：<strong>过渡带永远约等于一个像素宽</strong>。<strong>写死 <code>w = 0.01</code> 会"近处不够盖（还狗牙）、远处太宽（高光糊）"；<code>fwidth</code> 不管远近都刚好。</strong> <strong>它把"世界里的距离"翻译成"屏幕上的像素数"，而且是硬件白给的。</strong></li>
+<li>📌 <strong>来回对照</strong>：<strong>13.4 的 <code>0.1 * centerDepth</code> 是在"手动模拟"这件事</strong>（按距离缩放阈值），<strong><code>fwidth</code> 是"硬件直接给"</strong> —— <strong>同一个需求的两种时代。</strong></li>
+<li>⚠️ <strong><code>fwidth(spec) * 2.0</code> 的 <code>2.0</code> 书里没解释</strong>：<code>smoothstep(-w, w, ...)</code> 的总宽是 <code>2w</code>，<strong>所以实际过渡带 ≈ 4 像素</strong>；<strong>就是"看着好看"的经验倍数，没有第二个解释。</strong></li>
+<li>🔥🔥 <strong><code>_SpecularScale</code> 的两处用法完全不同，是全段最绕的地方</strong>：<strong>① <code>spec + _SpecularScale - 1</code> 是在"平移阈值"，阈值 = <code>1 - _SpecularScale</code></strong>；<strong>② <code>step(0.0001, _SpecularScale)</code> 是"总开关"，<code>= 0</code> 时整个高光被乘成 0。</strong></li>
+<li>🎯 <strong><code>_SpecularScale</code> 干的是 <code>_Gloss</code> 的活，但机制不同</strong>：<strong><code>_Gloss</code> 是"把曲线压尖"（非线性收缩）</strong>，<strong><code>_SpecularScale</code> 是"把门槛降低"（线性扩大）</strong>。<strong>对卡通来说，"拖多少、大多少"比物理正确重要得多 —— 这是两种设计哲学。</strong></li>
+<li>⚠️🔥 <strong>为什么必须有那个 <code>step(0.0001, _SpecularScale)</code> 兜底</strong>：<strong><code>smoothstep(-w, w, 0)</code> 在 <code>w &gt; 0</code> 时返回 <strong>0.5</strong> 而不是 0！</strong> <strong>所以 <code>_SpecularScale = 0</code> 时阈值=1，整个半球面都会拿到 0.5 的高光 → 满屏发白。</strong> <strong>任何拿 <code>smoothstep</code> 当开关的地方，"0"都不会真的变成"没有"。</strong></li>
+<li>📌 <strong><code>Range</code> 的上限是从"效果会被调坏"倒推的</strong>：<strong><code>_Outline</code> 卡 1（超了变黑球）、<code>_SpecularScale</code> 卡 0.1（超了高光没边）</strong>。<strong>好的 <code>Range</code> 上限比任何注释都防呆。</strong></li>
+<li>⚠️ <strong><code>_Ramp</code> 是"查找表"不是"贴图"</strong>：<strong><code>Wrap = Clamp</code>、勾 <code>sRGB</code>、压缩关掉或高质量</strong> —— <strong>它的精度就是色阶的精度。</strong> <strong>做出来"色阶糊糊的"，问题多半在这，不在 Shader。</strong></li>
+<li>🔥 <strong><code>OUTLINE</code> Pass 里为什么要 <code>MV</code> + <code>P</code> 两次乘</strong>：<strong>因为中间要插一脚"视角空间里 <code>normal.z = -0.5</code> 的位移"</strong>；<strong><code>MVP</code> 一步到裁剪空间，中间就没地方插手了。</strong> <strong>"矩阵分步"往往是为了"中途干预"。</strong></li>
+<li>⚠️ <strong><code>normal.z = -0.5</code> 必须在 <code>normalize</code> <strong>之前</strong>写</strong>：<strong>先压平再归一化，"方向倾斜"才被保留；反过来做，向量长度不是 1，<code>_Outline</code> 的膨胀量会忽大忽小。</strong> <strong>顺序即语义。</strong></li>
+<li>📌 <strong><code>OUTLINE</code> 的 <code>v2f</code> 只有一个 <code>pos</code></strong> —— <strong>不采样、不算光照、纯输出常量</strong>；<strong>"能省的全省了"，这就是它便宜的原因。</strong> ⚠️ <strong>但那句 <code>float4(_OutlineColor.rgb, 1)</code> 的 <code>alpha=1</code> 是个定时炸弹</strong>：<strong>哪天改成透明描边，这个 1 会让它变成不透明黑罩子。</strong></li>
+<li><strong>光照 Pass 的三个"老面孔"</strong>：<strong><code>LightMode=ForwardBase</code>（9.1）</strong>、<strong><code>multi_compile_fwdbase</code>（9.1，没有它阴影永远返回 1）</strong>、<strong><code>Cull Back</code>（8.x，默认值，写出来是"表白"）</strong>。<strong>Pass 之间状态独立，不传染。</strong></li>
+<li>🔥 <strong><code>SHADOW_COORDS(3)</code> = <code>float4 _ShadowCoord : TEXCOORD3</code></strong> —— <strong>顶点阶段算好采样坐标、插值到片元去采阴影图。</strong> ⚠️ <strong><code>3</code> 不能和别的 <code>TEXCOORD3</code> 撞，撞了"编译可能过、阴影乱飞"。</strong></li>
+<li>🔥🔥 <strong><code>mul(v.normal, (float3x3)_World2Object)</code> 为什么是"右乘 world→object"</strong>：<strong>法线要的是"模型→世界"的逆转置</strong>；<strong><code>mul(行向量, M) == mul(转置(M), 列向量)</code></strong> ，<strong>所以用 <code>_World2Object</code> 的转置来乘，正好是逆转置。</strong> <strong>这是第 4 章铁律的第二种写法</strong>（上段用 <code>IT_MV</code>，这里自己拼）。</li>
+<li>⚠️ <strong><code>_Object2World</code> / <code>_World2Object</code> 是 Unity 5 的旧名</strong>，现在是 <strong><code>unity_ObjectToWorld</code> / <code>unity_WorldToObject</code></strong> —— <strong>书里代码直接抄到新版会报"未定义"</strong>，第 5 章那个"版本差异"坑的复发。</li>
+<li>📌 <strong>四行 <code>normalize</code> 是"防御性编程"</strong>：<strong>插值不保长、光照/视角方向函数返回的是"方向×距离"、半程向量相加长度变</strong> —— <strong>不归一化不报错，只是"光照强度莫名不对"。</strong></li>
+<li>🔥 <strong><code>diff = (diff * 0.5 + 0.5) * atten</code> 的 <code>atten</code> 不能省</strong>：<strong>没有它，阴影里的物体照样被半兰伯特照亮 → 阴影白打</strong>；<strong>乘上之后，阴影区整体压暗、落到 <code>_Ramp</code> 最左那档 —— 这才是卡通"硬阴影"的来源。</strong></li>
+<li>⚠️ <strong><code>tex2D(_Ramp, float2(diff, diff))</code> 是"凑巧正确"</strong>：<strong><code>_Ramp</code> 纵向不变，所以对角线采样和横线采样同色</strong>；<strong>换成纵向也有变化的 2D LUT，这个写法立刻露馅。</strong> <strong>"正确"和"能跑"之间就隔着一个 <code>v</code> 分量。</strong></li>
+<li>⚠️🔥 <strong>书里少了一行 <code>specular *= atten</code></strong>：<strong>后果是"阴影里的物体照样有高光"</strong> —— 物理上说不通，卡通里也不好看（暗面本该被统一压平）。<strong>演示场景只有一个平行光、没遮挡，所以看不出来；拿去做项目第一件事就该补上。</strong> <strong>这类"演示简化"的共同点：不报错、只在特定场景露馅。</strong></li>
+<li>🔥 <strong><code>Fallback "Diffuse"</code> 不是可选项</strong>：<strong>本 Shader 只写了 <code>OUTLINE</code> + <code>ForwardBase</code>，没有 <code>ShadowCaster</code> → 投不出影子</strong>；<strong><code>Fallback</code> 就是"我没写的 Pass 去 <code>Diffuse</code> 里借"。</strong></li>
+<li>🎯🔥 <strong>判断标准（和第 11 章那个坑对照）</strong>：<strong>改了顶点位置（动画/形变）→ 必须自己写 <code>ShadowCaster</code></strong>（否则"影子不跟着动"）；<strong>只改颜色/光照模型 → <code>Fallback</code> 借来就对</strong>。<strong>"影子会错" vs "影子借用正好对"，分界线就在这里。</strong></li>
+<li>📌 <strong>TF2（2007）那篇文章是卡通渲染的经典</strong>：<strong>明暗靠"色调漂移"（亮暖暗冷，不只是变暗）、Rim Light 按材质分层、高光是"一撇"不是"一块"、彻底放弃写实、一切为了 readability。</strong></li>
+<li>🎯 <strong>本段最该学的是作者的态度</strong>：<strong>给一个"能跑的最小实现"，然后主动说"它不够用"，并指出往哪走。</strong> <strong>"这个能跑，但商业项目要更复杂" —— 比任何"完美教程"都有用。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_60.html" rel="noopener noreferrer">上一篇：卡通渲染：描边方法与背面外扩</a>　·　<a href="posts-draft_unity_shader_62.html" rel="noopener noreferrer">下一篇：素描渲染与色调艺术映射</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_62.html">‹ <!-- -->Unity Shader 入门精要 · 62｜素描渲染与色调艺术映射</a><a href="posts-draft_unity_shader_60.html">Unity Shader 入门精要 · 60｜卡通渲染：描边方法与背面外扩<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

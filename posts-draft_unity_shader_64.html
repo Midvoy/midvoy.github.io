@@ -1,0 +1,552 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 64｜噪声水波、法线与菲涅耳 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_64"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 64｜噪声水波、法线与菲涅耳</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 64 段 · 原书第 15 章《使用噪声》</p>
+<p>15.1 的噪声决定了"像素存不存在"。15.2 换了介入点：<strong>噪声决定"法线朝哪"</strong>。</p>
+<p>作者开篇：</p>
+<blockquote>
+<p>在模拟实时水面的过程中，我们往往也会使用噪声纹理。此时，<strong>噪声纹理通常会用作一个高度图，以不断修改水面的法线方向</strong>。为了模拟水不断流动的效果，我们会<strong>使用和时间相关的变量来对噪声纹理进行采样</strong>，当得到法线信息后，再进行正常的<strong>反射 + 折射</strong>计算，得到最后的水面波动效果。</p>
+</blockquote>
+<p><strong>这两句话把水波的全部机理说完了，我拆成三步：</strong></p>
+<ol>
+<li><strong>噪声当高度图</strong> —— 一张灰度噪声 = "水面各点的高低起伏"；</li>
+<li><strong>高低 → 法线</strong> —— 有起伏就有"坡面朝向"，也就是法线；</li>
+<li><strong>法线 → 反射/折射</strong> —— 法线一变，反射方向和折射偏移都跟着变，<strong>于是"水面看起来在动"</strong>。</li>
+</ol>
+<blockquote>
+<p>🔥 <strong>注意第 3 步的含义：水面本身是平的。</strong> 那个平面从头到尾<strong>一个顶点都没动过</strong>（这个 Shader 甚至不需要 <code>DisableBatching</code>、不需要顶点动画）。<strong>所有"波浪感"都来自"法线在骗你"。</strong> <strong>视觉上的起伏 = 光影的起伏，不是几何的起伏。</strong></p>
+<p>📌 <strong>这是本节和第 11 章 11.3（河流、广告牌）最根本的区别</strong>：那里是<strong>真的动顶点</strong>（几何变形），这里是<strong>只动法线</strong>（光照变形）。<strong>"只动法线"便宜得多（几个像素的数学运算），但只能在"看得出光影"的地方骗人</strong> —— 水面正好符合：你看到的不是"水的形状"，是"水上的反光"。</p>
+</blockquote>
+<hr>
+<h2>一、目标：图 15.3 那两张图</h2>
+<p><strong>图 15.3</strong>（书页 302）是两张对比图，一个贴了瓷砖的封闭房间，中间一块水面：</p>
+<blockquote>
+<p>▲图 15.3 包含菲涅耳反射的水面波动效果。<strong>在左边中，视角方向和水面法线的夹角越大，反射效果越强。在右边中，视角方向和水面法线的夹角越大，折射效果越强。</strong></p>
+</blockquote>
+<p><strong>注意这张图的说明写得很妙</strong>：它不是在说"两种画面"，它在说"<strong>同一个公式的两个极端</strong>"。</p>
+<ul>
+<li><strong>左图</strong>：看远处的水面（掠射角，夹角大）→ <strong>反射强</strong>，你能在水面上看到墙的倒影；</li>
+<li><strong>右图</strong>：看脚下的水面（俯视，夹角小）→ <strong>折射强</strong>，你能透过水看到池底。</li>
+</ul>
+<p><strong>这就是菲涅耳的日常经验</strong>：<strong>站着看湖，近处能看见水底，远处像一面镜子。</strong> 一个公式解释了两件事。</p>
+<hr>
+<h2>二、和 10.2.2 玻璃的关系：结构照搬，三处换掉</h2>
+<p>作者自己把"血缘关系"说清了：</p>
+<blockquote>
+<p>我们曾在 <strong>10.2.2 节</strong>介绍过如何使用反射和折射来模拟一个透明玻璃的效果。<strong>本节使用的 Shader 和 10.2.2 节中的实现基本相同。</strong> 我们使用一张<strong>立方体纹理（Cubemap）作为环境纹理，模拟反射</strong>。为了模拟折射效果，我们使用 <strong>GrabPass 来获取当前屏幕的渲染纹理</strong>，并使用<strong>切线空间下的法线方向对像素的屏幕坐标进行偏移</strong>，再使用该坐标对渲染纹理进行屏幕采样，从而模拟近似的折射效果。</p>
+</blockquote>
+<p><strong>这段话等于说："去翻第 41 段（10.2.2），骨架一样。"</strong> 三处不同：</p>
+<blockquote>
+<p>与 10.2.2 节中的实现不同的是：<br>
+1. <strong>水波的法线纹理是由一张噪声纹理生成而得</strong>，而且会<strong>随着时间变化不断平移</strong>，模拟波光粼粼的效果；<br>
+2. 我们<strong>没有使用一个定值来混合反射和折射颜色</strong>，而是使用之前提到的<strong>菲涅耳系数来动态决定混合系数</strong>。</p>
+</blockquote>
+<p><strong>我补第三处（书里没列）：</strong></p>
+<ol>
+<li><strong><code>_MainTex</code> 也跟着一起滚</strong>（<code>tex2D(_MainTex, i.uv.xy + speed)</code>），玻璃那次主纹理是静止的。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>10.2.2 玻璃</th>
+<th>15.2 水波</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>反射</td>
+<td>Cubemap</td>
+<td>Cubemap（同一个思路）</td>
+</tr>
+<tr>
+<td>折射</td>
+<td>GrabPass + 法线偏 UV</td>
+<td>GrabPass + 法线偏 UV（一样）</td>
+</tr>
+<tr>
+<td><strong>法线来源</strong></td>
+<td><strong>一张固定的法线贴图</strong></td>
+<td><strong>噪声生成的法线 + 时间平移（两层交叉）</strong></td>
+</tr>
+<tr>
+<td><strong>混合系数</strong></td>
+<td><strong>一个定值</strong>（如 0.5）</td>
+<td><strong>菲涅耳（随视角变）</strong></td>
+</tr>
+<tr>
+<td>主纹理</td>
+<td>静止</td>
+<td><strong>跟着滚</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>这就是"复用"的真正样子：不是抄代码，是"认出骨架 + 换掉三个零件"。</strong> <strong>你只要知道"玻璃 = 反射 + 折射 + 混合"，水面就只是"混合系数换成菲涅耳、法线换成滚动的噪声"。</strong></p>
+</blockquote>
+<hr>
+<h2>三、菲涅耳公式：<code>pow(1 - max(0, v·n), 4)</code></h2>
+<blockquote>
+<p>我们使用如下公式来计算菲涅耳系数：<br>
+<strong>fresnel = pow(1 - max(0, v · n), 4)</strong><br>
+其中，<strong>v</strong> 和 <strong>n</strong> 分别对应了<strong>视角方向和法线方向</strong>。它们之间的<strong>夹角越小，fresnel 值越小，反射越弱，折射越强</strong>。菲涅耳系数还经常会用于<strong>边缘光照</strong>的计算中。</p>
+</blockquote>
+<p><strong>这个公式我拆成三段看：</strong></p>
+<p><strong>① <code>v · n</code> 是什么？</strong> 两个单位向量的点乘 = <strong>夹角的余弦</strong>。</p>
+<ul>
+<li><strong>正对着看</strong>（视线垂直于水面）→ 夹角 0 → <code>cos = 1</code>；</li>
+<li><strong>几乎贴着水面看</strong>（掠射）→ 夹角 ≈ 90° → <code>cos ≈ 0</code>。</li>
+</ul>
+<p><strong>② <code>1 - (v·n)</code> 是什么？</strong> 反过来：</p>
+<ul>
+<li>正对 → <code>1 - 1 = 0</code> → <strong>fresnel = 0</strong> → 全折射；</li>
+<li>掠射 → <code>1 - 0 = 1</code> → <strong>fresnel = 1</strong> → 全反射。</li>
+</ul>
+<p><strong>③ <code>pow(..., 4)</code> 是干什么的？</strong> <strong>它是"曲线的形状调节器"。</strong></p>
+<ul>
+<li><code>pow(x, 1)</code>：几乎线性，<strong>稍微斜一点就开始反射</strong>（水面会像镜子，不像水）；</li>
+<li><code>pow(x, 4)</code>：<strong>只有非常掠射才反射</strong>（近处全是水里，远处才成镜）；</li>
+<li><code>pow(x, 8)</code>：更极端，<strong>只有贴着水面看才反光</strong>。</li>
+</ul>
+<blockquote>
+<p>📌 <strong><code>pow</code> 的指数就是"边缘有多窄"</strong> —— 14.1 的 <code>_Gloss</code>（高光多紧）、10.1.5 的菲涅耳、这里的 <code>4</code>，<strong>全是同一个手法："用一个指数控制形状"</strong>。<strong>如果你只记一个 CG 函数，记 <code>pow</code>：它是所有"软硬/宽窄"的旋钮。</strong></p>
+</blockquote>
+<p><strong><code>max(0, ...)</code> 为什么还要加？</strong> 因为当视线和法线<strong>反向</strong>（从水面下方看、或者法线和视线夹角 &gt; 90°）时 <code>dot</code> 是负数，<code>1 - 负数 &gt; 1</code>，<code>pow</code> 之后会<strong>超过 1</strong>，混合系数溢出 → 颜色爆掉。<strong><code>max(0, ...)</code> 是把"背面情况"压成 0。</strong> 代码里用 <code>saturate(dot(...))</code> 是同一个效果（<code>saturate</code> = clamp 到 <code>[0,1]</code>）。</p>
+<blockquote>
+<p>🔥 <strong>作者的最后一句话很重要："菲涅耳系数还经常会用于边缘光照的计算中。"</strong></p>
+<p>因为<strong>"边缘"就是"视线和法线接近垂直"的地方</strong> —— 14.1 流派一那个 Rim Light 就是 <code>1 - dot(normal, viewDir)</code>。<strong>菲涅耳和边缘光是同一个数学，只是一个是"用来混合反射"，一个是"用来发光"。</strong> <strong>认出一个公式的"两个用途"，比记住两个公式有用。</strong></p>
+</blockquote>
+<hr>
+<h2>四、准备：为什么要"6 面墙的房间"</h2>
+<blockquote>
+<p>（1）新建场景 <code>Scene_15_2</code>（去天空盒）。<br>
+（2）新建材质 <code>WaterWaveMat</code>。<br>
+（3）新建 Shader <code>Chapter15-WaterWave</code>。<br>
+（4）构建一个测试水波效果的场景。在本书资源的实现中，我们<strong>构建了一个由 6 面墙围成的封闭房间</strong>，它们都使用了我们在 <strong>9.5 节创建的标准材质</strong>。我们还在房间中<strong>放置了一个平面来模拟水面</strong>。把第 2 步中创建的材质赋给该平面。<br>
+（5）为了得到本场景适用的<strong>环境纹理</strong>，我们使用了 <strong>10.1.2 节中实现的创建立方体纹理的脚本</strong>（通过 <code>GameObject → Render into Cubemap</code> 打开编辑窗口）来创建它，如图 15.4 所示。在本书资源中，该 Cubemap 名为 <code>Water_Cubemap</code>。</p>
+</blockquote>
+<p><strong>这一节的场景准备比 15.1 更讲究，三个细节：</strong></p>
+<p><strong>① 为什么是"6 面墙"而不是 3 面？</strong></p>
+<p>因为<strong>你要反射</strong>。水面反射的是<strong>整个环境</strong>——包括你背后的墙。3 面墙的话，视线往上/往后掠射时，<strong>反射采到的 Cubemap 是空的</strong>，水面会突然变黑。</p>
+<p><strong>② 为什么墙用"9.5 的标准材质"？</strong></p>
+<p>因为 <strong>9.5 的 Standard Shader 能正确接收光照和阴影</strong>，墙上的<strong>明暗变化</strong>正是水面反射"看得出东西"的关键。<strong>如果墙是纯色 unlit，反射出来的就是一片死色，看不出"波光粼粼"。</strong></p>
+<p><strong>③ 为什么准备步骤里有一整套"渲染 Cubemap"（图 15.4）？</strong></p>
+<p><strong>图 15.4</strong>（书页 303）是 Unity 的 <code>Render into Cubemap</code> 窗口：左侧是 6 个面（Right/Left/Top/Bottom/Front/Back），每个面里是<strong>这个房间在对应方向的样子</strong>，右下角是"展开后的球"。</p>
+<p><strong>这就是"反射用的环境图"的制造过程</strong>：把相机放在房间中央，<strong>朝 6 个方向各拍一张</strong>，拼成一个 Cubemap。<strong>水面反射的时候，就查这张图</strong>（10.1 讲的 <code>texCUBE</code>）。</p>
+<blockquote>
+<p>📌 <strong>这解释了"为什么反射看起来是那个房间"</strong>：因为反射<strong>不是实时算的</strong>，是<strong>查了一张"提前拍好的 6 面照片"</strong>。所以：<br>
+- <strong>墙不动 → 反射永远对</strong>；<br>
+- <strong>墙动了（或相机在房间外） → 反射就假了</strong>。</p>
+<p><strong>这就是 Cubemap 反射的根本局限</strong>（10.1 我提过），也是后来 <code>Reflection Probe</code>（反射探针）要解决的问题。</p>
+</blockquote>
+<hr>
+<h2>五、Properties：<code>_Distortion</code> 的单位是"纹素"</h2>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Main Color", Color) = (0, 0.15, 0.115, 1)
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _WaveMap ("Wave Map", 2D) = "bump" {}
+    _Cubemap ("Environment Cubemap", Cube) = "_Skybox" {}
+    _WaveXSpeed ("Wave Horizontal Speed", Range(-0.1, 0.1)) = 0.01
+    _WaveYSpeed ("Wave Vertical Speed", Range(-0.1, 0.1)) = 0.01
+    _Distortion ("Distortion", Range(0, 100)) = 10
+}
+</code></pre>
+<p>作者的分工：</p>
+<blockquote>
+<p><code>_Color</code> 用于控制<strong>水面颜色</strong>；<code>_MainTex</code> 是水面<strong>波纹材质纹理</strong>，默认为白色纹理；<code>_WaveMap</code> 是一个由<strong>噪声纹理生成的法线纹理</strong>；<code>_Cubemap</code> 是用于模拟反射的<strong>立方体纹理</strong>；<code>_Distortion</code> 则用于控制模拟折射时<strong>图像的扭曲程度</strong>；<code>_WaveXSpeed</code> 和 <code>_WaveYSpeed</code> 分别用于控制<strong>法线纹理在 X 和 Y 方向上的平移速度</strong>。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>值/范围</th>
+<th>干什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_Color</code></td>
+<td><code>(0, 0.15, 0.115, 1)</code></td>
+<td><strong>水色（深青绿）</strong></td>
+</tr>
+<tr>
+<td><code>_MainTex</code></td>
+<td><code>"white"</code></td>
+<td>波纹材质图（可平铺的细节）</td>
+</tr>
+<tr>
+<td><code>_WaveMap</code></td>
+<td><code>"bump"</code></td>
+<td><strong>噪声生成的法线图（主角）</strong></td>
+</tr>
+<tr>
+<td><code>_Cubemap</code></td>
+<td><code>"_Skybox"</code></td>
+<td>反射环境（默认借用天空盒）</td>
+</tr>
+<tr>
+<td><code>_WaveXSpeed</code></td>
+<td><code>Range(-0.1, 0.1)</code> = 0.01</td>
+<td>法线 X 向滚速（<strong>可负=反向</strong>）</td>
+</tr>
+<tr>
+<td><code>_WaveYSpeed</code></td>
+<td><code>Range(-0.1, 0.1)</code> = 0.01</td>
+<td>法线 Y 向滚速</td>
+</tr>
+<tr>
+<td><code>_Distortion</code></td>
+<td><code>Range(0, 100)</code> = 10</td>
+<td><strong>折射扭曲程度</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>两个"值的细节"值得说：</strong></p>
+<p><strong>① <code>_WaveXSpeed</code> / <code>_WaveYSpeed</code> 是 <code>Range(-0.1, 0.1)</code>，可以取负。</strong></p>
+<p>因为<strong>水往哪儿流是自由的</strong>。而且<strong>这个"可正可负"正是下一节两层交叉采样的基础</strong> —— 一个 <code>+speed</code>、一个 <code>-speed</code>，天然就是"反向流"。</p>
+<p><strong>② <code>_Distortion</code> 的 <code>Range(0, 100)</code>，默认 10 —— 它的单位不是 UV，是"纹素（texel）"。</strong></p>
+<p>这一点书里没明说，但从代码能推出来：</p>
+<pre><code class="language-hlsl">float2 offset = bump.xy * _Distortion * _RefractionTex_TexelSize.xy;
+</code></pre>
+<p><code>_RefractionTex_TexelSize.xy</code> = <code>(1/屏幕宽, 1/屏幕高)</code>，所以 <code>bump.xy * _Distortion * texelSize</code> 的量纲是 <strong>[1] × [纹素数] × [1/像素] = [屏幕比例]</strong>。</p>
+<p><strong>翻译成人话：<code>_Distortion = 10</code> 意味着"最多偏移 10 个像素"。</strong></p>
+<blockquote>
+<p>📌 <strong>这和第 12、13 章处理 <code>_MainTex_TexelSize</code> 是同一套思路</strong>：<strong>要"按像素"描述偏移，就必须乘 <code>texelSize</code></strong> —— 否则你在 1080p 上调好的参数，到 4K 上偏移量就变成 4 倍（因为 UV 的 <code>1/1000</code> 在不同分辨率下对应的像素数不同）。<strong>"用纹素当单位"是分辨率无关的正确做法。</strong></p>
+</blockquote>
+<hr>
+<h2>六、<code>GrabPass</code> 与那个"自相矛盾"的 Tags</h2>
+<pre><code class="language-hlsl">SubShader {
+    // We must be transparent, so other objects are drawn before this one.
+    Tags { "Queue"="Transparent" "RenderType"="Opaque" }
+
+    // This pass grabs the screen behind the object into a texture.
+    // We can access the result in the next pass as _RefractionTex
+    GrabPass { "_RefractionTex" }
+</code></pre>
+<p><strong>先看那两个 Tags —— 它们看起来自相矛盾：队列是"透明"，但类型是"不透明"。</strong></p>
+<p>作者的说明：</p>
+<blockquote>
+<p>我们首先在 <code>SubShader</code> 的标签中将<strong>渲染队列设置成 <code>Transparent</code></strong>，并把后面的 <strong><code>RenderType</code> 设置为 <code>Opaque</code></strong>。</p>
+<p><strong>把 <code>Queue</code> 设置成 <code>Transparent</code> 可以确保该物体渲染时，其他所有不透明物体都已经被渲染到屏幕上了</strong>，否则就可能<strong>无法正确得到"透过水面看到的图像"</strong>。</p>
+<p>而<strong>设置 <code>RenderType</code> 则是为了在使用着色器替换（Shader Replacement）时，该物体可以在需要时被正确渲染。</strong> 这通常发生在我们需要得到<strong>摄像机的深度和法线纹理</strong>时，这在第 13 章中介绍过。</p>
+</blockquote>
+<p><strong>这两个标签管的是两件完全不同的事，这是本节最值得记的一个"概念对"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>标签</th>
+<th>管什么</th>
+<th>这里为什么这么设</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Queue="Transparent"</code></strong></td>
+<td><strong>"什么时候画"</strong></td>
+<td><strong>水面要"抓屏"抓的是"它背后的东西"</strong> → 必须<strong>等其他不透明物体画完</strong> → 所以排在最后</td>
+</tr>
+<tr>
+<td><strong><code>RenderType="Opaque"</code></strong></td>
+<td><strong>"算不算不透明"（给着色器替换用）</strong></td>
+<td><strong>你要做深度/法线描边（13.4）时，水面这个"不透明的东西"也得进深度图</strong>，否则它不参与描边</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🔥 <strong>这里有个反直觉的点：水面明明是"透明的"（能看到水底），但它的 <code>RenderType</code> 却是 <code>Opaque</code>。</strong></p>
+<p>因为 <strong><code>RenderType</code> 不是"视觉上是否透明"，而是"要不要算进不透明物体的深度/阴影收集"。</strong> 水面<strong>本身不透明</strong>（它挡着你的视线，你看到的是"折射的假象"），<strong>它只是"用一张抓屏图伪装成透明"</strong>。<strong>这是"假装透明"和"真透明"的区别。</strong></p>
+<p>📌 <strong>这是第 8 章（队列）、第 9 章（渲染路径/替换）、第 13 章（深度纹理）三处知识的交汇点</strong>，也是全书最典型的"两个标签各管一件事"的例子。</p>
+</blockquote>
+<p><strong>再看 <code>GrabPass { "_RefractionTex" }</code>：</strong></p>
+<blockquote>
+<p>随后，我们通过关键字 <code>GrabPass</code> 定义了<strong>一个抓取屏幕图像的 Pass</strong>。在这个 Pass 中我们<strong>定义了一个字符串，该字符串内部的名称决定了抓取得到的屏幕图像将会被存入哪个纹理中</strong>（可参见 10.2.2 节）。</p>
+</blockquote>
+<ul>
+<li><code>GrabPass { }</code>（空）→ <strong>每帧抓一次</strong>，全场景共享；</li>
+<li><code>GrabPass { "_RefractionTex" }</code>（有名字）→ <strong>每个用到它的物体抓一次</strong>，存到 <code>_RefractionTex</code>。</li>
+</ul>
+<p><strong>这个"有名字"的版本更贵</strong>（每个水面物体都要一次全屏拷贝），但<strong>好处是每个物体能拿到"它自己背后的那张图"</strong> —— 水面的折射必须这样，否则两个水池会互相折射错。</p>
+<blockquote>
+<p>⚠️ <strong>性能警告（书里没强调，但必须知道）</strong>：<strong>GrabPass 本质是"把整个屏幕复制一份"</strong>，一次就是几 MB 的显存带宽。<strong>在移动端，这个开销通常直接劝退</strong>。<strong>现代做法</strong>：<br>
+- <strong>URP</strong>：用 <code>_CameraOpaqueTexture</code>（一次性拷贝，全场景共享）；<br>
+- 或者<strong>不用折射</strong>，只做"反射 + 菲涅耳"（便宜很多，效果也够）；<br>
+- 或者用<strong>屏幕空间反射（SSR）</strong>，比抓屏贵但更真。</p>
+</blockquote>
+<hr>
+<h2>七、变量声明：<code>_RefractionTex_TexelSize</code> 是"自动来的"</h2>
+<pre><code class="language-hlsl">fixed4 _Color;
+sampler2D _MainTex;
+float4 _MainTex_ST;
+sampler2D _WaveMap;
+float4 _WaveMap_ST;
+samplerCUBE _Cubemap;
+fixed _WaveXSpeed;
+fixed _WaveYSpeed;
+float _Distortion;
+sampler2D _RefractionTex;
+float4 _RefractionTex_TexelSize;
+</code></pre>
+<p>作者的提醒：</p>
+<blockquote>
+<p>需要注意的是，我们还定义了 <code>_RefractionTex</code> 和 <code>_RefractionTex_TexelSize</code> 变量，这<strong>对应了在使用 <code>GrabPass</code> 时，指定的纹理名称</strong>。<code>_RefractionTex_TexelSize</code> 可以让我们得到<strong>该纹理的纹素大小</strong>，例如一个大小为 <strong>256×512</strong> 的纹理，它的<strong>纹素大小为 <code>(1/256, 1/512)</code></strong>。</p>
+</blockquote>
+<p><strong>三件事：</strong></p>
+<ol>
+<li><strong><code>sampler2D _RefractionTex</code></strong> 是<strong>你自己声明的</strong>，因为 <code>GrabPass { "_RefractionTex" }</code> 里的名字就是要"注入"给这个变量。<strong>名字必须一模一样</strong>（拼错 → 采样到全黑）。</li>
+<li><strong><code>_RefractionTex_TexelSize</code> 是 Unity 自动提供的</strong> —— <strong>任何纹理 <code>X</code>，你声明 <code>X_TexelSize</code> 就能拿到它的纹素尺寸。</strong> <strong>这不是你算的，是引擎给的。</strong></li>
+<li><strong><code>float4</code> 而不是 <code>float2</code></strong> —— 因为 <code>.zw</code> 分量是"纹理的宽高"（<code>(w, h)</code>），<code>.xy</code> 是"导数"（<code>(1/w, 1/h)</code>）。<strong>所以 <code>_RefractionTex_TexelSize.zw</code> 就是屏幕分辨率。</strong> 这个细节书里没提，但 13.1 用 <code>_CameraDepthTexture_TexelSize</code> 时其实也提过。</li>
+</ol>
+<hr>
+<h2>八、<code>vert</code>：三个 <code>float4</code> 是怎么塞下 9 + 3 个数的</h2>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    float4 scrPos : TEXCOORD0;
+    float4 uv : TEXCOORD1;
+    float4 TtoW0 : TEXCOORD2;
+    float4 TtoW1 : TEXCOORD3;
+    float4 TtoW2 : TEXCOORD4;
+};
+
+v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.scrPos = ComputeGrabScreenPos(o.pos);
+
+    o.uv.xy = TRANSFORM_TEX(v.texcoord, _MainTex);
+    o.uv.zw = TRANSFORM_TEX(v.texcoord, _WaveMap);
+
+    float3 worldPos = mul(_Object2World, v.vertex).xyz;
+    fixed3 worldNormal = UnityObjectToWorldNormal(v.normal);
+    fixed3 worldTangent = UnityObjectToWorldDir(v.tangent.xyz);
+    fixed3 worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w;
+
+    o.TtoW0 = float4(worldTangent.x, worldBinormal.x, worldNormal.x, worldPos.x);
+    o.TtoW1 = float4(worldTangent.y, worldBinormal.y, worldNormal.y, worldPos.y);
+    o.TtoW2 = float4(worldTangent.z, worldBinormal.z, worldNormal.z, worldPos.z);
+
+    return o;
+}
+</code></pre>
+<h3><code>o.uv</code> 是 <code>float4</code>：xy 给主纹理，zw 给法线图</h3>
+<p><strong>一张 <code>float4</code> 装两组 UV。</strong> 为什么能这么装？因为<strong>两组 UV 都只需要 <code>.xy</code></strong>。<strong>这又是"packing"</strong>（第 62 段那个词）。</p>
+<h3><code>TtoW0/1/2</code>：<strong>"按列"存一个 3×3 矩阵，再抢用 <code>w</code> 分量存世界坐标</strong></h3>
+<p>作者的说明：</p>
+<blockquote>
+<p>由于我们需要在片元着色器中把法线方向<strong>从切线空间变换到世界空间</strong>下，以便对 Cubemap 进行采样，因此我们需要在这里计算该顶点对应的<strong>从切线空间到世界空间的变换矩阵</strong>，并把该矩阵的<strong>每一行分别存储在 <code>TtoW0</code>、<code>TtoW1</code> 和 <code>TtoW2</code> 的 <code>xyz</code> 分量中</strong>。这里面的数学方法就是，得到<strong>切线空间下的 3 个坐标轴（x、y、z 轴分别对应了切线、副切线和法线的方向）在世界空间下的表示</strong>，再把它们<strong>依次按列组成一个变换矩阵</strong>即可。<code>TtoW0</code> 等值的 <strong><code>w</code> 分量同样被利用起来，用于存储世界空间下的顶点坐标</strong>。</p>
+</blockquote>
+<p><strong>这段话有个术语上的小混乱，我得说清楚：</strong></p>
+<ul>
+<li><strong>"每一行"分别存储在 <code>TtoW0/1/2</code></strong> —— 但下面的代码是 <code>TtoW0 = float4(tangent.x, binormal.x, normal.x, pos.x)</code>，<strong>它装的是三个轴的 <code>.x</code> 分量</strong>，也就是<strong>矩阵的一"列"</strong>；</li>
+<li>所以<strong>准确的说是"每一列分别存储"</strong>。作者自己也说"依次按列组成一个变换矩阵"。<strong>"行/列"这两个字在这里打架了，以代码为准。</strong></li>
+</ul>
+<p><strong>为什么这么装？因为"右乘行向量"的惯例：</strong></p>
+<pre><code class="language-hlsl">bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+</code></pre>
+<p><strong>三次 <code>dot</code>，等于"用矩阵乘向量"</strong> —— 而<strong>每行装一个"列"</strong>，正好符合 <code>mul(v, M)</code>（行向量右乘）的格式。<strong>这和 14.1 那个 <code>mul(v.normal, _World2Object)</code> 是同一个套路。</strong></p>
+<p><strong>再看那个 <code>w</code> 分量的巧用：</strong></p>
+<ul>
+<li>一个 <code>float4</code> 装"一列矩阵（3 个）+ 一个世界坐标分量（1 个）"；</li>
+<li><strong>三个 <code>float4</code> = 9 个矩阵分量 + 3 个坐标分量 = 12 个，正好装满</strong>；</li>
+<li><strong>省掉了一个 <code>float3 worldPos : TEXCOORD5</code></strong>。</li>
+</ul>
+<blockquote>
+<p>📌 <strong>这是全书写得最漂亮的一处"寄存器节约"</strong>：<strong>矩阵要 9 个、坐标要 3 个，一共 12 个，而 3 个 <code>float4</code> 正好 12 个槽。</strong> <strong>不是巧合，是"数着格子装"。</strong> <strong>GPU 的 varying 数量上限（老硬件 8~10 个 <code>float4</code>）就是这么被省下来的。</strong></p>
+<p><strong>代价是"可读性"</strong>：你在 <code>frag</code> 里看到 <code>float3(t.TtoW0.w, t.TtoW1.w, t.TtoW2.w)</code>，得自己知道"这是在拼世界坐标"。<strong>这是性能换可读性的典型交易。</strong></p>
+</blockquote>
+<h3><code>worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w</code></h3>
+<p><strong>副切线为什么用叉乘？</strong> 因为<strong>法线和切线已经给了，第三个轴必然是它们的叉乘</strong>（正交基）。<strong>为什么要乘 <code>v.tangent.w</code>？</strong></p>
+<p><code>tangent.w</code> 存的是 <strong>"副切线的手性（±1）"</strong>。因为 UV 可能被<strong>镜像</strong>（比如左右对称的模型，右半边的 UV 是 left 反过来的），<strong>镜像之后，副切线方向要反过来</strong>，否则法线贴图会<strong>凹凸反向</strong>（本该凸的地方凹下去）。</p>
+<blockquote>
+<p>⚠️ <strong>这是第 24 段（7.2 凹凸映射）就讲过的坑，这里又出现一次。</strong> <strong>忘了乘 <code>tangent.w</code> → 镜像的那半边模型，凹凸是反的。</strong> <strong>不报错，只是"看起来怪"。</strong></p>
+</blockquote>
+<hr>
+<h2>九、<code>frag</code>：逐行拆</h2>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+    fixed3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+    float2 speed = _Time.y * float2(_WaveXSpeed, _WaveYSpeed);
+
+    // Get the normal in tangent space
+    fixed3 bump1 = UnpackNormal(tex2D(_WaveMap, i.uv.zw + speed)).rgb;
+    fixed3 bump2 = UnpackNormal(tex2D(_WaveMap, i.uv.zw - speed)).rgb;
+    fixed3 bump = normalize(bump1 + bump2);
+
+    // Compute the offset in tangent space
+    float2 offset = bump.xy * _Distortion * _RefractionTex_TexelSize.xy;
+    i.scrPos.xy = offset * i.scrPos.z + i.scrPos.xy;
+    fixed3 refrCol = tex2D(_RefractionTex, i.scrPos.xy / i.scrPos.w).rgb;
+
+    // Convert the normal to world space
+    bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+
+    fixed4 texColor = tex2D(_MainTex, i.uv.xy + speed);
+    fixed3 reflDir = reflect(-viewDir, bump);
+    fixed3 reflCol = texCUBE(_Cubemap, reflDir).rgb * texColor.rgb * _Color.rgb;
+
+    fixed fresnel = pow(1 - saturate(dot(viewDir, bump)), 4);
+    fixed3 finalColor = reflCol * fresnel + refrCol * (1 - fresnel);
+
+    return fixed4(finalColor, 1);
+}
+</code></pre>
+<h3>第 1~3 行：<code>TtoW</code> 的 <code>w</code> 拼回世界坐标，再算视角方向</h3>
+<pre><code class="language-hlsl">float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+fixed3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+</code></pre>
+<p><strong><code>TtoW0.w</code>、<code>TtoW1.w</code>、<code>TtoW2.w</code> 拼起来就是世界坐标</strong>（上面那手"抢格子"的兑现）。<strong>然后是第 6 章的老朋友 <code>UnityWorldSpaceViewDir</code></strong> —— <strong>注意它返回的是"未归一化"的向量，必须 <code>normalize</code>。</strong></p>
+<h3>第 4~7 行：两层交叉采样 —— 全段最妙的三行</h3>
+<pre><code class="language-hlsl">float2 speed = _Time.y * float2(_WaveXSpeed, _WaveYSpeed);
+fixed3 bump1 = UnpackNormal(tex2D(_WaveMap, i.uv.zw + speed)).rgb;
+fixed3 bump2 = UnpackNormal(tex2D(_WaveMap, i.uv.zw - speed)).rgb;
+fixed3 bump = normalize(bump1 + bump2);
+</code></pre>
+<p><strong>同一张噪声图，采两次：一次 <code>+speed</code>、一次 <code>-speed</code>，然后相加。</strong></p>
+<p><strong>为什么不只采一次、直接滚？</strong> 因为<strong>"整张图一起平移"看起来像"一块塑料板在滑"</strong> —— 所有波纹<strong>同一个方向、同一个速度、同一个形状</strong>，非常假。</p>
+<p><strong>采两次、一正一反，会发生什么？</strong></p>
+<ul>
+<li><strong><code>bump1</code> 往左上流，<code>bump2</code> 往右下流；</strong></li>
+<li><strong>两套波纹叠加</strong> → <strong>有的地方互相增强（波峰对上波峰）、有的地方互相抵消（波峰对波谷）；</strong></li>
+<li><strong>结果：波纹会"长出来、消失、再长出来"</strong> —— <strong>这就是"波光粼粼"的本质：不是"水在流"，是"干涉在变"。</strong></li>
+</ul>
+<blockquote>
+<p>🔥 <strong>这个技巧叫"双层滚动（dual scrolling）"，是水面/熔岩/能量流动的标配。</strong> <strong>一张纹理 + 两次采样 + 一正一反 = 两层水。</strong> <strong>省下的是"第二张纹理的内存和带宽"。</strong></p>
+<p>📌 <strong>注意 <code>normalize(bump1 + bump2)</code> 不能省。</strong> 两个法线相加，<strong>长度会变</strong>（可能变 1.4，也可能因为方向相反变 0.2）。<strong>不归一化 → <code>dot</code> 出来的不是 cos → 菲涅耳算错、折射偏移量也不对。</strong></p>
+<p>⚠️ <strong>而且严格说，"两个法线相加再归一化"是一种</strong>近似<strong>（只对"接近竖直的法线"成立，即 <code>z ≈ 1</code> 时）。</strong> 正确做法要用 <strong>"白化混合（whiteout blending）"</strong> 或 <strong>"重定向法线映射（RNM）"</strong>。<strong>但水波的法线都很"平"（z 接近 1），所以近似够用。</strong> <strong>这是个"知道原理就知道边界"的例子。</strong></p>
+</blockquote>
+<h3>第 8~10 行：折射偏移，<code>* scrPos.z</code> 是重点</h3>
+<pre><code class="language-hlsl">float2 offset = bump.xy * _Distortion * _RefractionTex_TexelSize.xy;
+i.scrPos.xy = offset * i.scrPos.z + i.scrPos.xy;
+fixed3 refrCol = tex2D(_RefractionTex, i.scrPos.xy / i.scrPos.w).rgb;
+</code></pre>
+<p>作者的说明：</p>
+<blockquote>
+<p>然后，和 10.2.2 节中的处理一样，我们使用<strong>该值和 <code>_Distortion</code> 属性以及 <code>_RefractionTex_TexelSize</code> 来对屏幕图像的采样坐标进行偏移</strong>，模拟折射效果。<strong><code>_Distortion</code> 值越大，偏移量越大，水面背后的物体看起来变形程度越大。</strong></p>
+<p>在这里，我们选择使用<strong>切线空间下的法线方向</strong>来进行偏移，是因为<strong>该空间下的法线可以反映顶点局部空间下的法线方向。</strong></p>
+<p>需要注意的是，在<strong>计算偏移后的屏幕坐标时，我们把偏移量和屏幕坐标的 <code>z</code> 分量相乘</strong>，这是为了<strong>模拟深度越大、折射程度越大的效果</strong>。如果读者不希望产生这样的效果，可以<strong>直接把偏移值叠加到屏幕坐标上</strong>。</p>
+<p>随后，我们对 <code>scrPos</code> 进行了<strong>透视除法</strong>，再使用该坐标对抓取的屏幕图像 <code>_RefractionTex</code> 进行采样，得到模拟的折射颜色。</p>
+</blockquote>
+<p><strong>这段有三件事值得深挖：</strong></p>
+<p><strong>① <code>bump.xy</code> 只取两个分量 —— 因为"屏幕是二维的"。</strong></p>
+<p>法线是个三维方向，但<strong>"折射偏移"只发生在屏幕平面内</strong>，所以只需要 <code>x</code>、<code>y</code>。<strong>这也解释了为什么"法线要在切线空间偏移"</strong>：切线空间的 <code>xy</code> 大概对应"表面的本地横向"，<strong>偏移方向和波纹的走向一致</strong>，看起来最自然。</p>
+<p><strong>② <code>* i.scrPos.z</code> —— "越远，偏移越大"。</strong></p>
+<p><code>scrPos</code> 是<strong>裁剪空间坐标</strong>（还没除 <code>w</code>），它的 <code>z</code> 分量在<strong>透视投影后是"深度"</strong>（非线性，范围 <code>[-Near, Far]</code>）。</p>
+<p><strong>为什么乘它？</strong> 作者的动机是<strong>物理直觉</strong>：透过水看<strong>远处的池底</strong>，光在水里走的路更长，折射偏移更大。</p>
+<blockquote>
+<p>⚠️ <strong>但这里有个"不严谨"值得指出</strong>：<code>scrPos.z</code> 是<strong>非线性深度</strong>（第 56 段 13.1 讲的！）—— <strong>近处变化剧烈、远处几乎不变</strong>。所以这个"深度越大偏移越大"实际上是<strong>"近处暴涨、远处饱和"</strong>，不是线性增大。</p>
+<p><strong>更正确的写法</strong>：把 <code>scrPos.z</code> 换成 <code>LinearEyeDepth(scrPos.z / scrPos.w)</code>（线性眼空间深度），或者干脆用 <code>i.scrPos.w</code>（它近似线性深度）。<strong>书里用 <code>z</code> 是"够用就行"的近似。</strong></p>
+<p>📌 <strong>这和第 13 章那个 <code>0.1 * centerDepth</code> 是同一类问题：只要你想"按深度缩放某个量"，就必须先想清"这个深度是不是线性的"。</strong> <strong>这是全书第三次出现这个坑（13.2 的阈值、13.4 的阈值、15.2 的偏移量）。</strong></p>
+</blockquote>
+<p><strong>③ <code>i.scrPos.xy / i.scrPos.w</code> —— 透视除法，一步都不能少。</strong></p>
+<p><code>ComputeGrabScreenPos</code> 返回的是<strong>齐次坐标</strong>（<code>xy</code> 已经被映射到 <code>[0,w]</code> 范围，而不是 <code>[0,1]</code>）。<strong>采样纹理前必须除 <code>w</code>，把它拉回 <code>[0,1]</code>。</strong></p>
+<blockquote>
+<p>⚠️🔥 <strong>忘了除 <code>w</code> 会怎样？</strong> 纹理坐标跑到 <code>[0, 屏幕宽]</code> 这种量级 → <strong>采样结果全是 <code>Clamp</code> 的边缘像素</strong> → 水面变成<strong>一整块纯色</strong>（或者疯狂拉伸）。<strong>不报错，只是"水的折射完全不对"。</strong></p>
+<p><strong>这也是第 41 段（10.2.2 玻璃）那个坑的复发</strong>：<strong>GrabPass 的坐标永远要"除 w"。</strong></p>
+</blockquote>
+<h3>第 12~13 行：法线转世界空间 —— 三次 <code>dot</code></h3>
+<pre><code class="language-hlsl">bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+</code></pre>
+<p><strong>三次点乘 = 矩阵乘向量。</strong> 得到的是<strong>世界空间的法线</strong> —— 因为接下来要用它算<strong>反射方向</strong>，而 Cubemap 采样<strong>必须在世界空间</strong>（Cubemap 的方向就是世界方向）。</p>
+<blockquote>
+<p>📌 <strong>如果忘了转，直接用切线空间的法线去 <code>texCUBE</code>：反射会"跟着物体转"</strong> —— 你把水面转 90°，反射图案也跟着转 90°，看起来像"贴纸"。<strong>这类错误很难一眼看出（因为水面本来就在动），只能说"感觉不对"。</strong></p>
+</blockquote>
+<h3>第 15 行：主纹理也滚</h3>
+<pre><code class="language-hlsl">fixed4 texColor = tex2D(_MainTex, i.uv.xy + speed);
+</code></pre>
+<p><strong>主纹理用同样的 <code>speed</code> 滚动。</strong> 所以水面上有<strong>两层动画</strong>：法线在交叉滚、主纹理在单向滚。<strong>两层一起动，"活"的感觉就出来了。</strong></p>
+<p><strong>注意 <code>texColor</code> 只用在了 <code>reflCol</code> 里</strong>（<code>texCUBE(...).rgb * texColor.rgb * _Color.rgb</code>）—— <strong>它是"反射的调制"，不是"水面本身的颜色"。</strong></p>
+<h3>第 16~17 行：<code>reflect</code> 的那个负号</h3>
+<pre><code class="language-hlsl">fixed3 reflDir = reflect(-viewDir, bump);
+fixed3 reflCol = texCUBE(_Cubemap, reflDir).rgb * texColor.rgb * _Color.rgb;
+</code></pre>
+<p><strong><code>reflect(I, N)</code> 的 <code>I</code> 是"入射方向"，也就是"从眼睛射向表面"的方向。</strong> 而 <code>viewDir</code> 是"从表面射向眼睛"。<strong>所以要取负。</strong></p>
+<blockquote>
+<p>⚠️ <strong>忘了负号会怎样？</strong> <code>reflect(viewDir, bump)</code> 会算出<strong>"从表面往里钻"</strong>的方向 → Cubemap 采到的是<strong>水面下方</strong>的内容 → <strong>水面变成"镜子照地底"</strong>。<strong>不报错，只是"反射的位置完全错"。</strong></p>
+</blockquote>
+<p><strong><code>* texColor.rgb * _Color.rgb</code> 是三层调制：</strong></p>
+<ul>
+<li><code>texColor</code>：波纹细节（让反射有"水纹的脏感"）；</li>
+<li><code>_Color</code>：水色（<code>(0, 0.15, 0.115)</code> 深青绿）。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>这里有一处"物理上不太对"的地方</strong>：<strong>水色 <code>_Color</code> 只乘在反射上，折射没乘。</strong> 而物理上，<strong>水的颜色主要来自"透过水的光被吸收"</strong> —— 也就是说<strong>该乘在折射上</strong>（水吸收红光，所以池底看起来偏青绿）。</p>
+<p><strong>书里这么写，效果上"水面看起来有颜色"没问题</strong>；但<strong>严格做的话，应该 <code>refrCol * _Color</code>、反射用环境色。</strong> 这是一个"视觉优先于物理"的取舍，<strong>知道就好。</strong></p>
+</blockquote>
+<h3>第 19~20 行：菲涅耳混合</h3>
+<pre><code class="language-hlsl">fixed fresnel = pow(1 - saturate(dot(viewDir, bump)), 4);
+fixed3 finalColor = reflCol * fresnel + refrCol * (1 - fresnel);
+</code></pre>
+<p><strong>两行就是全部。</strong> 注意这是"加权平均"的另一种写法：</p>
+<pre><code class="language-hlsl">// 等价于
+finalColor = lerp(refrCol, reflCol, fresnel);
+</code></pre>
+<p><strong>为什么作者用 <code>A * f + B * (1-f)</code> 而不是 <code>lerp</code>？</strong> 因为 <code>lerp(B, A, f)</code> 的"哪个在前"很容易写反。<strong>写成"各项乘自己权重再加"更不容易错，而且 <code>f + (1-f) = 1</code> 一眼看出"没有能量损失"。</strong></p>
+<blockquote>
+<p>🔥 <strong>这两行是"水面"和"玻璃"的分水岭。</strong> 玻璃用<strong>一个定值</strong>（比如 0.3 反射 + 0.7 折射），所以<strong>从任何角度看都是"同样的玻璃"</strong>；水面用<strong>菲涅耳</strong>，所以<strong>近处透明、远处成镜</strong>。</p>
+<p><strong>一棵树倒映在湖里，只有在远处才清楚 —— 这不是美术调的，是 <code>pow(1 - dot, 4)</code> 算出来的。</strong></p>
+</blockquote>
+<hr>
+<h2>十、噪声 → 法线：本节唯一"教你造资源"的地方</h2>
+<blockquote>
+<p>在本例中，我们使用的噪声纹理（对应本书资源的 <code>Assets/Textures/Chapter15/Water_Noise.png</code>）<strong>如图 15.5 左图所示</strong>。由于在本例中，我们需要的是<strong>一张法线纹理</strong>，因此我们可以<strong>从该噪声纹理的灰度值中生成需要的法线信息</strong>，这是通过在它的纹理面板中<strong>把纹理类型设置为 Normal map，并选中 Create from grayscale</strong> 来完成的。最后生成的法线纹理<strong>如图 15.5 右图所示</strong>。我们把生成的法线纹理拖曳到材质的 <code>_WaveMap</code> 属性上，再单击运行后，就可以看到水面波动的效果了。</p>
+</blockquote>
+<p><strong>图 15.5</strong>（书页 305）并排放两张：<strong>左边是灰度噪声（云朵状），右边是同一张图的法线版（紫蓝色，凹凸清晰）。</strong></p>
+<p><strong>这一句解决了我上一段（第 63 段）点出的那个"断点"的一半：</strong></p>
+<blockquote>
+<p>上一段我说"书里直接给噪声图，没讲怎么生成"——<strong>这一节至少教了"灰度图 → 法线图"怎么转</strong>：<code>Texture Type = Normal map</code> + <code>Create from grayscale</code>。</p>
+</blockquote>
+<p><strong>这个功能本质是"用灰度当高度场，算梯度当法线"</strong> —— 也就是<strong>求导</strong>：</p>
+<ul>
+<li>相邻像素高度差 → 表面的"坡向" → 法线；</li>
+<li>所以<strong>灰度图里"亮暗过渡越陡"的地方，法线越偏</strong>（凸起越明显）。</li>
+</ul>
+<blockquote>
+<p>📌 <strong><code>Create from grayscale</code> 还可以调 <code>Bumpiness</code>（凹凸强度）</strong> —— 因为它是"从灰度算出来的"，<strong>你可以控制"算得多夸张"</strong>。这和 7.2 的 <code>_BumpScale</code> 有点像，但那个是"运行时缩放"，这个是"烘焙进图里"。</p>
+<p>⚠️ <strong>但注意：<code>Create from grayscale</code> 生成的是"一次性烘焙"的法线图</strong>。你改了噪声图，<strong>法线图不会自动更新</strong>（要重新生成）。<strong>做项目时更常见的是"在 Shader 里直接算"（采样灰度 → 用 <code>ddx/ddy</code> 或邻域差分求法线），这样"改噪声立刻生效"、还能省一张图。</strong></p>
+</blockquote>
+<p><strong>这也解释了 <code>_WaveMap</code> 默认值是 <code>"bump"</code></strong> —— 那是 Unity 内置的<strong>默认法线图</strong>（平坦的紫蓝色），<strong>保证你不挂图时不会崩</strong>（第 7 章讲过"默认值兜底"的习惯）。</p>
+<hr>
+<h2>十一、几处"可以更好"的地方</h2>
+<p><strong>这一节是全书代码质量比较高的一节（结构清晰、注释到位），但还是有几处可以指出：</strong></p>
+<ol>
+<li><strong><code>scrPos.z</code> 是非线性深度</strong>（上面讲过）→ 折射偏移"近处暴涨、远处饱和"。<strong>建议换 <code>scrPos.w</code> 或 <code>LinearEyeDepth</code>。</strong></li>
+<li><strong><code>_Color</code> 只乘反射、不乘折射</strong>（上面讲过）→ 物理上水的颜色来自吸收，应乘折射。</li>
+<li><strong>法线相加是近似</strong> → 严格要用 whiteout blending，但水波够用。</li>
+<li><strong>没有"岸边泡沫/水深"的处理</strong> → 真实的水在浅处更透明、岸上有白边。<strong>这些都要额外的深度/遮罩，书里没做。</strong></li>
+<li><strong><code>GrabPass</code> 的性能</strong> → 移动端基本不可用（上面讲过）。</li>
+<li><strong><code>bump1 + bump2</code> 的两次采样不能省</strong>，但<strong>可以省一半带宽</strong>：把两个 offset 合并成"用同一张图的不同 mip"（视觉上类似），或者用 <code>tex2Dgrad</code>。<strong>这是进阶优化，书里不需要。</strong></li>
+</ol>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>介入点从"存不存在"（15.1）变成了"法线朝哪"（15.2）</strong> —— <strong>噪声当高度图 → 算出法线 → 法线去影响反射/折射。</strong></li>
+<li>🔥🔥 <strong>水面是平的，一个顶点都没动</strong> —— <strong>所有起伏都来自"法线在骗你"</strong>。<strong>视觉上的起伏 = 光影的起伏，不是几何的起伏。</strong> <strong>这和第 11 章"真的动顶点"（河流/广告牌）是最根本的区别：便宜得多，但只能骗"看得出光影"的地方。</strong></li>
+<li>📌 <strong>菲涅耳解释了两件日常事</strong>：<strong>站着看湖，近处见水底（折射强）、远处像镜子（反射强）</strong> —— <strong>图 15.3 左右两张，是"同一个公式的两个极端"。</strong></li>
+<li>🎯 <strong>和 10.2.2 玻璃的关系是"结构照搬，换三个零件"</strong>：<strong>法线从"固定法线图"换成"滚动噪声"、混合系数从"定值"换成"菲涅耳"、主纹理也跟着滚。</strong> <strong>"复用不是抄代码，是认出骨架 + 换零件。"</strong></li>
+<li>🔥 <strong><code>fresnel = pow(1 - max(0, v·n), 4)</code> 拆三段</strong>：<strong><code>v·n</code> 是余弦（正对=1、掠射=0）→ <code>1-</code> 反转（正对=0 全折射、掠射=1 全反射）→ <code>pow(...,4)</code> 是"曲线形状调节器"。</strong></li>
+<li>🎯 <strong><code>pow</code> 的指数 = "边缘有多窄"</strong> —— <strong>14.1 的 <code>_Gloss</code>（高光多紧）、10.1.5 的菲涅耳、这里的 <code>4</code>，全是同一手法。</strong> <strong>"如果你只记一个 CG 函数，记 <code>pow</code>。"</strong></li>
+<li>⚠️ <strong><code>max(0, ...)</code>（代码里是 <code>saturate</code>）不能省</strong>：<strong>视线和法线反向时 <code>dot</code> 为负，<code>1-负 &gt; 1</code>，混合系数溢出 → 颜色爆掉。</strong></li>
+<li>🔥 <strong>"菲涅耳 = 边缘光"是同一个数学</strong>：<strong>边缘就是"视线和法线接近垂直"的地方</strong>，<code>1 - dot(normal, viewDir)</code> 既是 Rim Light 也是菲涅耳。<strong>认出一个公式的两个用途，比记两个公式有用。</strong></li>
+<li>📌 <strong>为什么"6 面墙"而不是 3 面</strong>：<strong>水面反射的是"整个环境"，包括你背后的墙</strong>；3 面墙的话掠射时反射采到空 → 水面突然变黑。</li>
+<li>📌 <strong>为什么墙要用"9.5 的标准材质"</strong>：<strong>墙上的明暗变化，正是"波光粼粼"能被看出来的前提</strong>；纯色 unlit 墙 → 反射一片死色。</li>
+<li>📌 <strong><code>Render into Cubemap</code> 是"拍 6 张照片"</strong>：<strong>反射不是实时算的，是查一张提前拍好的 6 面图</strong> → <strong>墙不动就对，墙一动就假</strong> —— <strong>Cubemap 反射的根本局限，也是后来 Reflection Probe 要解决的。</strong></li>
+<li>🔥 <strong><code>_Distortion</code> 的单位不是 UV，是"纹素"</strong> —— <strong><code>bump.xy * _Distortion * _RefractionTex_TexelSize</code></strong>，<code>_Distortion=10</code> 就是"最多偏 10 个像素"。<strong>要"按像素"描述偏移就必须乘 <code>texelSize</code></strong>，否则 1080p 调好的参数到 4K 变 4 倍。</li>
+<li>🔥🔥 <strong><code>Queue="Transparent"</code> + <code>RenderType="Opaque"</code> 看似自相矛盾，实为两个概念</strong>：<strong><code>Queue</code> 管"什么时候画"（水面必须等不透明物体画完才能抓屏）</strong>；<strong><code>RenderType</code> 管"算不算不透明"（给深度/法线着色器替换用，13.4 描边时水面也要进深度图）</strong>。<strong>水面"视觉上透明"但"本体不透明"——它是用抓屏图伪装透明，不是真透明。</strong></li>
+<li>📌 <strong><code>GrabPass { }</code> vs <code>GrabPass { "_Name" }</code></strong>：<strong>空的 = 每帧抓一次、全场景共享</strong>；<strong>有名字 = 每个物体抓一次、存到 <code>_Name</code></strong>。<strong>水面必须用后者（每个水池要"自己背后"的图），但更贵。</strong></li>
+<li>⚠️ <strong>GrabPass 本质是"全屏复制"</strong>，移动端基本劝退；<strong>现代替代：URP 的 <code>_CameraOpaqueTexture</code>、或只做反射+菲涅耳、或 SSR。</strong></li>
+<li>📌 <strong><code>_RefractionTex_TexelSize</code> 是 Unity 自动给的</strong>（任何纹理 <code>X</code> 都能声明 <code>X_TexelSize</code>）；<strong><code>float4</code> 而非 <code>float2</code>，因为 <code>.zw</code> 是纹理宽高。</strong> <strong>名字必须和 <code>GrabPass</code> 里的一模一样，拼错 → 采样全黑。</strong></li>
+<li>🔥 <strong><code>TtoW0/1/2</code> 是全书写得最漂亮的"寄存器节约"</strong>：<strong>矩阵要 9 个分量、世界坐标要 3 个，一共 12 个，3 个 <code>float4</code> 正好 12 个槽。</strong> <strong>不是巧合，是"数着格子装"</strong> —— <strong>GPU 的 varying 上限（老硬件 8~10 个 <code>float4</code>）就是这么省下来的。</strong> <strong>代价是可读性。</strong></li>
+<li>⚠️ <strong>作者说"每一行"存矩阵，但代码装的是"每一列"</strong> —— <strong>以代码为准</strong>（<code>TtoW0 = float4(tangent.x, binormal.x, normal.x, pos.x)</code> 是列）。<strong>"行/列"这两个字在这里打架了。</strong></li>
+<li>⚠️ <strong><code>worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w</code></strong> —— <strong>叉乘求第三轴，乘 <code>tangent.w</code> 是"手性"（±1）</strong>；<strong>忘了乘 → 镜像的模型凹凸反向。</strong> <strong>第 24 段（7.2）讲过的坑，这里复发。</strong></li>
+<li>🔥🔥 <strong><code>bump1 (+speed)</code> + <code>bump2 (-speed)</code> 是全段最妙的三行</strong>：<strong>同一张图采两次、一正一反，两套波纹干涉</strong> → <strong>有的地方增强、有的地方抵消 → 波纹"长出来、消失、再长出来"</strong>。<strong>这才是"波光粼粼"的本质：不是"水在流"，是"干涉在变"。</strong></li>
+<li>🎯 <strong>这技巧叫"双层滚动（dual scrolling）"</strong>，水面/熔岩/能量流动的标配 —— <strong>一张纹理 + 两次采样 + 一正一反 = 两层水</strong>，省的是第二张图的内存和带宽。</li>
+<li>⚠️ <strong><code>normalize(bump1 + bump2)</code> 不能省</strong>：<strong>两个法线相加长度会变（1.4 或 0.2），不归一化 → <code>dot</code> 不是 cos → 菲涅耳错、偏移量也错。</strong> <strong>而且"相加再归一化"本身是近似（只对 <code>z≈1</code> 成立），严格要用 whiteout blending / RNM —— 水波够用，知道边界就好。</strong></li>
+<li>⚠️🔥 <strong><code>offset * i.scrPos.z</code> 是"越远偏移越大"，但 <code>scrPos.z</code> 是</strong>非线性<strong>深度</strong>（13.1 讲过）→ <strong>实际是"近处暴涨、远处饱和"，不是线性增大</strong>。<strong>更正确：用 <code>LinearEyeDepth</code> 或 <code>scrPos.w</code>。</strong> <strong>这是全书第三次踩"深度非线性"这个坑（13.2 阈值、13.4 阈值、15.2 偏移量）。</strong></li>
+<li>⚠️🔥 <strong><code>i.scrPos.xy / i.scrPos.w</code> 的透视除法一步都不能少</strong>：<strong><code>ComputeGrabScreenPos</code> 返回的是齐次坐标，不除 w → 纹理坐标跑到"屏幕宽"量级 → 全采到 Clamp 边缘 → 水面变成一整块纯色。</strong> <strong>不报错，只是"折射完全不对"</strong>（第 41 段玻璃那个坑的复发）。</li>
+<li>⚠️ <strong><code>reflect(-viewDir, bump)</code> 的负号不能漏</strong>：<strong><code>reflect</code> 的 <code>I</code> 是"射向表面"的方向，<code>viewDir</code> 是"射向眼睛"</strong> → <strong>不取负 → 采到水下的内容 → 水面变成"照地底的镜子"。</strong></li>
+<li>⚠️ <strong><code>_Color</code> 只乘反射、不乘折射，物理上不太对</strong>：<strong>水的颜色主要来自"透过水被吸收"（水吸收红光 → 池底偏青绿）→ 该乘在折射上。</strong> <strong>书里这么写效果好，但知道就好。</strong></li>
+<li>🔥 <strong>菲涅耳混合的两行是"水面"和"玻璃"的分水岭</strong>：<strong>玻璃用定值 → 任何角度看都是同一块玻璃</strong>；<strong>水面用菲涅耳 → 近处透明、远处成镜。</strong> <strong>"树映在湖里只在远处清楚"不是美术调的，是 <code>pow(1-dot,4)</code> 算出来的。</strong></li>
+<li>📌 <strong><code>A*f + B*(1-f)</code> 比 <code>lerp(B, A, f)</code> 好</strong>：<strong>哪项在前不容易写反，而且 <code>f + (1-f) = 1</code> 一眼看出"没有能量损失"。</strong></li>
+<li>🔥 <strong>本节终于教了"造资源"的一半：<code>Texture Type = Normal map</code> + <code>Create from grayscale</code></strong> —— <strong>灰度当高度场，梯度当法线</strong>（"亮暗过渡越陡，法线越偏"）。<strong>上一段（15.1）那个"噪声怎么来"的断点，这里补了一半。</strong></li>
+<li>⚠️ <strong>但 <code>Create from grayscale</code> 是"一次性烘焙"</strong>：<strong>改噪声图不会自动更新法线图</strong>；<strong>做项目更常见"在 Shader 里直接算"（采灰度 + 邻域差分/<code>ddx</code>）</strong> —— 改噪声立刻生效，还省一张图。</li>
+<li><strong>下一段（15.3 再谈全局雾效）预告</strong>：<strong>13.3 的雾是"同一高度浓度相同"（均匀）；这一节要"不均匀 + 不断飘动"</strong> → <strong>做法：拿 13.3 的框架，把"雾浓度系数"乘上一层滚动的噪声</strong>。<strong>本质是"给一个已经算好的标量乘一个噪声"，和第 63 段的 <code>clip</code>、本段的"法线扰动"是第三种介入方式：乘系数。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_63.html" rel="noopener noreferrer">上一篇：用噪声实现消融与阴影投射</a>　·　<a href="posts-draft_unity_shader_65.html" rel="noopener noreferrer">下一篇：用噪声扰动全局雾效</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_65.html">‹ <!-- -->Unity Shader 入门精要 · 65｜用噪声扰动全局雾效</a><a href="posts-draft_unity_shader_63.html">Unity Shader 入门精要 · 63｜用噪声实现消融与阴影投射<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

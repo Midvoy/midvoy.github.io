@@ -1,0 +1,401 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 66｜移动平台的渲染瓶颈 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_66"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 66｜移动平台的渲染瓶颈</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 66 段 · 原书第 16 章《Unity 中的渲染优化技术》</p>
+<p><strong>这是全书唯一一章"不讲效果、只讲速度"的内容。</strong> 前 15 章都在回答"我能不能做出这个效果"，从第 310 页开始，作者换了一个问题：<strong>"这个效果我能不能在手机上跑起来？"</strong></p>
+<hr>
+<h2>一、章首：一句名言，和一个反驳</h2>
+<p>第 16 章的开头不是技术，是<strong>一句引文</strong>（书页 310）：</p>
+<blockquote>
+<p><strong>程序优化的第一条准则：不要优化。程序优化的第二条准则（仅针对专家！）：不要优化。</strong><br>
+—— Michael A. Jackson</p>
+</blockquote>
+<p>作者的解读：</p>
+<blockquote>
+<p>在进行程序优化的时候，人们经常会引用<strong>英国的计算机科学家 Michael A. Jackson 在 1988 年的优化准则</strong>。Jackson 是想借此强调，<strong>对问题认识不清以及过度优化往往会让事情变得更加复杂，产生更多的程序错误</strong>。</p>
+</blockquote>
+<p><strong>这句话的出处背景值得说一句。</strong> 这是"过早优化是万恶之源"那一族的名言里最刻薄的一条——它和 Knuth 那句（"premature optimization is the root of all evil"）是同一个意思，但<strong>Jackson 说得更狠</strong>：他不说"过早"，他说"<strong>不要优化</strong>"，然后加一句"<strong>仅针对专家</strong>"。</p>
+<p><strong>为什么"专家"才准优化？</strong> 因为<strong>专家的直觉是准的</strong>，他知道"这里大概不是瓶颈"；<strong>而新手的直觉通常是错的</strong> —— 他会花三天优化一个只占 2% 时间的函数，同时放任那个真正吃掉 60% 的循环。</p>
+<p><strong>但紧接着，作者自己反驳了这句话：</strong></p>
+<blockquote>
+<p>然而，如果我们<strong>在游戏开发过程中从来都没有考虑优化</strong>，那么结果往往是<strong>惨不忍睹</strong>的。一个正确的做法是，<strong>从一开始就把优化当成是游戏设计中的一部分</strong>。</p>
+</blockquote>
+<p><strong>这两句话看似矛盾，其实不矛盾。</strong> 我把它们摆在一起：</p>
+<table>
+<thead>
+<tr>
+<th>说法</th>
+<th>反对的是</th>
+<th>不是反对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Jackson："不要优化"</td>
+<td><strong>"没测量就动手"</strong>、<strong>"凭直觉乱改"</strong></td>
+<td>不是反对"知道瓶颈在哪之后动手"</td>
+</tr>
+<tr>
+<td>作者："从头把优化当设计的一部分"</td>
+<td><strong>"做完再说"、"等跑不动再改"</strong></td>
+<td>不是"没测量就动手"</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>合起来是一句话：先测量，再动手；但"架构层面的选择"（用什么渲染路径、怎么组织 DrawCall、要不要这个效果）必须在</strong>一开始<strong>就决定，因为那些是"改不动"的。</strong></p>
+<p><strong>"微观优化"（少一次乘法、少一个 <code>if</code>）可以晚做；"宏观决策"（这个效果手机上到底要不要）不能晚做。</strong> <strong>作者说的"设计的一部分"，指的正是后者。</strong></p>
+</blockquote>
+<p><strong>然后他给了这本书最现实的理由：</strong></p>
+<blockquote>
+<p>正在阅读本书的读者，<strong>有可能是移动游戏的开发者</strong>。和 PC 相比，<strong>移动设备上的 GPU 有着完全不同的架构设计，它能使用的带宽、功能和其他资源都非常有限</strong>。这要求我们需要<strong>时刻把优化谨记在心</strong>，才可以避免<strong>等到项目完成时才发现游戏根本无法在移动设备上流畅运行</strong>。</p>
+</blockquote>
+<p><strong>"等到项目完成时才发现"</strong> —— 这句话是所有移动游戏开发者最痛的记忆。<strong>在 PC 上原型跑 300 帧，打包到手机上一测 12 帧。</strong></p>
+<h3>还有一句"责任划分"的话，很少见但很重要</h3>
+<blockquote>
+<p>在开始学习之前，我们希望读者能够理解，<strong>游戏优化不仅是程序员的工作，更需要美工人员在游戏的美术上进行一定的权衡</strong>，例如，<strong>避免使用全屏的屏幕特效</strong>，避免使用<strong>计算复杂的 shader</strong>，减少<strong>透明混合造成的 overdraw</strong> 等。也就是说，<strong>这是由程序员和美工人员等各个部分人员共同参与的工作</strong>。</p>
+</blockquote>
+<p><strong>这段话在技术书里很少见，因为它把"锅"分给了美术。</strong></p>
+<p>但从工程现实看，它是对的：<strong>一个美术随手加的全屏 bloom、一层半透明烟雾、一张 4K 未压缩的贴图，能吃掉一个程序优化三个月的成果。</strong> <strong>性能不是"代码问题"，是"产品决策问题"。</strong></p>
+<blockquote>
+<p>📌 <strong>记住这句话，以后你和美术吵架的时候，它是有用的</strong>：<strong>"避免全屏特效、避免复杂 Shader、减少透明 overdraw" —— 作者把这三条明确写成"美术的权衡"，而不是"程序员的 bug"。</strong></p>
+</blockquote>
+<hr>
+<h2>二、16.1 移动平台的特点：三种 GPU 架构，三种"贵"法</h2>
+<blockquote>
+<p>和 PC 平台相比，<strong>移动平台上的 GPU 架构有很大的不同</strong>。由于<strong>处理资源等条件的限制</strong>，移动设备上的 GPU 架构<strong>专注于尽可能使用更小的带宽和功能</strong>，但由此带来了<strong>许多和 PC 平台完全不同的现象</strong>。</p>
+</blockquote>
+<p><strong>"专注于更小的带宽"这六个字，是理解整个移动端优化的钥匙。</strong> 我后面单独讲。</p>
+<p>然后作者列了三种架构（书页 310）：</p>
+<blockquote>
+<p><strong>例如，为了尽可能移除那些隐藏的表面，减少 overdraw（即一个像素被绘制多次），PowerVR 芯片（通常用于 iOS 设备和某些 Android 设备）使用了基于瓦片的延迟渲染（Tiled-based Deferred Rendering，TBDR）架构，把所有的渲染图像装入一个个瓦片（tile）中，再由硬件找到可见的片元，而只有这些可见片元才会执行片元着色器。</strong></p>
+<p><strong>另一些基于瓦片的 GPU 架构，如 Adreno（高通的芯片）和 Mali（ARM 的芯片）则会使用 Early-Z 或相似的技术进行一个低精度的深度检测，来剔除那些不需要渲染的片元。</strong></p>
+<p><strong>还有一些 GPU，如 Tegra（英伟达的芯片），则使用了传统的架构设计，因此在这些设备上，overdraw 更可能造成性能的瓶颈。</strong></p>
+</blockquote>
+<p><strong>我把这三种画成一张表：</strong></p>
+<table>
+<thead>
+<tr>
+<th>架构</th>
+<th>代表芯片</th>
+<th>核心手段</th>
+<th>什么时候"剔除"</th>
+<th>省的是什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TBDR（瓦片延迟）</strong></td>
+<td><strong>PowerVR</strong>（老 iPhone、部分 Android）</td>
+<td><strong>把屏幕切成小块（tile），整块放进片上缓存</strong>，等全部几何处理完，<strong>只对可见片元跑着色器</strong></td>
+<td><strong>所有几何都提交之后</strong>（真·延迟）</td>
+<td><strong>算力 + 带宽</strong></td>
+</tr>
+<tr>
+<td><strong>Early-Z（早期深度）</strong></td>
+<td><strong>Adreno（高通）、Mali（ARM）</strong></td>
+<td><strong>在片元着色前做一次"低精度"深度测试</strong>，被挡住的直接扔掉</td>
+<td><strong>每个片元着色前</strong>（早，但不是"全延迟"）</td>
+<td><strong>主要是算力</strong>（结果仍要读写显存）</td>
+</tr>
+<tr>
+<td><strong>传统（Immediate）</strong></td>
+<td><strong>Tegra（NVIDIA）</strong></td>
+<td><strong>按提交顺序画，靠深度测试逐个剔除</strong></td>
+<td><strong>画的时候</strong>（最晚）</td>
+<td>都不省，<strong>overdraw 直接变瓶颈</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️📌 <strong>书里的一个小笔误：<code>TBDR</code> 的英文全称写成了 <code>Tiled-based Deferred Rendering</code>，标准写法是 <code>Tile-Based Deferred Rendering</code></strong>（<code>Tile</code> 不加 <code>d</code>）。<strong>不影响理解，但你在别处看到 <code>TBDR</code> 别被大小写搞混。</strong></p>
+</blockquote>
+<h3>为什么"分块"能省带宽？（这是本节唯一需要动手想的地方）</h3>
+<p><strong>PC 的渲染是这样的：</strong></p>
+<ol>
+<li>画一个三角形 → 深度/颜色写进<strong>显存里的帧缓存</strong>；</li>
+<li>画下一个三角形 → <strong>再去读/写帧缓存</strong>；</li>
+<li>屏幕上 100 万个像素每个被画 5 次 → <strong>帧缓存被读写 5 次</strong>。</li>
+</ol>
+<p><strong>显存是"主存"，读写它 = 走总线 = 耗电 + 慢。</strong> <strong>这一个"5 次读写"就是移动端的头号开销。</strong></p>
+<p><strong>TBDR 是这样的：</strong></p>
+<ol>
+<li>把屏幕切成例如 <code>32×32</code> 的小块（tile）；</li>
+<li><strong>这一小块的所有像素数据（颜色 + 深度）放进"片上缓存"（on-chip memory，几 MB，极快、极省电）</strong>；</li>
+<li><strong>这一块的所有三角形都在片上画完</strong>；</li>
+<li><strong>最后一次性把这块的结果"倒"回显存</strong>。</li>
+</ol>
+<p><strong>于是"5 次读写"变成了"1 次读写 + 4 次片上操作"。</strong> <strong>省下的就是带宽，也就是电和发热。</strong></p>
+<blockquote>
+<p>🔥 <strong>这就是为什么移动 GPU "功能更少、带宽更小"却还能跑</strong> —— <strong>它不是"性能差的 PC"，它是"为了省电重新设计的另一个东西"。</strong> <strong>用 PC 的直觉去优化移动端，经常越优化越慢。</strong></p>
+</blockquote>
+<h3>"延迟"两个字指什么？</h3>
+<p><strong>指"把片元着色推迟到最后"。</strong></p>
+<p>传统架构：<strong>三角形一来就画</strong>，画完才知道"它后面会不会被挡住"——<strong>先画了，再被覆盖，白画了</strong>（这就是 overdraw）。</p>
+<p>TBDR：<strong>所有几何先提交完，硬件知道"这一块里哪些像素最终是可见的"，然后只对可见的跑片元着色器。</strong></p>
+<p><strong>所以 TBDR 的理想状态是"零 overdraw"</strong> —— 你画 10 层重叠的墙，只有最前那层会跑片元着色器。<strong>这是它最大的卖点。</strong></p>
+<hr>
+<h2>三、这件事对 Shader 的直接影响（跨回第 8、15 章）</h2>
+<p><strong>这一节书里没讲，但它是"16.1 为什么重要"的真正答案。</strong> 我补上。</p>
+<p><strong>① <code>clip</code> / <code>discard</code> 在 TBDR 上是"有代价"的。</strong></p>
+<p>第 27 段（8.2 透明度测试）和第 63 段（15.1 消融）都用了 <code>clip</code>。<strong><code>clip</code> 的意思是"这个像素我不要了"。</strong></p>
+<p><strong>问题来了</strong>：TBDR 的硬件之所以能在"跑片元着色器之前"就剔除被遮挡的像素，是因为它<strong>假设"你画出来的像素都存在"</strong>。<strong>可一旦你用了 <code>discard</code>，"这个像素存不存在"就必须等片元着色器跑完才知道</strong> —— <strong>硬件没法提前剔除了，HSR（隐藏面消除）退化。</strong></p>
+<blockquote>
+<p>⚠️🔥 <strong>所以：15.1 那个漂亮的消融效果，在 PowerVR 上会"打破"零 overdraw。</strong> <strong>不是不能用，是"用了就别指望 overdraw 免费"。</strong> <strong>这类"跨章节的代价"，只有你同时懂"效果"和"架构"才看得出来。</strong></p>
+</blockquote>
+<p><strong>② 透明物体（第 8 章）是移动端的头号杀手。</strong></p>
+<p><strong>为什么？</strong> 因为透明混合（<code>Blend SrcAlpha OneMinusSrcAlpha</code>）<strong>必须"按从后到前"的顺序画</strong>，而且<strong>通常不写深度</strong>（8.4 讲过）。<strong>"不写深度" = 深度测试帮不上忙 = 每一层都要真的画</strong> → <strong>overdraw 翻倍</strong>。</p>
+<p><strong>而 TBDR 对透明无能为力</strong> —— 因为透明物体的"最终颜色"取决于"所有层的叠加顺序"，<strong>不能只留最前面那一层</strong>。<strong>所以透明是"架构免疫"的开销。</strong></p>
+<blockquote>
+<p>🎯 <strong>这就是作者那句"减少透明混合造成的 overdraw"为什么算在美术头上</strong> —— <strong>多叠一层烟，就是多一次全屏绘制，TBDR 也救不了。</strong></p>
+<p>📌 <strong>实践中的三条铁律</strong>（我总结的）：<br>
+1. <strong>能不用半透明就不用</strong>（用 alpha test 代替 alpha blend？不行，alpha test 在 TBDR 上也打破 HSR，但至少不排序）；<br>
+2. <strong>透明面积要小</strong>（一团小烟 vs 全屏雾）；<br>
+3. <strong>别叠多层</strong>（粒子叠 10 层是移动端的经典灾难）。</p>
+</blockquote>
+<p><strong>③ "同一份 Shader 在不同芯片上贵的地方不同"。</strong></p>
+<ul>
+<li><strong>PowerVR</strong>：<code>discard</code> 破 HSR、宽泛的 <code>if</code> 破优化 → 贵；</li>
+<li><strong>Adreno/Mali</strong>：Early-Z 依赖"先画不透明、后画透明"的顺序（这叫 <strong>Z-prepass</strong> 或"从前到后排序"）→ 顺序错了，Early-Z 白费；</li>
+<li><strong>Tegra</strong>：overdraw 直接翻倍 → 任何"大面积的半透明"都是灾难。</li>
+</ul>
+<blockquote>
+<p>🎯 <strong>所以"优化"从来不是"把 Shader 写短一点"，而是"知道你的目标机型是哪一种，然后避免它的痛处"。</strong> <strong>这也是为什么作者说"一些游戏往往需要针对不同的芯片发布不同的版本"。</strong></p>
+</blockquote>
+<p><strong>④ 一个时代注脚。</strong></p>
+<p><strong>这本书写于 2016 年。</strong> 那时候：<br>
+- <strong>PowerVR</strong> 还在 iPhone 里（后来 Apple 自研 GPU，PowerVR 基本退出手机市场）；<br>
+- <strong>Tegra</strong> 还在做手机（后来转去做 Switch 和车载）；<br>
+- <strong>Mali / Adreno</strong> 现在占了大半 Android。</p>
+<p><strong>名字变了，但"架构决定瓶颈"这条没变。</strong> 今天你还得知道：<strong>Apple GPU 是 TBDR、Mali 是 TBDR（较新的 Mali 也叫"基于瓦片"）、Adreno 是"基于瓦片 + 有 tile 缓存"</strong> —— <strong>"基于瓦片"已经是移动端的主流，所以"避免破坏 HSR"和"警惕 overdraw"这两条，今天比 2016 年更重要。</strong></p>
+<p><strong>⑤ 书里那句"针对不同芯片发不同版本"的现代版。</strong></p>
+<blockquote>
+<p>由于这些芯片架构造成的不同，<strong>一些游戏往往需要针对不同的芯片发布不同的版本</strong>，以便对每个芯片进行更有针对性的优化。尤其是在 <strong>Android 平台上，不同设备使用的硬件，如图形芯片、屏幕分辨率等，大相径庭</strong>，这对图形优化提出了更高的挑战。<strong>相比与 Android 平台，iOS 平台的硬件条件则相对统一。</strong></p>
+</blockquote>
+<p><strong>今天这句话的落地方式变了</strong>：<strong>不是"发不同 APK"，而是"用质量分级（Quality Settings）+ Shader 变体（<code>multi_compile</code>）+ 运行时检测 GPU 型号"。</strong> <strong>但"Android 碎片化比 iOS 严重"这一点，十年了没变。</strong></p>
+<hr>
+<h2>四、16.2 影响性能的因素：CPU 保帧率，GPU 保分辨率</h2>
+<blockquote>
+<p>首先，在学习如何优化之前，我们得了解<strong>影响游戏性能的因素有哪些，才能对症下药</strong>。对于一个游戏来说，它主要需要使用<strong>两种计算资源：CPU 和 GPU</strong>。它们会互相合作，来让我们的游戏可以在<strong>预期的帧率和分辨率</strong>下工作。</p>
+<p>其中，<strong>CPU 主要负责保证帧率，GPU 主要负责分辨率相关的一些处理。</strong></p>
+</blockquote>
+<p><strong>这两句话是整章的"总纲"，我把它掰开：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>CPU</th>
+<th>GPU</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>管什么</strong></td>
+<td><strong>每帧"发多少命令"</strong></td>
+<td><strong>每个像素"算多少东西"</strong></td>
+</tr>
+<tr>
+<td><strong>瓶颈表现</strong></td>
+<td><strong>帧率上不去</strong>（画面卡顿、但分辨率正常）</td>
+<td><strong>分辨率上不去</strong>（一降分辨率就流畅）</td>
+</tr>
+<tr>
+<td><strong>优化手段</strong></td>
+<td><strong>减少 draw call、减少脚本/物理</strong></td>
+<td><strong>减少顶点、减少片元、降低复杂度</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>这是一个"三秒钟诊断法"：</strong><br>
+<strong>① 把分辨率降到 1/4，如果帧率没变 → 瓶颈在 CPU</strong>（像素少了，GPU 轻松了，但还是卡 → 说明是 CPU 在拖）；<br>
+<strong>② 降分辨率立刻流畅 → 瓶颈在 GPU</strong>（像素是罪魁）。</p>
+<p><strong>这个判断决定了你接下来该优化哪边。</strong> <strong>优化错了方向，做多少都白费。</strong></p>
+</blockquote>
+<h3>作者的三分类表</h3>
+<blockquote>
+<p>据此，我们可以把造成游戏性能瓶颈的主要原因分成以下几个方面。</p>
+<p><strong>（1）CPU。</strong><br>
+- 过多的 draw call。<br>
+- 复杂的脚本或者物理模拟。</p>
+<p><strong>（2）GPU。</strong><br>
+- <strong>顶点处理。</strong><br>
+  - 过多的顶点。<br>
+  - 过多的逐顶点计算。<br>
+- <strong>片元处理。</strong><br>
+  - <strong>过多的片元</strong>（既可能是由于分辨率造成的，也可能是由于 <strong>overdraw</strong> 造成的）。<br>
+  - <strong>过多的逐片元计算</strong>。</p>
+<p><strong>（3）带宽。</strong><br>
+- 使用了<strong>尺寸很大且未压缩的纹理</strong>。<br>
+- <strong>分辨率过高的帧缓存</strong>。</p>
+</blockquote>
+<p><strong>这张表有个很漂亮的对称结构，值得单独说：</strong></p>
+<pre><code>顶点处理：过多的顶点   ← 数量
+          过多的逐顶点计算 ← 每个的复杂度
+
+片元处理：过多的片元   ← 数量
+          过多的逐片元计算 ← 每个的复杂度
+</code></pre>
+<blockquote>
+<p>🔥 <strong>"数量"和"复杂度"是两个完全独立的维度。</strong> <strong>优化永远是这两条路："少画一点"或者"每个便宜一点"。</strong></p>
+<p><strong>而这两条路的代价完全不同</strong>：<br>
+- <strong>"少画一点"</strong> → 需要<strong>美术改模型/改特效</strong>（贵、慢，但省得最多）；<br>
+- <strong>"每个便宜一点"</strong> → 需要<strong>程序改 Shader</strong>（快、便宜，但省得有限）。</p>
+<p>📌 <strong>所以真正的优化顺序是：先"少画"（美术），再"便宜"（程序）。</strong> <strong>反过来做，你会花大量时间把 Shader 压到极限，然后发现还是卡 —— 因为东西本来就太多了。</strong></p>
+</blockquote>
+<h3>"过多片元"的两个来源，含义完全不同</h3>
+<p>作者那句括号很重要：<strong>"既可能是由于分辨率造成的，也可能是由于 overdraw 造成的"</strong>。</p>
+<ul>
+<li><strong>分辨率造成的</strong>：<code>1920×1080</code> 就是 200 万个像素，<strong>每个像素都要跑一次片元着色器</strong>。<strong>降分辨率能救</strong>；</li>
+<li><strong>overdraw 造成的</strong>：<strong>同一个像素被画了 5 次</strong>（10 层半透明）。<strong>降分辨率救不了</strong>（因为每层都还在），<strong>只能"少画几层"</strong>。</li>
+</ul>
+<blockquote>
+<p>🎯 <strong>这两个"过多"要分开治。</strong> <strong>降分辨率是"治数量"，减 overdraw 是"治重复"。</strong> <strong>很多人一味降分辨率，结果发现"已经 480p 了还卡"—— 那就是 overdraw，不是数量。</strong></p>
+</blockquote>
+<hr>
+<h2>五、draw call 为什么贵？——"CPU 的工作量"，不是"GPU 的工作量"</h2>
+<blockquote>
+<p>对于 CPU 来说，限制它的<strong>主要是每一帧中 draw call 的数目</strong>。我们曾在 <strong>2.2 节和 2.4.3 节</strong>中介绍过 draw call 的相关概念和原理。</p>
+</blockquote>
+<p><strong>作者用一段很奇怪、但很生动的话解释 draw call：</strong></p>
+<blockquote>
+<p>简单来说，就是 <strong>CPU 在每次通知 GPU 进行渲染之前，都需要提前准备好顶点数据（如位置、法线、颜色、纹理坐标等），然后调用一系列 API 把它们放到 GPU 可以访问到的指定位置</strong>，最后，<strong>调用一个绘制命令，来告诉 GPU，"嘿，我把东西都准备好了，你赶紧出来干活（渲染）吧！"</strong>。而<strong>调用绘制命令的时候，就会产生一个 draw call</strong>。</p>
+<p><strong>过多的 draw call 会造成 CPU 的性能瓶颈</strong>，这是因为<strong>每次调用 draw call 时，CPU 往往都需要改变很多渲染状态的设置，而这些操作是非常耗时的</strong>。如果一帧中需要的 draw call 数目过多的话，就会导致 <strong>CPU 把大部分时间都花费在提交 draw call 的工作上面了</strong>。</p>
+</blockquote>
+<p><strong>这段话的重点，很多人第一次读会读错：</strong></p>
+<blockquote>
+<p>⚠️ <strong>draw call 贵，不是因为"GPU 每次只画一点东西"。</strong> <strong>是因为"CPU 每次都要做一整套准备工作，其中'改渲染状态'特别贵"。</strong></p>
+</blockquote>
+<p><strong>"改渲染状态"是什么意思？</strong> 比如：</p>
+<ul>
+<li>换一张纹理（<code>SetTexture</code>）；</li>
+<li>换一个 Shader（<code>SetPass</code>）；</li>
+<li>开关混合、开关深度写入、改裁剪模式……</li>
+</ul>
+<p><strong>每一次改变，驱动都要"验证一遍 + 重新配置硬件"。</strong> <strong>这是 CPU 侧的工作，而且它和"要画多少三角形"完全无关。</strong></p>
+<p><strong>所以：一万个三角形画一次，比一个三角形画一万次快得多。</strong></p>
+<blockquote>
+<p>🔥 <strong>这就是"批处理（batching）"存在的全部理由：把多个物体合并成"一次提交"。</strong> <strong>第 16.4 节要讲的 <code>Static Batching</code> / <code>Dynamic Batching</code> / <code>GPU Instancing</code>，本质都是这一件事。</strong></p>
+<p>📌 <strong>顺便说：这也是为什么"合并网格（combine meshes）"、"图集（atlas）"、"减少材质数量"能提速</strong> —— <strong>它们都在减少"状态切换"的次数。</strong> <strong>图集尤其典型：把 100 张图打进一张，100 次 draw call 变 1 次（前提是其他状态也一致）。</strong></p>
+</blockquote>
+<p><strong>作者也很诚实地划了界线：</strong></p>
+<blockquote>
+<p>当然，其他原因也可能造成 CPU 瓶颈，例如<strong>物理、布料模拟、蒙皮、粒子模拟</strong>等，这些都是计算量很大的操作，但由于<strong>本书主要讨论 Shader 方面的相关技术，因此，这些内容不在本书的讨论范围内</strong>。</p>
+</blockquote>
+<p><strong>"不在讨论范围内"</strong> —— 这个界限划得很清楚。<strong>这本书讲的是"渲染优化"，不是"游戏优化大全"。</strong></p>
+<h3>GPU 那边：一句话</h3>
+<blockquote>
+<p>而对于 GPU 来说，它负责<strong>整个渲染流水线</strong>。它从<strong>处理 CPU 传递过来的模型数据</strong>开始，进行<strong>顶点着色器、片元着色器</strong>等一系列工作，最后<strong>输出屏幕上的每个像素</strong>。因此，GPU 的性能瓶颈和<strong>需要处理的顶点数目、屏幕分辨率、显存</strong>等因素有关。而相关的优化策略可以从<strong>减少处理的数据规模</strong>（包括顶点数目和片元数目）、<strong>减少运算复杂度</strong>等方面入手。</p>
+</blockquote>
+<p><strong>又是那两条路："减少规模 / 减少复杂度"。</strong></p>
+<hr>
+<h2>六、那张表就是本章的目录</h2>
+<blockquote>
+<p>在了解了上面基本的内容后，本章后续章节会涉及的优化技术有。</p>
+<p><strong>（1）CPU 优化。</strong><br>
+- <strong>使用批处理技术减少 draw call 数目。</strong></p>
+<p><strong>（2）GPU 优化。</strong><br>
+- <strong>减少需要处理的顶点数目。</strong><br>
+  - <strong>优化几何体。</strong><br>
+  - <strong>使用模型的 LOD（Level of Detail）技术。</strong><br>
+  - <strong>使用遮挡剔除（Occlusion Culling）技术。</strong><br>
+- <strong>减少需要处理的片元数目。</strong><br>
+  - <strong>控制绘制顺序。</strong><br>
+  - <strong>警惕透明物体。</strong><br>
+  - <strong>减少实时光照。</strong><br>
+- <strong>减少计算复杂度。</strong><br>
+  - <strong>使用 Shader 的 LOD（Level of Detail）技术。</strong><br>
+  - <strong>代码方面的优化。</strong></p>
+<p><strong>（3）节省内存带宽。</strong><br>
+- <strong>减少纹理大小。</strong><br>
+- <strong>利用分辨率缩放。</strong></p>
+</blockquote>
+<p><strong>这张清单，就是第 16 章后面几节的目录：</strong></p>
+<table>
+<thead>
+<tr>
+<th>清单里的</th>
+<th>对应小节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>批处理减少 draw call</td>
+<td><strong>16.4 批处理（静态/动态/GPU Instancing）</strong></td>
+</tr>
+<tr>
+<td>模型 LOD</td>
+<td><strong>16.5 LOD 技术</strong></td>
+</tr>
+<tr>
+<td>遮挡剔除</td>
+<td><strong>16.6 遮挡剔除</strong></td>
+</tr>
+<tr>
+<td>控制绘制顺序 / 警惕透明 / 减少实时光照 / Shader LOD / 代码优化 / 纹理 / 分辨率</td>
+<td><strong>16.7 其他优化技术</strong></td>
+</tr>
+<tr>
+<td>怎么知道瓶颈在哪</td>
+<td><strong>16.3 渲染分析工具</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>作者先给"地图"（16.2），再给"路线"（16.4~16.7），中间插一个"仪器"（16.3）。</strong> <strong>这个结构很值得学：</strong> <strong>先告诉你"性能有哪几类问题"，再告诉你怎么测量，最后逐条给方案。</strong> <strong>比起"上来就教批处理"，这个顺序让人知道"我为什么要学这个"。</strong></p>
+</blockquote>
+<p><strong>而且他最后一句把"仪器"的位置说清了：</strong></p>
+<blockquote>
+<p><strong>在开始优化之前，我们首先需要知道是哪个步骤造成了性能瓶颈。而这可以利用 Unity 提供的一些渲染分析工具来实现。</strong></p>
+<p>⚠️ <strong>"在开始优化之前"—— 这就是第一节 Jackson 那句话的落地。</strong> <strong>不要优化，直到你知道瓶颈在哪。</strong> <strong>16.3 的 Rendering Statistics / Profiler / Frame Debugger 就是"知道"的工具。</strong></p>
+<p>📌 <strong>这句话也解释了本章的顺序</strong>：<strong>16.1 讲"硬件为什么不同"（背景）→ 16.2 讲"瓶颈有几类"（地图）→ 16.3 讲"怎么测量"（仪器）→ 16.4 才动手。</strong> <strong>四节铺垫，才到技术。</strong> <strong>这个节奏是对的，但很多人会直接跳到 16.4。</strong></p>
+</blockquote>
+<hr>
+<h2>七、带宽：移动端真正的"电"</h2>
+<p><strong>16.2 把"带宽"单列成第三类，这在 PC 优化教程里很少见 —— 这正说明它是移动端的核心问题。</strong></p>
+<blockquote>
+<p><strong>（3）带宽。</strong><br>
+- 使用了<strong>尺寸很大且未压缩的纹理</strong>。<br>
+- <strong>分辨率过高的帧缓存</strong>。</p>
+</blockquote>
+<p><strong>为什么"未压缩纹理"是带宽问题？</strong> 因为每次采样，GPU 都要<strong>从显存把纹素搬到芯片里</strong>：</p>
+<ul>
+<li>一张 <code>2048×2048</code> 的 <code>RGBA8</code> 未压缩纹理 = <strong>16 MB</strong>；</li>
+<li>同样的图用 <code>ASTC 4×4</code> 压缩 = <strong>约 4 MB</strong>；</li>
+<li><strong>每次采样都要搬，几百万像素 × 几十次采样 → 几 GB 的搬运量</strong>。</li>
+</ul>
+<p><strong>而移动端的显存带宽只有 PC 的几十分之一。</strong> <strong>所以"压缩纹理"在移动端不是"可选的优化"，是"必须的默认"。</strong></p>
+<blockquote>
+<p>🔥 <strong>PC 开发者最容易忽略的维度就是"带宽"。</strong> 因为在 PC 上，<code>4K</code> 未压缩纹理随便用，多读几次没人管；<strong>在手机上，每一次显存读写都在吃电池。</strong></p>
+<p>🎯 <strong>所以移动端优化的三个维度，其实是"算力、带宽、电量"</strong> —— <strong>而这三样在物理上是同一件事</strong>（省算力常常也省带宽，省带宽常常也省电）。<strong>这就是为什么 TBDR 那个"片上缓存"的设计如此重要：它同时省了三样。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>第 16 章是全书唯一"不讲效果、只讲速度"的章节</strong> —— <strong>前面 15 章问"能不能做出来"，这一章问"能不能在手机上跑起来"。</strong> <strong>而答案往往不在 Shader 里。</strong></li>
+<li>📌 <strong>Jackson 那句"不要优化"和作者的反驳不矛盾</strong>：<strong>Jackson 反对"没测量就动手"，作者要求"从头把优化当设计的一部分"。</strong> <strong>合起来：微观优化可以晚做，宏观决策（要不要这个效果、用哪条渲染路径）不能晚做。</strong></li>
+<li>🔥 <strong>"等到项目完成时才发现游戏跑不动"</strong> —— <strong>这是移动开发最痛的记忆</strong>（PC 上 300 帧、手机上 12 帧）。<strong>所以"一开始就考虑"不是洁癖，是幸存条件。</strong></li>
+<li>🎯 <strong>性能不是"代码问题"，是"产品决策问题"</strong> —— <strong>一个全屏 bloom、一层半透明烟雾、一张 4K 未压缩贴图，能吃掉三个月的优化成果。</strong> <strong>作者明确把"避免全屏特效/复杂 Shader/透明 overdraw"写成"美术的权衡"。</strong></li>
+<li>🎯🔥 <strong>"移动 GPU 专注于更小的带宽"是理解一切的钥匙</strong> —— <strong>它不是"性能差的 PC"，它是"为了省电重新设计的另一个东西"。</strong> <strong>用 PC 直觉优化移动端，经常越优化越慢。</strong></li>
+<li><strong>三种架构一张表</strong>：<strong>PowerVR = TBDR（瓦片 + 真延迟，省算力 + 带宽）</strong>；<strong>Adreno/Mali = Early-Z（着色前剔除，主要省算力）</strong>；<strong>Tegra = 传统（overdraw 直接成瓶颈）</strong>。</li>
+<li>⚠️ <strong>书里笔误：<code>TBDR</code> 写成 <code>Tiled-based Deferred Rendering</code>，标准是 <code>Tile-Based Deferred Rendering</code></strong>（<code>Tile</code> 不加 <code>d</code>）。</li>
+<li>🔥🔥 <strong>"分块"为什么省带宽</strong>：<strong>PC 是"画一个三角形 → 读写显存帧缓存 → 再画下一个"</strong>（一个像素被画 5 次 = 显存读写 5 次）；<strong>TBDR 是"一小块的所有像素放片上缓存（几 MB、极快极省电）、这块的所有三角形都在片上画完、最后一次性倒回显存"</strong>（5 次变 1 次）。<strong>省下的就是带宽 = 电 = 发热。</strong></li>
+<li>🔥 <strong>"延迟"指"把片元着色推迟到最后"</strong> —— <strong>所有几何先提交完，硬件知道"这一块里哪些像素最终可见"，只对可见的跑着色器。</strong> <strong>理想状态是"零 overdraw"</strong>（画 10 层重叠的墙，只有最前那层跑片元着色器）。</li>
+<li>⚠️🔥 <strong>跨章节的代价（书里没讲，我补的）：<code>clip</code>/<code>discard</code> 会"打破" TBDR 的 HSR</strong> —— <strong>因为"这个像素存不存在"必须等片元着色器跑完才知道，硬件没法提前剔除</strong>。<strong>所以第 27 段（8.2 透明度测试）和第 63 段（15.1 消融）在 PowerVR 上会暴露 overdraw。</strong> <strong>"这类代价只有同时懂效果和架构才看得出来。"</strong></li>
+<li>🔥 <strong>透明物体（第 8 章）是移动端头号杀手</strong> —— <strong>必须"从后到前"画、通常不写深度 → 深度测试帮不上忙 → 每层都要真画 → overdraw 翻倍</strong>；<strong>而且 TBDR 也救不了</strong>（最终颜色取决于所有层的叠加，不能只留最前层）。<strong>透明是"架构免疫"的开销。</strong></li>
+<li>📌 <strong>三条实践铁律</strong>：<strong>能不用半透明就不用；透明面积要小；别叠多层</strong>（粒子叠 10 层是移动端经典灾难）。</li>
+<li>🎯 <strong>"同一份 Shader 在不同芯片上贵的地方不同"</strong>：<strong>PowerVR 怕 <code>discard</code> 和宽泛 <code>if</code></strong>；<strong>Adreno/Mali 的 Early-Z 依赖"先不透明后透明 + 从前到后排序"</strong>；<strong>Tegra 见半透明就翻倍</strong>。<strong>"优化"不是"把 Shader 写短"，是"避开目标机型的痛处"。</strong></li>
+<li>📌 <strong>时代注脚</strong>：<strong>2016 年 PowerVR 还在 iPhone（后来 Apple 自研）、Tegra 还在做手机（后来转 Switch/车载）</strong>；<strong>今天 Mali / Adreno / Apple GPU 为主，而它们几乎都是"基于瓦片"</strong> → <strong>"避免破坏 HSR、警惕 overdraw"今天比 2016 年更重要。</strong></li>
+<li>📌 <strong>"针对不同芯片发不同版本"的现代版</strong> = <strong>质量分级 + Shader 变体（<code>multi_compile</code>）+ 运行时检测 GPU</strong>；<strong>但"Android 碎片化比 iOS 严重"十年没变。</strong></li>
+<li>🎯🔥 <strong>16.2 的总纲是两句话：CPU 保帧率，GPU 保分辨率。</strong> <strong>于是有"三秒诊断法"：降分辨率到 1/4，帧率没变 → 瓶颈在 CPU；立刻流畅 → 瓶颈在 GPU。</strong> <strong>判断错了方向，优化多少都白费。</strong></li>
+<li>🎯🔥 <strong>三分类表（CPU / GPU / 带宽）有个漂亮对称</strong>：<strong>顶点处理 = 过多顶点（数量）+ 过多逐顶点计算（复杂度）</strong>；<strong>片元处理 = 过多片元（数量）+ 过多逐片元计算（复杂度）</strong>。<strong>"数量"和"复杂度"是两个独立维度 —— 优化永远是"少画一点"或"每个便宜一点"。</strong></li>
+<li>📌 <strong>顺序：先"少画"（美术改模型/特效，贵但省得多），再"便宜"（程序改 Shader，快但省得少）。</strong> <strong>反过来做，你会把 Shader 压到极限，然后发现还是卡。</strong></li>
+<li>⚠️ <strong>"过多片元"的两个来源要分开治</strong>：<strong>分辨率造成的（降分辨率能救）</strong> vs <strong>overdraw 造成的（降分辨率救不了，只能少叠几层）</strong>。<strong>"已经 480p 还卡" = overdraw，不是数量。</strong></li>
+<li>🔥🔥 <strong>draw call 贵，不是"GPU 每次画得少"，是"CPU 每次要做一整套准备，其中'改渲染状态'特别贵"</strong> —— <strong>换纹理 / 换 Shader / 开关混合，驱动都要"验证 + 重配硬件"，这是 CPU 侧开销，和三角形数量无关。</strong> <strong>所以"一万个三角形画一次"远快于"一个三角形画一万次"。</strong></li>
+<li>🎯 <strong>这就是批处理存在的全部理由</strong>：<strong>Static / Dynamic Batching、GPU Instancing，本质都是"把多次提交合并成一次"。</strong> <strong>这也是"合并网格、图集、减少材质数量"能提速的原因 —— 都在减少"状态切换"。</strong></li>
+<li>📌 <strong>作者诚实划界</strong>：<strong>物理、布料、蒙皮、粒子仿真也是 CPU 大头，但"不在本书讨论范围"</strong> —— <strong>这本书讲"渲染优化"，不是"游戏优化大全"。</strong></li>
+<li>🎯🔥 <strong>16.2 那张清单就是本章目录</strong>：<strong>批处理（16.4）→ LOD（16.5）→ 遮挡剔除（16.6）→ 其他（16.7）</strong>，中间插一个<strong>"仪器"16.3</strong>。<strong>"先给地图、再给仪器、最后给路线" —— 比起"上来就教批处理"，这个顺序让人知道"我为什么要学这个"。</strong></li>
+<li>🔥 <strong>"在开始优化之前，先知道瓶颈在哪"</strong> —— <strong>这就是 Jackson 那句话的落地</strong>：<strong>不要优化，直到你知道瓶颈在哪。</strong> <strong>16.3 的 Rendering Statistics / Profiler / Frame Debugger 就是"知道"的工具。</strong></li>
+<li>🎯 <strong>带宽为什么被单列成第三类</strong>：<strong>PC 教程很少讲，因为 PC 带宽富裕；移动端带宽是"电"。</strong> <strong>一张 <code>2048²</code> 的 <code>RGBA8</code> 未压缩 = 16 MB，<code>ASTC 4×4</code> 压缩 ≈ 4 MB</strong>，<strong>每次采样都要搬，几百万像素 × 几十次采样 = 几 GB 搬运量。</strong> <strong>所以"压缩纹理"在移动端不是可选优化，是默认。</strong></li>
+<li>🎯 <strong>移动端优化的三个维度其实是"算力、带宽、电量"，而这三样在物理上是同一件事</strong> —— <strong>这就是 TBDR 那个"片上缓存"设计如此重要的原因：它同时省了三样。</strong></li>
+<li><strong>下一段（16.3 渲染分析工具）预告</strong>：<strong>Rendering Statistics 窗口（FPS / Batches / Saved by batching / Tris / Verts / SetPass）</strong>、<strong>Profiler</strong>、<strong>Frame Debugger（逐 DrawCall 回放）</strong> —— <strong>"Batches 和 SetPass"这两个数字，直接对应本节讲的"draw call 贵在哪"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_65.html" rel="noopener noreferrer">上一篇：用噪声扰动全局雾效</a>　·　<a href="posts-draft_unity_shader_67.html" rel="noopener noreferrer">下一篇：用 Unity 分析工具定位渲染开销</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_67.html">‹ <!-- -->Unity Shader 入门精要 · 67｜用 Unity 分析工具定位渲染开销</a><a href="posts-draft_unity_shader_65.html">Unity Shader 入门精要 · 65｜用噪声扰动全局雾效<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

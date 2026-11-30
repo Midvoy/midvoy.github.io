@@ -1,0 +1,354 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 52｜可分离的高斯模糊与脚本优化 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_52"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 52｜可分离的高斯模糊与脚本优化</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 52 段 · 原书第 12 章《屏幕后处理效果》</p>
+<h2>12.3 收尾：作者自己承认了那个"脏"</h2>
+<blockquote>
+<p>（6）当然，我们也关闭了该 Shader 的 Fallback：</p>
+</blockquote>
+<pre><code class="language-hlsl">Fallback Off
+</code></pre>
+<blockquote>
+<p>完成后返回编辑器，并把 Chapter12-EdgeDetection 拖曳到摄像机的 EdgeDetection.cs 脚本中的 edgeDetectShader 参数中。当然，我们可以在 EdgeDetection.cs 的脚本面板中将 edgeDetectShader 参数的默认值设置为 Chapter12-EdgeDetection，这样就不需要以后每次使用时都手动拖曳了。图 12.6 显示了 edgeOnly 参数为 1 时对应的屏幕效果。</p>
+<p><strong>需要注意的是，本节实现的边缘检测仅仅利用了屏幕颜色信息，而在实际应用中，物体的纹理、阴影等信息均会影响边缘检测的结果，使得结果包含许多非预期的描边。</strong><br>
+<strong>为了得到更加准确的边缘信息，我们往往会在屏幕的深度纹理和法线纹理上进行边缘检测。我们将会在 13.4 节中实现这种方法。</strong></p>
+</blockquote>
+<p>📌 <strong>这段话印证了我上一段说的那个"局限"——而且作者说得很坦诚</strong>：</p>
+<blockquote>
+<p><strong>"仅仅利用屏幕颜色信息"</strong> → <strong>所以"纹理、阴影"都会造成"非预期描边"。</strong><br>
+<strong>解法</strong> → <strong>"在深度纹理和法线纹理上做边缘检测"</strong>（<strong>13.4 节</strong>）。<br>
+📌 <strong>为什么"深度/法线"能解决？</strong><br>
+<strong>深度突变</strong> → <strong>"这里有前后两层东西"</strong> → <strong>一定是物体边界。</strong><br>
+<strong>法线突变</strong> → <strong>"这里表面转折了"</strong> → <strong>是物体的结构边（比如立方体的棱）。</strong><br>
+🎯 <strong>而"花瓣上的纹路"既没有深度突变、也没有法线突变</strong>（<strong>它只是"贴图上颜色不同"</strong>）→ <strong>自然就被放过。</strong><br>
+🎯 <strong>一句话</strong>：<strong>"颜色边"是"看起来的边"，"深度/法线边"是"几何上的边"。</strong> <strong>要描轮廓，就得看几何。</strong></p>
+</blockquote>
+<hr>
+<h2>12.4 高斯模糊</h2>
+<blockquote>
+<p>在 12.3 节中，我们学习了卷积的概念，并利用卷积实现了一个简单的边缘检测效果。<strong>在本节中，我们将学习卷积的另一个常见应用——高斯模糊。</strong><br>
+<strong>模糊的实现有很多方法，例如均值模糊和中值模糊。</strong><br>
+<strong>均值模糊同样使用了卷积操作，它使用的卷积核中的各个元素值都相等，且相加等于 1</strong>，也就是说，<strong>卷积后得到的像素值是其邻域内各个像素值的平均值。</strong><br>
+<strong>而中值模糊则是选择邻域内对所有像素排序后的中值替换掉原颜色。</strong><br>
+<strong>一个更高级的模糊方法是高斯模糊。</strong> 在学习完本节后，我们可以得到类似图 12.7 中的效果。</p>
+</blockquote>
+<p>📌 <strong>三种模糊的区别，我用一个具体场景讲清楚（比如"图里有一个亮点，周围是暗的"）</strong>：</p>
+<blockquote>
+<p><strong>均值模糊</strong>：<strong>"把周围的暗值平均进来"</strong> → <strong>亮点被"摊平"</strong>，<strong>但同时"边缘会拖出一圈均匀的灰"</strong>。<br>
+<strong>中值模糊</strong>：<strong>"取周围 9 个值的中位数"</strong> → <strong>如果是"椒盐噪点（孤立的黑点白点）"，直接就被"投票"投掉了</strong> —— <strong>它最擅长"去噪"，但"模糊效果"看起来有点"块状"。</strong><br>
+<strong>高斯模糊</strong>：<strong>"周围的权重按'离得多近'来分配"</strong> → <strong>近的权重大、远的权重小</strong> → <strong>过渡"柔和、自然"</strong>，<strong>没有"均值那种生硬的方块感"。</strong><br>
+🎯 <strong>一句话</strong>：<strong>均值是"一视同仁"，中值是"投票",高斯是"按距离偏心"。</strong> <strong>"偏心"才像真实的光学模糊</strong>（<strong>真实镜头的光斑就是中间亮、边缘弱</strong>）。</p>
+</blockquote>
+<h3>12.4.1 高斯滤波：那个公式和"可分离"</h3>
+<blockquote>
+<p><strong>高斯模糊同样利用了卷积计算，它使用的卷积核名为高斯核。高斯核是一个正方形大小的滤波核，其中每个元素的计算都是基于下面的高斯方程：</strong></p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>G</mi><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><msup><mi>σ</mi><mn>2</mn></msup></mrow></mfrac><msup><mi>e</mi><mrow><mo>−</mo><mfrac><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>y</mi><mn>2</mn></msup></mrow><mrow><mn>2</mn><msup><mi>σ</mi><mn>2</mn></msup></mrow></mfrac></mrow></msup></mrow><annotation encoding="application/x-tex">G(x,y) = \frac{1}{2\pi\sigma^2} e^{-\frac{x^2+y^2}{2\sigma^2}}</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>其中，<strong>σ 是标准方差（一般取值为 1）</strong>，<strong>x 和 y 分别对应了当前位置到卷积核中心的整数距离。</strong><br>
+<strong>要构建一个高斯核，我们只需要计算高斯核中各个位置对应的高斯值。</strong><br>
+<strong>为了保证滤波后的图像不会变暗，我们需要对高斯核中的权重进行归一化，即让每个权重除以所有权的和，这样可以保证所有权的和为 1。</strong><br>
+<strong>因此，高斯函数中 e 前面的系数实际不会对结果有任何影响。</strong> 图 12.8 显示了一个标准方差为 1 的 5×5 大小的高斯核。<br>
+<strong>高斯方程很好地模拟了邻域每个像素对当前处理像素的影响程度——距离越近，影响越大。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个公式看起来吓人，但它的"形状"其实特别好懂，我用三句话说完</strong>：</p>
+<blockquote>
+<p><strong><code>e^{-(x²+y²)/(2σ²)}</code></strong> —— <strong>这是一个"钟形曲线（正态分布）"</strong>：<strong>中心（x=y=0）时取最大值 1</strong>，<strong>越往外越小，往外远了就接近 0。</strong><br>
+<strong><code>σ</code>（标准差）决定"钟形有多胖"</strong> —— <strong>σ 大 → 钟形宽 → 模糊范围大</strong>；<strong>σ 小 → 钟形窄 → 只有紧邻的几个像素有影响。</strong><br>
+<strong>前面那个 <code>1/(2πσ²)</code> 是"归一化常数"</strong> —— <strong>但正如书里说的，因为你后面还要"除以权重总和"，这个系数会被</strong>约掉<strong>，所以它对结果毫无影响。</strong><br>
+📌 <strong>所以"高斯模糊"用大白话说就是</strong>：<strong>"按'离我多远'来分配权重，近的重、远的轻，而且衰减得像钟形曲线一样自然。"</strong></p>
+</blockquote>
+<p>⚠️ <strong>"归一化"这件事，是"模糊不变暗"的唯一原因</strong>：</p>
+<blockquote>
+<p><strong>如果权重总和是 1</strong> → <strong>"平均"后的亮度 = 原来的亮度</strong> → <strong>不发暗、不发亮</strong> ✅<br>
+<strong>如果忘了归一化</strong>（<strong>比如直接用 <code>e</code> 的值，<code>5×5</code> 时总和约 1.6</strong>）→ <strong>整屏变亮 1.6 倍</strong> → <strong>过曝。</strong><br>
+📌 <strong>这和 12.3 那个"均值核必须 1/9"是同一条规矩</strong> —— <strong>卷积核的权重和必须等于 1（除非你要的就是"提亮"）。</strong><br>
+🎯 <strong>而且"归一化"还有个隐藏好处</strong>：<strong>它让"σ 的取值"和"亮度"解耦</strong> —— <strong>你可以随便调 σ 改模糊程度，画面对亮度不变。</strong> <strong>这就是"数学上的常数项"的实用价值。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>然后是本节最重要的一句话——"可分离性（separability）"，这是整个高斯模糊能跑得动的根本原因</strong>：</p>
+<blockquote>
+<p><strong>高斯核的维数越高，模糊程度越大。使用一个 N×N 的高斯核对图像进行卷积滤波，就需要 N×N×W×H（W 和 H 分别是图像的宽和高）次纹理采样。</strong><br>
+<strong>当 N 的大小不断增加时，采样次数会变得非常巨大。</strong><br>
+<strong>幸运的是，我们可以把这个二维高斯函数拆分成两个一维函数。也就是说，我们可以使用两个一维的高斯核（图 12.8 中的右图）先后对图像进行滤波，它们得到的结果和直接使用二维高斯核是一样的，但采样次数只需要 2×N×W×H。</strong><br>
+<strong>我们可以进一步观察到，两个一维高斯核中包含了很多重复的权重。对于一个大小为 5 的一维高斯核，我们实际只需要记录 3 个权重值即可。</strong></p>
+</blockquote>
+<p>📌 <strong>把"采样次数"摊开算一遍，你就知道这个优化有多猛</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>核大小</th>
+<th><strong>二维直接算</strong>（<code>N×N×W×H</code>）</th>
+<th><strong>拆成两个一维</strong>（<code>2×N×W×H</code>）</th>
+<th><strong>省了多少</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>5×5</strong></td>
+<td><strong>25 次/像素</strong></td>
+<td><strong>10 次/像素</strong></td>
+<td><strong>2.5 倍</strong></td>
+</tr>
+<tr>
+<td><strong>9×9</strong></td>
+<td><strong>81 次/像素</strong></td>
+<td><strong>18 次/像素</strong></td>
+<td><strong>4.5 倍</strong></td>
+</tr>
+<tr>
+<td><strong>21×21</strong></td>
+<td><strong>441 次/像素</strong></td>
+<td><strong>42 次/像素</strong></td>
+<td><strong>10.5 倍</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>所以"核越大，可分离性赚得越多"</strong> —— <strong>这就是为什么"大范围模糊"几乎从不直接算二维核。</strong><br>
+🎯 <strong>而"一维核还对称、只需记 3 个权重"（5 元素时），</strong> <strong>还能再省一次</strong>：<strong>采 3 个点（中心 + 左边 2 个 + 右边 2 个），</strong> <strong>右边那 2 个用同一个权重</strong> → <strong>5 元素的核只用 3 次采样</strong>（<strong>这就是很多"高性能模糊"代码里那个"只采 3 次"的来源</strong>）。<br>
+⚠️ <strong>但代价是"你得手写那三个权重"</strong> —— <strong>书里为了方便理解，还是老老实实采 5 次（<code>for</code> 循环遍历一维核）。</strong></p>
+</blockquote>
+<p><strong>图 12.8 的数值，值得记一下</strong>（<strong>σ=1 的 5 元素一维核</strong>）：</p>
+<blockquote>
+<p><strong><code>0.0545, 0.2442, 0.4026, 0.2442, 0.0545</code></strong> —— <strong>加起来约等于 1</strong>（<strong>0.0545×2 + 0.2442×2 + 0.4026 ≈ 1.0000</strong>）。<br>
+📌 <strong>看这几个数字的"性格"</strong>：<strong>中心 0.4026（占 40%）</strong>，<strong>紧邻 0.2442（各占 24%）</strong>，<strong>再外面 0.0545（各占 5.5%）</strong> —— <strong>"近的重、远的轻"一目了然。</strong><br>
+🎯 <strong>对比一下"均值核"</strong>（<strong>每个 0.2</strong>）—— <strong>均值核是"完全平的"，所以它模糊出来的边会"发方"</strong>；<strong>高斯核是"中间鼓起来"，所以过渡"柔"。</strong> <strong>这就是"为什么高斯比均值好看"的数学原因。</strong></p>
+<p>在本节，我们将会使用上述 <strong>5×5 的高斯核</strong>对原图像进行高斯模糊。<strong>我们将先后调用两个 Pass，第一个 Pass 将会使用竖直方向的一维高斯核对图像进行滤波，第二个 Pass 再使用水平方向的一维高斯核对图像进行滤波，得到最终的目标图像。</strong><br>
+<strong>在实现中，我们还将利用图像缩放来进一步提高性能，并通过调整高斯滤波的应用次数来控制模糊程度（次数越多，图像越模糊）。</strong></p>
+</blockquote>
+<p>📌 <strong>"先竖后横"——这两步的</strong>顺序<strong>可以换，但</strong>不能"只做一步"**：</p>
+<blockquote>
+<p><strong>只做竖直</strong> → <strong>横向仍然是清晰的</strong> → <strong>出现"竖向拉丝"的涂抹感。</strong><br>
+<strong>只做水平</strong> → <strong>竖向清晰</strong> → <strong>"横向拉丝"。</strong><br>
+<strong>先竖后横 / 先横后竖</strong> → <strong>结果理论上一样</strong>（<strong>因为两个一维卷积可交换</strong>），<strong>实践中可能因为"中间 RT 的精度"有细微差异。</strong><br>
+🎯 <strong>书里选"先竖后横"，其实没什么特别原因</strong> —— <strong>重要的是"两个都要做"。</strong></p>
+</blockquote>
+<h3>12.4.2 实现（脚本的三个版本）</h3>
+<blockquote>
+<p>为此，我们需要进行如下准备工作。<br>
+（1）新建场景 <strong>Scene_12_4</strong>，去掉天空盒子。<br>
+（2）把 <strong>Sakura1.jpg</strong>（<strong>Sprite 类型</strong>）拖到场景，填充整个场景。<br>
+（3）新建脚本 <strong>GaussianBlur.cs</strong>，<strong>拖曳到摄像机上</strong>。<br>
+（4）新建 Shader <strong>Chapter12-GaussianBlur</strong>。</p>
+<p>（3）在脚本中，我们还提供了调整高斯模糊迭代次数、模糊范围和缩放系数的参数：</p>
+</blockquote>
+<pre><code class="language-csharp">// Blur iterations - larger number means more blur.
+[Range(0, 4)]
+public int iterations = 3;
+
+// Blur spread for each iteration - larger value means more blur
+[Range(0.2f, 3.0f)]
+public float blurSpread = 0.6f;
+
+[Range(1, 8)]
+public int downSample = 2;
+</code></pre>
+<blockquote>
+<p><strong>blurSpread 和 downSample 都是出于性能的考虑。</strong><br>
+<strong>在高斯核维数不变的情况下，_BlurSize 越大，模糊程度越高，但采样数却不会受到影响。</strong><br>
+<strong>但过大的 _BlurSize 值会造成虚影，这可能是并不希望的。</strong><br>
+<strong>而 downSample 越大，需要处理的像素数越少，同时也能进一步提高模糊程度，但过大的 downSample 可能会使图像像素化。</strong></p>
+</blockquote>
+<p>🔥 <strong>这三个参数，是"用三个不同的手段控制模糊程度"，我把它对比着讲</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>手段</th>
+<th>好处</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>iterations</code></strong></td>
+<td><strong>多跑几遍"模糊"</strong></td>
+<td><strong>最"正"的模糊</strong>（<strong>多次小核 ≈ 一次大核，且更接近真高斯</strong>）</td>
+<td><strong>Blit 次数 ×N</strong></td>
+</tr>
+<tr>
+<td><strong><code>blurSpread</code></strong></td>
+<td><strong>把采样点"拽远"</strong>（<strong>核不变、间距变大</strong>）</td>
+<td><strong>几乎免费地增大模糊半径</strong></td>
+<td><strong>⚠️ 会出现"虚影（ghosting）"</strong></td>
+</tr>
+<tr>
+<td><strong><code>downSample</code></strong></td>
+<td><strong>先把图缩小再模糊</strong></td>
+<td><strong>像素数直接少几倍（最快）</strong>，<strong>还顺便更糊</strong></td>
+<td><strong>⚠️ 过大会"像素化/马赛克"</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong><code>blurSpread</code> 为什么会"虚影"？</strong> 我解释一下这个"看起来反直觉"的现象：</p>
+<blockquote>
+<p><strong>一维核是 5 个点，间距是 1 像素</strong> → <strong>采到的是"连续的一段"。</strong><br>
+<strong>把间距拉到 3 像素</strong> → <strong>采到的是"中心、±3、±6"这 5 个点</strong> → <strong>中间那些点（±1、±2、±4、±5）</strong>根本没被采到<strong>。</strong><br>
+<strong>结果</strong>：<strong>原来"连续渐变"的信息，被"跳跃采样"成了"几个分离的亮团"</strong> → <strong>看起来就是"重影"。</strong><br>
+📌 <strong>所以 <code>blurSpread</code> 的"便宜"是有上限的</strong> —— <strong>拉到 2~3 倍还行，再大就露馅了。</strong><br>
+🎯 <strong>真正要做"大范围高质量模糊"，正解是"降采样 + 多次迭代"</strong>（<strong>缩小之后，同样的"5 个采样点"覆盖的"原始范围"自然就大了，而且采到的还是"连续"的</strong>）—— <strong>这正是 <code>downSample</code> 的价值。</strong></p>
+<p>（4）最后，我们需要定义关键的 OnRenderImage 函数。我们首先来看第一个版本，也就是最简单的 OnRenderImage 的实现：</p>
+</blockquote>
+<pre><code class="language-csharp">/// 1st edition: just apply blur
+void OnRenderImage(RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        int rtW = src.width;
+        int rtH = src.height;
+        RenderTexture buffer = RenderTexture.GetTemporary(rtW, rtH, 0);
+
+        // Render the vertical pass
+        Graphics.Blit(src, buffer, material, 0);
+        // Render the horizontal pass
+        Graphics.Blit(buffer, dest, material, 1);
+
+        RenderTexture.ReleaseTemporary(buffer);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p>与上两节的实现不同，<strong>我们这里利用 RenderTexture.GetTemporary 函数分配了一块与屏幕图像大小相同的缓冲区。</strong><br>
+<strong>这是因为，高斯模糊需要调用两个 Pass，我们需要使用一块中间缓存来存储第一个 Pass 执行完毕后得到的模糊结果。</strong><br>
+如代码所示，<strong>我们首先调用 Graphics.Blit(src, buffer, material, 0)，使用 Shader 中的第一个 Pass（即使用竖直方向的一维高斯核进行滤波）对 src 进行处理，并将结果存储在了 buffer 中。</strong><br>
+<strong>然后，再调用 Graphics.Blit(buffer, dest, material, 1)，使用 Shader 中的第二个 Pass（即使用水平方向的一维高斯核进行滤波）对 buffer 进行处理，返回最终的屏幕图像。</strong><br>
+<strong>最后，我们还需要调用 RenderTexture.ReleaseTemporary 来释放之前分配的缓存。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>GetTemporary</code> / <code>ReleaseTemporary</code> 这对函数，是"后处理的内存管理"，必须讲清楚</strong>：</p>
+<blockquote>
+<p><strong><code>GetTemporary(w, h, 0)</code></strong> → <strong>"从 Unity 的渲染纹理池里借一张"</strong> —— <strong><code>0</code> 表示"不要深度缓冲"</strong>（<strong>后处理只处理颜色，深度没用</strong>）。<br>
+<strong><code>ReleaseTemporary(...)</code></strong> → <strong>"还回去"</strong> —— <strong>还给池子，下次别人还能用。</strong><br>
+📌 <strong>为什么不用 <code>new RenderTexture(...)</code>？</strong> 因为<strong>"每帧 new 一个"会产生大量 GPU 内存分配/释放</strong> → <strong>卡顿、碎片、GC 压力。</strong><br>
+<strong>"借还池"把这个成本摊平了</strong>（<strong>通常只用两张，来回借还</strong>）。<br>
+⚠️ <strong><code>GetTemporary</code> 和 <code>ReleaseTemporary</code> 必须成对</strong> —— <strong>忘了 <code>Release</code> 就是"内存泄漏"</strong>（<strong>池子里的 RT 被占着不还，越攒越多</strong>）。<br>
+🎯 <strong>这是个"必考项"</strong>：<strong>你写任何多 Pass 后处理，都要问自己一句"我借的 RT 还了吗？"</strong></p>
+</blockquote>
+<p>📌 <strong>还有一点：<code>Graphics.Blit(src, buffer, material, 0)</code> 里那个 <code>0</code> 就是"只跑第 0 个 Pass"</strong> —— <strong>12.1 节说过"<code>pass = -1</code> 会跑所有 Pass"</strong>。</p>
+<blockquote>
+<p><strong>这里明确指定 <code>0</code> 和 <code>1</code></strong>，<strong>就是为了"两次 Blit 各跑一个 Pass"。</strong><br>
+🎯 <strong>如果你漏了这两个数字</strong>（<strong>都传 <code>-1</code></strong>）→ <strong>每次 Blit 都会把两个 Pass 都跑一遍</strong> → <strong>"竖 + 横 + 竖 + 横"，糊得过头、还慢一倍。</strong></p>
+<p>（5）在理解了上述代码后，我们可以实现第二个版本的 OnRenderImage 函数。<strong>在这个版本中，我们将利用缩放对图像进行降采样，从而减少需要处理的像素个数，提高性能。</strong></p>
+</blockquote>
+<pre><code class="language-csharp">/// 2nd edition: scale the render texture
+void OnRenderImage (RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        int rtW = src.width/downSample;
+        int rtH = src.height/downSample;
+        RenderTexture buffer = RenderTexture.GetTemporary(rtW, rtH, 0);
+        buffer.filterMode = FilterMode.Bilinear;
+
+        // Render the vertical pass
+        Graphics.Blit(src, buffer, material, 0);
+        // Render the horizontal pass
+        Graphics.Blit(buffer, dest, material, 1);
+
+        RenderTexture.ReleaseTemporary(buffer);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>与第一个版本代码不同的是，我们在声明缓冲区的大小时，使用了小于原屏幕分辨率的尺寸，并将该临时渲染纹理的滤波模式设置为双线性。</strong><br>
+<strong>这样，在调用第一个 Pass 时，我们需要处理的像素个数就是原来的几分之一。</strong><br>
+<strong>对图像进行降采样不仅可以减少需要处理的像素个数，提高性能，而且适当的降采样往往还可以得到更好的模糊效果。</strong><br>
+<strong>尽管 downSample 值越大，性能越好，但过大的 downSample 可能会造成图像像素化。</strong></p>
+</blockquote>
+<p>🔥 <strong>"降采样还能让模糊效果更好"——这句话表面上很反直觉（"信息少了怎么反而更好？"），但原理很实在</strong>：</p>
+<blockquote>
+<p><strong><code>Graphics.Blit(src, buffer, ...)</code> 从"大图"写到"小图"时，GPU 会做一次</strong>降采样<strong>（</strong>用 <code>Bilinear</code> 滤波，本质上就是"取邻域加权平均"<strong>）。<br>
+📌 <strong>所以"缩小"这个动作本身，就已经"模糊了一次"</strong> —— <strong>而且是"很好的模糊"</strong>（</strong>因为它采了原来那一整块面积的信息，不是"跳着采几个点"<strong>）。<br>
+<strong>然后再叠上两次一维高斯</strong> → <strong>又糊又自然，还省了 3/4 的像素。</strong><br>
+🎯 <strong>这就是"Bloom / 泛光 / 景深"里那个"progressive downsampling（逐级降采样）"的雏形</strong> —— <strong>现代后处理几乎全是"先缩小、再模糊、再放大回来"。</strong><br>
+⚠️ <strong>代价</strong>是：</strong>缩小后就"回不去了"** —— <strong>细节永久丢失</strong>，<strong>所以 <code>downSample</code> 太大就会"像素化/糊成一坨"。</strong></p>
+<p>（6）最后一个版本的代码还考虑了高斯模糊的迭代次数：</p>
+</blockquote>
+<pre><code class="language-csharp">/// 3rd edition: use iterations for larger blur
+void OnRenderImage (RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        int rtW = src.width/downSample;
+        int rtH = src.height/downSample;
+
+        RenderTexture buffer0 = RenderTexture.GetTemporary(rtW, rtH, 0);
+        buffer0.filterMode = FilterMode.Bilinear;
+
+        Graphics.Blit(src, buffer0);
+
+        for (int i = 0; i &lt; iterations; i++) {
+            material.SetFloat("_BlurSize", 1.0f + i * blurSpread);
+
+            RenderTexture buffer1 = RenderTexture.GetTemporary(rtW, rtH, 0);
+
+            // Render the vertical pass
+            Graphics.Blit(buffer0, buffer1, material, 0);
+
+            RenderTexture.ReleaseTemporary(buffer0);
+            buffer0 = buffer1;
+            buffer1 = RenderTexture.GetTemporary(rtW, rtH, 0);
+
+            // Render the horizontal pass
+            Graphics.Blit(buffer0, buffer1, material, 1);
+
+            RenderTexture.ReleaseTemporary(buffer0);
+            buffer0 = buffer1;
+        }
+
+        Graphics.Blit(buffer0, dest);
+        RenderTexture.ReleaseTemporary(buffer0);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>上面的代码显示了如何利用两个临时缓存在迭代之间进行交替的过程。</strong><br>
+<strong>在迭代开始前，我们首先定义了第一个缓存 buffer0，并把 src 中的图像缩放后存储到 buffer0 中。</strong><br>
+<strong>在迭代过程中，我们又定义了第二个缓存 buffer1。</strong><br>
+<strong>在执行第一个 Pass 时，输入是 buffer0，输出是 buffer1，完毕后首先把 buffer0 释放，再把结果值 buffer1 存储到 buffer0 中，重新分配 buffer1，然后再调用第二个 Pass，重复上述过程。</strong><br>
+<strong>迭代完成后，buffer0 将存储最终的图像，我们再利用 Graphics.Blit(buffer0, dest) 把结果显示到屏幕上，并释放缓存。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>这套"buffer0 / buffer1 来回倒腾"的写法，有个专门的名字叫"乒乓缓冲（ping-pong）"，它是</strong>多 Pass 后处理<strong>的必备技巧，我必须讲清楚</strong>：</p>
+<blockquote>
+<p><strong>为什么需要两张？</strong> 因为<strong>"<code>Blit</code> 不能把"同一张图"同时当"输入"和"输出"</strong> —— <strong>你一边读、一边写，会把还没读的像素覆盖掉</strong>（<strong>片上缓存/采样顺序的锅</strong>）。<br>
+<strong>所以标准做法是</strong>：<strong>A 读 → 写 B；B 读 → 写 A；A 读 → 写 B……</strong> 像"打乒乓球"一样来回。<br>
+📌 <strong>代码里那个"释放旧的、把新的赋给 buffer0"就是"换手"动作</strong>：<br>
+<strong><code>ReleaseTemporary(buffer0)</code></strong> → <strong>把"已经被读过的旧图"还掉</strong>。<br>
+<strong><code>buffer0 = buffer1</code></strong> → <strong>把"刚写好的新图"当成下一轮的输入</strong>。<br>
+<strong><code>buffer1 = GetTemporary(...)</code></strong> → <strong>再借一张空的当输出。</strong><br>
+🎯 <strong>注意它"每轮借一张、还一张"，所以池子里始终只有 2 张</strong> —— <strong>这就是"借还池"的精妙之处。</strong></p>
+</blockquote>
+<p>⚠️ <strong>还有一个"很容易忽略但很关键"的细节：<code>_BlurSize</code> 是"随迭代增长"的。</strong></p>
+<pre><code class="language-csharp">material.SetFloat("_BlurSize", 1.0f + i * blurSpread);
+</code></pre>
+<blockquote>
+<p><strong>第 0 轮</strong>：<code>_BlurSize = 1.0</code>（<strong>最小的模糊</strong>）<br>
+<strong>第 1 轮</strong>：<code>1.0 + 0.6 = 1.6</code><br>
+<strong>第 2 轮</strong>：<code>1.0 + 1.2 = 2.2</code><br>
+📌 <strong>所以它不是"同样的模糊重复三遍"，而是"一遍比一遍糊得狠"。</strong><br>
+🎯 <strong>这个设计很聪明</strong>：<strong>前几轮在小半径下把"高频细节"糊掉，后几轮在大半径下把"低频结构"糊开</strong> —— <strong>合起来就像一个"大 σ 的高斯"，但不用采那么多点。</strong><br>
+⚠️ <strong>而且注意"为什么从 1.0 开始，而不是 0"</strong> —— <strong>因为 <code>_BlurSize = 0</code> 意味着"采样偏移为 0"，那 5 次采样会全采同一个点</strong> → <strong>等于"没模糊"</strong>（<strong>还白跑 5 次</strong>）。</p>
+</blockquote>
+<p>📌 <strong>最后那句 <code>Graphics.Blit(buffer0, dest)</code> 没有传 material</strong> —— <strong>这是"纯复制上屏"</strong>。</p>
+<blockquote>
+<p><strong>因为模糊已经做完了，最后一步只需要"把结果搬给屏幕"</strong> —— <strong>不需要再跑任何 Shader。</strong><br>
+🎯 <strong>这也是个"省一次采样"的小优化</strong>（<strong>和第 48 段说的 <code>Blit(src, dest)</code> 纯复制用法对上了</strong>）。</p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong>作者自己承认了边缘检测的"脏"</strong>：<strong>"仅仅利用屏幕颜色信息"→ 纹理、阴影都会造成非预期描边</strong>；<strong>解法是在深度/法线纹理上做边缘检测（13.4）</strong>——<strong>"颜色边"是"看起来的边"，"深度/法线边"才是"几何上的边"。</strong></li>
+<li><strong>三种模糊的性格</strong>：<strong>均值 = "一视同仁"（周围摊平，边缘发方）</strong>、<strong>中值 = "投票"（最擅长去椒盐噪点，但块状）</strong>、<strong>高斯 = "按距离偏心"（近的重远的轻，过渡柔和，最像真实光学模糊）</strong>。</li>
+<li><strong>高斯公式只要看懂"形状"</strong>：<strong><code>e^{-(x²+y²)/2σ²}</code> 是钟形曲线，中心最大、越远越小；σ 决定"钟的胖瘦"；前面 <code>1/(2πσ²)</code> 因为后面要归一化，会被约掉、对结果无影响。</strong></li>
+<li>⚠️ <strong>归一化是"模糊不变暗"的唯一原因</strong>（<strong>权重和必须 = 1</strong>）；<strong>忘了归一化（5×5 直接用 e 值，总和≈1.6）会整屏过曝</strong>；<strong>归一化还有个隐藏好处：让"σ"和"亮度"解耦，随便调 σ 不改亮度。</strong></li>
+<li>🔥🔥 <strong>可分离性（separability）是高斯模糊能跑得动的根本</strong>：<strong>二维高斯 = 两个一维高斯的串联</strong>，<strong>采样数从 <code>N×N×W×H</code> 降到 <code>2N×W×H</code></strong>——<strong>5×5 省 2.5 倍、9×9 省 4.5 倍、21×21 省 10.5 倍</strong>，<strong>核越大赚得越多</strong>。</li>
+<li>📌 <strong>一维核还对称、只需记 3 个权重</strong>（<strong>5 元素时可以只采 3 次</strong>），<strong>这就是很多"高性能模糊"代码"只采 3 次"的来源</strong>；<strong>书里为易懂还是采 5 次。</strong></li>
+<li><strong>σ=1 的 5 元素一维核数值</strong>：<strong><code>0.0545, 0.2442, 0.4026, 0.2442, 0.0545</code></strong>（<strong>中心 40%、紧邻各 24%、外面各 5.5%</strong>）——<strong>对比均值核"全 0.2"，这就是"为什么高斯比均值好看"的数学原因：均值是平的，所以边会发方；高斯是中间鼓起来的，所以过渡柔。</strong></li>
+<li><strong>"先竖后横"的顺序可以换（两个一维卷积可交换），但不能只做一步</strong>（<strong>只做一步会"单向拉丝"</strong>）。</li>
+<li>🔥 <strong>三个参数是三种不同手段</strong>：<strong><code>iterations</code> 多跑几遍（最正、但 Blit×N）</strong>、<strong><code>blurSpread</code> 把采样点拽远（几乎免费，但会"虚影"）</strong>、<strong><code>downSample</code> 先缩小再模糊（最快、还顺便更糊，但过大会像素化）。</strong></li>
+<li><strong><code>blurSpread</code> 为什么"虚影"</strong>：<strong>间距拉到 3 像素时，中间那些点根本没被采到</strong>→<strong>连续渐变被"跳采"成几个分离的亮团</strong>；<strong>真正做大范围高质量模糊，正解是"降采样 + 多次迭代"。</strong></li>
+<li>🔥 <strong><code>GetTemporary</code> / <code>ReleaseTemporary</code> 是"借还池"</strong>：<strong><code>0</code> 表示不要深度缓冲（后处理只用颜色）</strong>；<strong>每帧 <code>new RenderTexture</code> 会卡顿+碎片+GC</strong>；⚠️<strong>必须成对，忘了 <code>Release</code> 就是内存泄漏。</strong></li>
+<li><strong><code>Graphics.Blit(..., material, 0)</code> 的 <code>0</code> 是"只跑第 0 个 Pass"</strong>——<strong>漏了这两个索引（都传 -1）会"竖+横+竖+横"跑两遍，糊过头还慢一倍。</strong></li>
+<li>🔥 <strong>"降采样还能让模糊更好"的原理</strong>：<strong>从大图写到小图时 GPU 会做一次降采样（<code>Bilinear</code> 本质就是邻域加权平均）</strong>→<strong>"缩小"本身就已经"很好地模糊了一次"</strong>（<strong>它采的是整块面积，不是"跳着采几个点"</strong>）；<strong>这就是现代后处理"progressive downsampling"的雏形。</strong>⚠️<strong>代价是细节永久丢失，所以过大会像素化。</strong></li>
+<li>🔥🔥 <strong>"buffer0 / buffer1 来回倒腾"叫"乒乓缓冲（ping-pong）"</strong>：<strong>因为 <code>Blit</code> 不能把同一张图同时当输入和输出（边读边写会覆盖还没读的像素）</strong>；<strong>代码里"释放旧的、把新的赋给 buffer0、再借一张空的"就是"换手"动作</strong>；<strong>每轮借一张还一张，池子里始终只有 2 张。</strong></li>
+<li>⚠️ <strong><code>_BlurSize</code> 随迭代增长（<code>1.0 + i * blurSpread</code>）</strong>：<strong>不是"同样模糊重复三遍"，而是"一遍比一遍狠"</strong>——<strong>前几轮糊掉高频细节，后几轮糊开低频结构，合起来像一个"大 σ 高斯"但采样少</strong>；<strong>而且必须从 1.0 开始，因为 0 意味着"5 次采样全采同一点"（等于没模糊还白跑）。</strong></li>
+<li>📌 <strong>最后 <code>Graphics.Blit(buffer0, dest)</code> 不传 material 是"纯复制上屏"</strong>——<strong>模糊已做完，不必再跑 Shader，省一次采样。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_51.html" rel="noopener noreferrer">上一篇：实现 Sobel 边缘检测着色器</a>　·　<a href="posts-draft_unity_shader_53.html" rel="noopener noreferrer">下一篇：高斯模糊 Shader：共享代码与五次采样</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_53.html">‹ <!-- -->Unity Shader 入门精要 · 53｜高斯模糊 Shader：共享代码与五次采样</a><a href="posts-draft_unity_shader_51.html">Unity Shader 入门精要 · 51｜实现 Sobel 边缘检测着色器<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

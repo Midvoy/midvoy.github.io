@@ -1,0 +1,196 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 24｜在切线空间中实现法线映射 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_24"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 24｜在切线空间中实现法线映射</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 24 段 · 原书第 7 章《基础纹理》</p>
+<h2>7.2.3 实践：先想清楚"在哪个空间算"</h2>
+<blockquote>
+<p>我们需要在计算光照模型中<strong>统一各个方向矢量所在的坐标空间</strong>。由于法线纹理中存储的法线是切线空间下的方向，因此<strong>我们通常有两种选择</strong>：<br>
+- <strong>一种选择是在切线空间下进行光照计算，此时我们需要把光照方向、视角方向变换到切线空间下</strong>；<br>
+- <strong>另一种选择是在世界空间下进行光照计算，此时我们需要把采样得到的法线方向变换到世界空间下，再和世界空间下的光照方向和视角方向进行计算。</strong></p>
+</blockquote>
+<p><strong>两种方案的取舍（这段很实用）：</strong></p>
+<blockquote>
+<p><strong>从效率上来说，第一种方法往往要优于第二种方法</strong>，因为<strong>我们可以在顶点着色器中就完成对光照方向和视角方向的变换</strong>，而<strong>第二种方法由于要先对法线纹理进行采样，所以变换过程必须在片元着色器中实现，这意味着我们需要在片元着色器中进行一次矩阵操作</strong>。</p>
+<p><strong>但从通用性角度来说，第二种方法要优于第一种方法</strong>，因为<strong>有时我们需要在世界空间下进行一些计算，例如在使用 Cubemap 进行环境映射时，我们需要使用世界空间下的反射方向对 Cubemap 进行采样。如果同时需要进行法线映射，我们就需要把法线方向变换到世界空间下。</strong><br>
+当然，读者可以选择其他坐标空间进行计算…<strong>但切线空间和世界空间是最为常用的两种空间。</strong></p>
+</blockquote>
+<p>📌 <strong>一句话总结</strong>：<strong>切线空间 = 省（顶点里算完，逐像素只做点积）；世界空间 = 通用（后面做 Cubemap、各种世界空间效果都方便）。</strong></p>
+<hr>
+<h2>1. 在切线空间下计算</h2>
+<blockquote>
+<p><strong>基本思路是：在片元着色器中通过纹理采样得到切线空间下的法线，然后再与切线空间下的视角方向、光照方向等进行计算，得到最终的光照结果。</strong></p>
+</blockquote>
+<p><strong>关键难点：怎么把光照方向和视角方向搬到切线空间？</strong></p>
+<blockquote>
+<p>为此，<strong>我们首先需要在顶点着色器中把视角方向和光照方向从模型空间变换到切线空间中，即我们需要知道从模型空间到切线空间的变换矩阵。</strong><br>
+<strong>这个变换矩阵的逆矩阵，即从切线空间到模型空间的变换矩阵是非常容易求得的，我们在顶点着色器中按切线（x 轴）、副切线（y 轴）、法线（z 轴）的顺序按列排列即可得到</strong>（数学原理详见 4.6.2 节）。</p>
+<p><strong>在 4.6.2 节中我们已经知道，如果一个变换中仅存在平移和旋转变换，那么这个变换的逆矩阵就等于它的转置矩阵</strong>，而<strong>从切线空间到模型空间的变换正是符合这样要求的变换</strong>。<br>
+<strong>因此，从模型空间到切线空间的变换矩阵就是从切线空间到模型空间的变换矩阵的转置矩阵，我们把切线（x 轴）、副切线（y 轴）、法线（z 轴）的顺序按行排列即可得到。</strong></p>
+</blockquote>
+<p>🔥 <strong>这里就是第 11 段那个"口诀"的第二次实战</strong>：<br>
+- <strong>子空间 → 父空间</strong>：把轴的表示<strong>按列</strong>放进矩阵（第 11 段学过）；<br>
+- <strong>父空间 → 子空间</strong>：如果只含旋转（正交矩阵），<strong>逆 = 转置</strong>，所以<strong>按行</strong>放就行；<br>
+- <strong>一句话记</strong>：<strong>"从切到模按列，从模到切按行"</strong>。</p>
+<p>（为什么"按行放"就等于"把世界方向投影到三个轴上"？因为矩阵乘以列向量时，<strong>每一行就是一个点积</strong>——<strong>第 1 行 · 方向 = 这个方向在切线轴上的分量</strong>。所以 <code>mul(rotation, lightDir)</code> 得到的就是"光在切线空间里的三个分量"。）</p>
+<h3>准备</h3>
+<blockquote>
+<p>（1）新建场景 <strong>Scene_7_2_3</strong>；Window -&gt; Lighting -&gt; Skybox 去掉天空盒子。<br>
+（2）新建材质 <strong>NormalMapTangentSpaceMat</strong>。<br>
+（3）新建 Unity Shader <strong>Chapter7-NormalMapTangentSpace</strong>，赋给材质。<br>
+（4）创建胶囊体，把材质赋给它。<br>
+（5）保存场景。</p>
+</blockquote>
+<h3>（1）名字</h3>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 7/Normal Map In Tangent Space" {
+</code></pre>
+<h3>（2）属性：多了 <code>_BumpMap</code> 和 <code>_BumpScale</code></h3>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Color Tint", Color) = (1,1,1,1)
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _BumpMap ("Normal Map", 2D) = "bump" {}
+    _BumpScale ("Bump Scale", Float) = 1.0
+    _Specular ("Specular", Color) = (1, 1, 1, 1)
+    _Gloss ("Gloss", Range(8.0, 256)) = 20
+}
+</code></pre>
+<blockquote>
+<p><strong>对于法线纹理 _BumpMap，我们使用 "bump" 作为它的默认值。"bump" 是 Unity 内置的法线纹理，当没有提供任何法线纹理时，"bump" 就对应了模型自带的法线信息。</strong><br>
+<strong>_BumpScale 则是用于控制凹凸程度的，当它为 0 时，意味着该法线纹理不会对光照产生任何影响。</strong></p>
+</blockquote>
+<p>（💡 注意默认值：<strong>普通贴图默认 <code>"white"</code>，法线贴图默认 <code>"bump"</code></strong> —— 这是 Unity 的内置约定，写错了会得到一个"奇怪"的默认效果。）</p>
+<h3>（6）变量：多了两张纹理 + 两套 <code>_ST</code></h3>
+<pre><code class="language-hlsl">fixed4 _Color;
+sampler2D _MainTex;
+float4 _MainTex_ST;
+sampler2D _BumpMap;
+float4 _BumpMap_ST;
+float _BumpScale;
+fixed4 _Specular;
+float _Gloss;
+</code></pre>
+<blockquote>
+<p><strong>为了得到该纹理的属性（平铺和偏移系数），我们为 _MainTex 和 _BumpMap 定义了 _MainTex_ST 和 _BumpMap_ST 变量。</strong></p>
+</blockquote>
+<h3>（7）输入结构体：多了 <code>TANGENT</code></h3>
+<pre><code class="language-hlsl">struct a2v {
+    float4 vertex : POSITION;
+    float3 normal : NORMAL;
+    float4 tangent : TANGENT;
+    float4 texcoord : TEXCOORD0;
+};
+</code></pre>
+<blockquote>
+<p><strong>我们使用 TANGENT 语义来描述 float4 类型的 tangent 变量，以告诉 Unity 把顶点的切线方向填充到 tangent 变量中。</strong><br>
+<strong>需要注意的是，和法线方向 normal 不同，tangent 的类型是 float4，而非 float3，这是因为我们需要使用 tangent.w 分量来决定切线空间中的第三个坐标轴——副切线的方向性。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>tangent.w</code> 是什么？</strong> 它就是 <strong>±1 的"翻向标记"</strong>：因为<strong>与切线和法线都垂直的方向有两个（正反）</strong>，<code>w</code> 决定选哪一个。<strong>这个符号是建模软件/导入时算好的</strong>，你自己算交叉会漏掉它 → 法线贴图在某些面上会"反"。</p>
+<h3>（8）输出结构体：多了两个方向</h3>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    float4 uv : TEXCOORD0;
+    float3 lightDir : TEXCOORD1;
+    float3 viewDir : TEXCOORD2;
+};
+</code></pre>
+<blockquote>
+<p><strong>我们需要在顶点着色器中计算切线空间下的光照和视角方向，因此我们在 v2f 结构体中添加了两个变量来存储变换后的光照和视角方向。</strong></p>
+</blockquote>
+<h3>（9）顶点着色器（本节的核心）</h3>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uv.xy = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+    o.uv.zw = v.texcoord.xy * _BumpMap_ST.xy + _BumpMap_ST.zw;
+
+    // Compute the binormal
+    // float3 binormal = cross( normalize(v.normal), normalize(v.tangent.xyz) ) * v.tangent.w;
+    // Construct a matrix which transform vectors from object space to tangent space
+    // float3x3 rotation = float3x3(v.tangent.xyz, binormal, v.normal);
+    // Or just use the built-in macro
+    TANGENT_SPACE_ROTATION;
+
+    // Transform the light direction from object space to tangent space
+    o.lightDir = mul(rotation, ObjSpaceLightDir(v.vertex)).xyz;
+    // Transform the view direction from object space to tangent-space
+    o.viewDir = mul(rotation, ObjSpaceViewDir(v.vertex)).xyz;
+
+    return o;
+}
+</code></pre>
+<p><strong>作者的逐条解释：</strong></p>
+<blockquote>
+<p><strong>由于我们使用了两张纹理，因此需要存储两个纹理坐标。为此，我们把 v2f 中的 uv 变量的类型定义为 float4 类型，其中 xy 分量存储了 _MainTex 的纹理坐标，而 zw 分量存储了 _BumpMap 的纹理坐标</strong>（实际上，<strong>因为 _MainTex 和 _BumpMap 通常会使用同一组纹理坐标，出于减少插值寄存器的使用数目的目的，我们往往只计算和存储一个纹理坐标即可</strong>）。</p>
+<p>然后，<strong>我们把模型空间下切线方向、副切线方向和法线方向按行排列来得到从模型空间到切线空间的变换矩阵 rotation。</strong></p>
+<p><strong>需要注意的是，在计算副切线时我们使用 v.tangent.w 和叉积结果进行相乘，这是因为和切线及法线方向都垂直的方向有两个，而 w 决定了我们选择其中哪一个方向。</strong></p>
+<p><strong>Unity 提供了一个内置宏 TANGENT_SPACE_ROTATION（在 UnityCG.cginc 中被定义）来帮助我们直接计算得到 rotation 变换矩阵，它的实现和上述代码完全一样。</strong></p>
+<p>然后，<strong>我们使用 Unity 的内置函数 ObjSpaceLightDir 和 ObjSpaceViewDir 来得到模型空间下的光照和视角方向，再利用变换矩阵 rotation 把它们从模型空间变换到切线空间中。</strong></p>
+</blockquote>
+<p>📌 <strong>两个知识点合起来看</strong>：<br>
+- <strong><code>TANGENT_SPACE_ROTATION</code> 是一行顶三行</strong>（它内部就干了 <code>binormal</code> + <code>float3x3</code> 那两行）；<br>
+- <strong><code>ObjSpaceLightDir</code> / <code>ObjSpaceViewDir</code> 返回的是模型空间方向</strong>（<strong>没归一化</strong>，所以后面片元里还要 <code>normalize</code>）。</p>
+<h3>（10）片元着色器（<code>UnpackNormal</code> 登场）</h3>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 tangentLightDir = normalize(i.lightDir);
+    fixed3 tangentViewDir = normalize(i.viewDir);
+
+    // Get the texel in the normal map
+    fixed4 packedNormal = tex2D(_BumpMap, i.uv.zw);
+    fixed3 tangentNormal;
+    // If the texture is not marked as "Normal map"
+    // tangentNormal.xy = (packedNormal.xy * 2 - 1) * _BumpScale;
+    // tangentNormal.z = sqrt(1.0 - saturate(dot(tangentNormal.xy, tangentNormal.xy)));
+
+    // Or mark the texture as "Normal map", and use the built-in function
+    tangentNormal = UnpackNormal(packedNormal);
+    tangentNormal.xy *= _BumpScale;
+    tangentNormal.z = sqrt(1.0 - saturate(dot(tangentNormal.xy, tangentNormal.xy)));
+
+    fixed3 albedo = tex2D(_MainTex, i.uv).rgb * _Color.rgb;
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+    fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(tangentNormal, tangentLightDir));
+
+    fixed3 halfDir = normalize(tangentLightDir + tangentViewDir);
+    fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(tangentNormal, halfDir)), _Gloss);
+
+    return fixed4(ambient + diffuse + specular, 1.0);
+}
+</code></pre>
+<p><strong>这是全章最需要理解的一段解释：</strong></p>
+<blockquote>
+<p>在上面的代码中，<strong>我们首先利用 tex2D 对法线纹理 _BumpMap 进行采样。正如本节一开头所讲的，法线纹理中存储的是把法线经过映射后得到的像素值，因此我们需要把它们反映射回来。</strong></p>
+<p><strong>如果我们没有在 Unity 里把该法线纹理的类型设置成 Normal map（详见 7.2.4 节），就需要在代码中手动进行这个过程。</strong><br>
+<strong>我们首先把 packedNormal 的 xy 分量按之前提到的公式映射回法线方向，然后乘以 _BumpScale（控制凹凸程度）来得到 tangentNormal 的 xy 分量。</strong></p>
+<p><strong>由于法线都是单位矢量，因此 tangentNormal.z 分量可以由 tangentNormal.xy 计算而得。由于我们使用的是切线空间下的法线纹理，因此可以保证法线方向的 z 分量为正。</strong></p>
+</blockquote>
+<p>🔥 <strong>为什么 <code>z = sqrt(1 - x² - y²)</code>？</strong><br>
+因为<strong>法线必须是单位矢量</strong>（长度 1）：<code>x² + y² + z² = 1</code> → <code>z = sqrt(1 - x² - y²)</code>。<strong>这样只存两个分量就够，还能保证长度正确</strong>——这就是 23 段说的"可压缩"的落地。</p>
+<p>⚠️ <strong>然后是那个极其重要的"如果标了 Normal map 就必须用 UnpackNormal"：</strong></p>
+<blockquote>
+<p><strong>在 Unity 中，为了方便 Unity 对法线纹理的存储进行优化，我们通常会把法线纹理的纹理类型标识成 Normal map，Unity 会根据平台来选择不同的压缩方法。</strong><br>
+<strong>这时，如果我们再使用上面的方法来计算就会得到错误的结果，因为此时 _BumpMap 的 rgb 分量并不是切线空间下法线方向的 xyz 值了。</strong> 在 7.2.4 节中，我们会具体解释。<br>
+<strong>在这种情况下，我们可以使用 Unity 的内置函数 UnpackNormal 来得到正确的法线方向。</strong></p>
+</blockquote>
+<p>（<strong>这就是为什么很多人"照抄代码但法线贴图不对"</strong>：<strong>贴图导入设置里勾了 Normal map（用 DXT5nm 压缩，x 在 a 通道、y 在 g 通道），但代码里还在按普通 RGB 解析</strong> → 结果当然错。<strong>记住：Normal map 类型 + <code>UnpackNormal</code> 必须配对使用。</strong>）</p>
+<h3>（11）兜底</h3>
+<pre><code class="language-hlsl">Fallback "Specular"
+</code></pre>
+<blockquote>
+<p>保存后返回 Unity 中查看。在 NormalMapTangentSpaceMat 的面板上，<strong>我们使用本书资源中的 Brick_Diffuse.jpg 和 Brick_Normal.jpg 纹理对属性进行赋值。</strong></p>
+</blockquote>
+<p><strong><code>_BumpScale</code> 的效果（图 7.15）：</strong></p>
+<blockquote>
+<p>我们可以调整材质面板中的 Bump Scale 属性来改变模型的凹凸程度。图 7.15 给出了不同的 Bump Scale 属性值下得到的结果（<strong>-0.8 / 0.8 / 0.0</strong>）。</p>
+</blockquote>
+<p>💡 <strong>注意 <code>_BumpScale</code> 取负值会"反相"</strong>：<strong>凸的变凹、凹的变凸</strong>（因为 xy 分量被取反了）。<strong>取 0 就完全平了</strong>（tangentNormal.xy = 0 → z = 1 → 法线就是原法线）。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>两种空间的选择</strong>：<strong>切线空间省性能</strong>（顶点里做变换，片元只点积）；<strong>世界空间更通用</strong>（Cubemap、世界空间效果）。</li>
+<li>🔥 <strong>矩阵摆放口诀</strong>：<strong>切线→模型：按列放 (t, b, n)</strong>；<strong>模型→切线：按行放</strong>（正交矩阵逆=转置）。<strong>"乘出来的每个分量 = 光在该轴上的投影"</strong>。</li>
+<li><strong><code>tangent</code> 是 float4</strong>，<code>w</code> 是 <strong>±1 的翻向标记</strong>，用来在<strong>两个垂直方向里选一个</strong>（自己算叉积容易漏）。</li>
+<li><strong><code>TANGENT_SPACE_ROTATION</code> 宏 = <code>binormal</code> + <code>float3x3</code> 那两行</strong>，一行顶三行，实战直接用。</li>
+<li>🔥 <strong>法线反解</strong>：<code>xy = (pixel*2-1) * _BumpScale</code>，<strong><code>z = sqrt(1 - x² - y²)</code></strong>（保证单位矢量、且切线空间 z 必为正）。</li>
+<li>⚠️ <strong>贴图标记成 Normal map 时，必须用 <code>UnpackNormal</code></strong>（因为压缩后 rgb 已经不是 xyz 了）——<strong>"照抄代码但效果不对"的高发原因</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_23.html" rel="noopener noreferrer">上一篇：高度纹理、法线纹理与切线空间</a>　·　<a href="posts-draft_unity_shader_25.html" rel="noopener noreferrer">下一篇：世界空间法线映射与渐变纹理</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_25.html">‹ <!-- -->Unity Shader 入门精要 · 25｜世界空间法线映射与渐变纹理</a><a href="posts-draft_unity_shader_23.html">Unity Shader 入门精要 · 23｜高度纹理、法线纹理与切线空间<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

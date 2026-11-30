@@ -1,0 +1,272 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 60｜卡通渲染：描边方法与背面外扩 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_60"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 60｜卡通渲染：描边方法与背面外扩</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 60 段 · 原书第 14 章《非真实感渲染》</p>
+<p>翻到第 288 页，看到一个很奇怪的开场白。</p>
+<p>前面十三章，作者的所有努力都在干一件事：<strong>让画面像真的</strong>。光照要符合物理、衰减要按距离平方、阴影要两张深度图比大小、雾要按视锥重建……一路"求真"求到第 13 章，把深度和法线都榨干了。</p>
+<p>结果第 14 章第一句话是：</p>
+<blockquote>
+<p>尽管游戏渲染一般都是以照相写实主义（photorealism）作为主要目标，但<strong>也有许多游戏使用了非真实感渲染（Non-Photorealistic Rendering, NPR）</strong>的方法来渲染游戏画面。非真实感渲染的一个主要目标是，使用一些渲染方法使得画面达到<strong>和某些特殊的绘画风格相似</strong>的效果，例如卡通、水彩风格等。</p>
+</blockquote>
+<p><strong>这一章是全书第一次"故意不像真的"。</strong> 前面十三章的所有技术，在这里全部降级成"工具"，服务于一个美学目标：<strong>看起来像画，不像照片</strong>。</p>
+<p>我觉得这个转折特别值得停一下。因为它说明一件事：<strong>渲染技术没有"正确"这个终点，"像真的"只是众多目标里的一个。</strong> 你辛辛苦苦学的光照模型，在卡通渲染里要被 <code>step</code> 一刀切成两段、甚至扔进垃圾桶——不是因为它错了，是因为这一章不想要那个效果。</p>
+<p>作者说本章讲两种：14.1 卡通（漫反射 + 高光 + 描边），14.2 实时素描。本章最后还给一堆 NPR 的参考文献。</p>
+<hr>
+<h2>一、卡通风格的三件套：色阶、硬高光、黑边</h2>
+<p>作者先描述卡通画面的共性：</p>
+<blockquote>
+<p>例如物体都被<strong>黑色的线条描边</strong>，以及<strong>分明的明暗变化</strong>等。</p>
+</blockquote>
+<p>就这两句，把卡通渲染的全部拆成了三块：</p>
+<ol>
+<li><strong>明暗要"分明"</strong> —— 不是渐变，是台阶；</li>
+<li><strong>高光要"块状"</strong> —— 不是一个亮斑，是一块纯色；</li>
+<li><strong>边缘要"黑线"</strong> —— 描边。</li>
+</ol>
+<p>然后他举了个例子，我很喜欢这个例子：</p>
+<blockquote>
+<p>由日本卡普空（英文名：Capcom）株式会社开发的游戏《大神》（英文名：Okami）就使用了<strong>水墨 + 卡通风格</strong>来渲染整个画面，如图 14.1 所示，这种渲染风格获得了广泛赞誉。</p>
+</blockquote>
+<p>《大神》那张图（书里印得黑乎乎的，扫描版更黑）：整个游戏看起来像一幅会动的水墨画，狼跑过草地会开花。<strong>那款游戏 2006 年出在 PS2 上，硬件比现在差几个数量级，但没人觉得它"画面差"——因为它的目标根本不是照片。</strong> 这是 NPR 最好的宣传广告。</p>
+<h3>实现路线：<code>tone-based shading</code></h3>
+<blockquote>
+<p>要实现卡通渲染有很多方法，其中之一就是使用<strong>基于色调的着色技术（tone-based shading）</strong>。Gooch 等人在他们 1998 年的一篇论文中提出并实现了基于色调的光照模型。</p>
+</blockquote>
+<p>然后作者说了最关键的一句，这句话是全节的"钩子"：</p>
+<blockquote>
+<p>在实现中，我们往往会使用<strong>漫反射系数对一张一维纹理进行采样</strong>，以控制漫反射的色调。我们曾在 7.3 节使用渐变纹理实现过这样的效果。</p>
+</blockquote>
+<p><strong>停。</strong> 这里必须回到第 24 段（7.3 渐变纹理）。</p>
+<p>当时我怎么说的？我说渐变纹理那节是"作者埋了一个伏笔，你现在觉得它只是个玩具，其实它是卡通渲染的地基"。<strong>现在兑现了。</strong> 一模一样的手法：</p>
+<ul>
+<li>算出一个 <code>diff</code>（半兰伯特，<code>0~1</code>）；</li>
+<li>拿 <code>diff</code> 当 UV 去采一张一维纹理；</li>
+<li>纹理本身是"几段颜色"，于是<strong>光照被量化成了几档</strong>。</li>
+</ul>
+<p>差别只是：7.3 那张渐变纹理是"作者随手给的一个暖色调渐变"（还带点岩石质感，看着像玩具），第 14 章这张 <code>_Ramp</code> 是<strong>真的"色阶表"</strong>——白、浅灰、深灰，几块平涂。</p>
+<p><strong>这就是我一直强调的那句话：「渐变纹理不是玩具，是卡通渲染的开关」。</strong> 你现在把 UV 从"连续的 <code>diff</code>"喂进去，出来就是台阶——<strong>采样这个动作本身，就是量化。</strong></p>
+<h3>高光：从"亮斑"变成"色块"</h3>
+<blockquote>
+<p>卡通风格的高光效果也和我们之前学习的光照不同。在卡通风格中，<strong>模型的高光往往是一块块分界明显的纯色区域</strong>。</p>
+</blockquote>
+<p>物理高光（Blinn-Phong）是这样的：</p>
+<pre><code class="language-hlsl">float spec = pow(max(0, dot(normal, halfDir)), _Gloss);
+</code></pre>
+<p>指数 <code>_Gloss</code> 越大越"紧"，但无论如何都是<strong>平滑过渡</strong>——中心最亮、边缘渐渐暗下去，像手电筒照在苹果上。</p>
+<p>卡通高光不要这个。它要的是<strong>一刀切</strong>：</p>
+<pre><code class="language-hlsl">float spec = dot(worldNormal, worldHalfDir);
+spec = step(threshold, spec);
+</code></pre>
+<p><code>step</code> 是什么？书里的定义（14.1.2 会细讲）：</p>
+<blockquote>
+<p><code>step</code> 函数接受两个参数，第一个参数是参考值，第二个参数是待比较的数值。如果第二个参数<strong>大于等于</strong>第一个参数，则返回 1，否则返回 0。</p>
+</blockquote>
+<p><strong>所以高光从"一个渐变的斑"变成了"一块要么有、要么没有的色块"。</strong> <code>threshold</code> 就是那条分界线的位置。</p>
+<blockquote>
+<p>📌 这里先记一笔：<code>pow</code> 被 <code>step</code> 取代了。<strong>同一个 <code>dot</code> 算出来的数，一条分支走向"柔和"，另一条走向"生硬"</strong> —— 这就是"真实感 vs 卡通"的分岔口，分岔口窄得只有一行。</p>
+</blockquote>
+<h3>描边：这次不用屏幕后处理</h3>
+<blockquote>
+<p>除了光照模型不同外，卡通风格通常还需要在物体边缘部分绘制轮廓。在之前的章节中，我们曾介绍<strong>使用屏幕后处理技术对屏幕图像进行描边</strong>。在本节中，我们将会介绍<strong>基于模型的描边方法</strong>，这种方法的实现更加简单，而且在很多情况下也能得到不错的效果。</p>
+</blockquote>
+<p>注意这个措辞："<strong>更加简单</strong>"。</p>
+<p>第 12、13 章我们干过两次描边：12.3 用 Sobel 采屏幕颜色、13.4 用 Roberts 采深度 + 法线。那套东西要什么？<strong>要一个摄像机脚本、要一个材质、要开 <code>depthTextureMode</code>、要 blit、要处理平台翻转、要处理 <code>_MainTex_TexelSize</code>。</strong></p>
+<p>这一节要什么？<strong>一个 Shader，两个 Pass，就完了。</strong> 不需要脚本、不需要后处理、不需要深度纹理。</p>
+<p>代价呢？作者也说了，"很多情况下"——<strong>不是所有情况</strong>。这句话是有分量的，下面逐个方案点评时我会说清它在哪儿会翻车。</p>
+<hr>
+<h2>二、轮廓线的五种流派（Real-Time Rendering 的官方分类）</h2>
+<p>作者没有自己发明分类，他搬了一座山：</p>
+<blockquote>
+<p>线的绘制方法被先后提出过。在《Real Time Rendering, third edition》一书中，作者把这些方法分成了 <strong>5 种类型</strong>。</p>
+</blockquote>
+<p>《Real-Time Rendering》（RTR）是图形学界的"圣经"，第三版 2008 年。<strong>作者直接引用 RTR 的分类，等于告诉你：这一节不是我编的，是有权威出处的。</strong> 这个写法在全书中出现过几次，说明作者很在意"不是拍脑袋"。</p>
+<p>下面五种，我一个个讲，并且<strong>替你把"作者为什么不用它"标出来</strong>。</p>
+<h3>流派一：基于观察角度和表面法线</h3>
+<blockquote>
+<p>基于观察角度和表面法线的轮廓线渲染。这种方法使用<strong>视角方向和表面法线的点乘结果</strong>来得到轮廓线的信息。这种方法<strong>简单快速，可以在一个 Pass 中就得到渲染结果</strong>，但<strong>局限性很大，很多模型渲染出来的描边效果都不尽人意</strong>。</p>
+</blockquote>
+<p>原理很好懂：<code>dot(normal, viewDir)</code> 越接近 0，说明这个面的朝向和你的视线越"垂直"——正好像轮廓那一圈。所以：</p>
+<pre><code class="language-hlsl">// 伪代码
+float rim = 1 - saturate(dot(normal, viewDir));
+rim = step(threshold, rim);      // 一刀切出边缘那一圈
+</code></pre>
+<p>这就是后来大家常说的 <strong>Rim Light（边缘光 / 菲涅耳描边）</strong>。</p>
+<p><strong>为什么"不尽人意"？</strong> 因为它是<strong>逐像素</strong>判断"我是不是接近垂直"——它根本不知道"哪儿是物体的外轮廓"。于是：</p>
+<ul>
+<li>圆球效果不错（球面法线变化均匀）；</li>
+<li>但一个<strong>平板</strong>、一个<strong>有凹陷的模型</strong>，内部那些"恰好垂直于视线"的地方也会被点亮，出现<strong>本来不该有的假边线</strong>；</li>
+<li>而且粗细完全不受控，<strong>进远处、退近处，线宽会变</strong>。</li>
+</ul>
+<blockquote>
+<p>📌 这一流派的本质：<strong>"看起来像边"</strong>，不是"几何上真的是边"。它和第 13 章那个"颜色边缘检测"的毛病是同源的——<strong>在像素上判断，而不是在几何上判断。</strong></p>
+</blockquote>
+<h3>流派二：过程式几何轮廓线（<strong>本书选的这个</strong>）</h3>
+<blockquote>
+<p>过程式几何轮廓线渲染。这种方法的<strong>核心是使用两个 Pass 渲染</strong>。第一个 Pass <strong>渲染背面的面片，并使用某些技术让它的轮廓可见</strong>；第二个 Pass <strong>再正常渲染正面的面片</strong>。这种方法的优点在于<strong>快速有效</strong>，并且<strong>适用于绝大多数表面平滑的模型</strong>，但它的<strong>缺点是不适合类似于立方体这样平整的模型</strong>。</p>
+</blockquote>
+<p>这是本节的主角。原理一句话能说完，但要想明白得绕一下：</p>
+<p><strong>平时为什么看不见背面？</strong> 因为被正面挡住了。正面离你近，背面离你远，深度测试一挡，背面根本没机会露脸。</p>
+<p><strong>那怎么让它露脸？</strong> <strong>把背面"撑胖"一圈。</strong> 从你的视角看过去：</p>
+<ul>
+<li>正面的边缘在某个位置；</li>
+<li>背面的边缘原本和正面的边缘<strong>几乎重合</strong>（都在物体的"侧面"）；</li>
+<li>但你沿法线方向把背面顶点往外推了 <code>_Outline</code> 那么多，于是背面<strong>整体胀大了一圈</strong>，它的边缘就跑到正面边缘的<strong>外面</strong>去了；</li>
+<li>结果：正面中间那块是正常颜色，四周多出<strong>一圈背面的颜色</strong>——<strong>这一圈就是描边。</strong></li>
+</ul>
+<p>所以"描边"根本不是一个新的图形，它是<strong>"透出来的背面"</strong>。这个概念想通了，整节就通了。</p>
+<p><strong>为什么"不适合立方体这种平整的模型"？</strong> 因为立方体是<strong>尖的</strong>。你的"外扩"是沿法线推顶点，但立方体的面之间是<strong>硬转折</strong>：相邻两个面的法线差 90°，顶点被往两个方向同时拉扯，外扩之后面的形状会<strong>严重变形</strong>，描边会变成<strong>一堆歪出来的碎片</strong>。而圆润的模型（Suzanne 猴头、人、球），法线是渐变的，外扩只是"整体胖一圈"，很好。</p>
+<p>这就是"平滑模型"和"硬表面（hard surface）"的分界线。<strong>到现在（2026 年）做硬表面卡通渲染，主流还是"法线平滑（把法线烘焙成一团）+ 外扩"或者干脆走屏幕后处理</strong>——作者 2016 年说的这个局限，今天依然是个真问题。</p>
+<h3>流派三：基于图像处理的轮廓线渲染</h3>
+<blockquote>
+<p>基于图像处理的轮廓线渲染。我们在<strong>第 12、13 章介绍的边缘检测</strong>的方法就属于这个类别。这种方法的优点在于，<strong>可以适用于任何种类的模型</strong>。但它也有自身的局限所在，<strong>一些深度和法线变化很小的轮廓无法被检测出来，例如桌子上的纸张</strong>。</p>
+</blockquote>
+<p>就是 13.4 的 Roberts 算子那套。</p>
+<p><strong>优点：适用于任何模型。</strong> 因为它在<strong>屏幕空间</strong>作业——你画成什么样，它就描什么样的边。立方体？没问题。硬表面？没问题。甚至贴图复杂的？也没问题（13.4 已经把颜色边缘换成深度/法线边缘了）。</p>
+<p><strong>缺点：会漏。</strong> "深度和法线变化很小的轮廓检测不到"——<strong>桌子上的纸张</strong>。为什么？因为纸<strong>贴着</strong>桌面，深度差几乎为 0；纸的正面法线朝上，桌面的法线也朝上，法线差几乎为 0。<strong>在深度图和法线图里，这张纸和桌子根本就是同一个东西。</strong> 你的算子采下去，<code>CheckSame</code> 返回"一样"，不描边。</p>
+<p>所以纸在桌子上"没有轮廓"，看起来像印刷上去的。</p>
+<blockquote>
+<p>📌 这个坑很深：<strong>深度/法线只记录"几何形状"，不记录"这是什么物体"。</strong> 13.4 里我提过"还可以缓存物体 ID"，就是为这种情况准备的补丁。</p>
+</blockquote>
+<h3>流派四：基于轮廓边检测</h3>
+<blockquote>
+<p>基于轮廓边检测的轮廓线渲染。上面提到的各种方法，一个最大的问题是，<strong>无法控制轮廓线的风格渲染</strong>。对于一些情况，我们希望可以渲染出<strong>独特风格的轮廓线，例如水墨风格</strong>等。为此，我们希望可以<strong>检测出精确的轮廓边，然后直接渲染它们</strong>。</p>
+</blockquote>
+<p>这一派野心最大：<strong>不要"看起来像边"，要"算出真正的边"。</strong></p>
+<p>它给了一个非常漂亮的判据。相邻两个三角面片，法线 <code>n0</code>、<code>n1</code>，从这条边上的任意顶点看向相机的方向 <code>v</code>：</p>
+<blockquote>
+<p><strong>(n₀·v &gt; 0) ≠ (n₁·v &gt; 0)</strong></p>
+</blockquote>
+<p>这句话我在页面上反复看了三遍才笑出来。<strong>它说的是"这俩面片，一个朝我，一个背我"。</strong></p>
+<ul>
+<li><code>n0 · v &gt; 0</code> → 法线和视线同向 → 这个面<strong>朝着相机</strong>；</li>
+<li><code>n1 · v &gt; 0</code> → 同上；</li>
+<li><strong>"一个 TRUE、一个 FALSE"（<code>≠</code>）</strong> → <strong>一个正、一个背</strong> → <strong>这条边就是轮廓边。</strong></li>
+</ul>
+<p>作者的原话：</p>
+<blockquote>
+<p>上述公式的本质在于检查两个相邻的三角面片是否<strong>一个朝正面、一个朝背面</strong>。</p>
+</blockquote>
+<p><strong>你会发现：这跟"流派二"其实是同一个想法的两个方向。</strong> 流派二是"我知道背面在哪儿，我把背面撑出去让它在边上一圈露出来"；流派四是"我精确算出哪条边在分界线上，我把它画成一条线"。</p>
+<p><strong>作者的批评也很实在：</strong></p>
+<blockquote>
+<p>我们可以在<strong>几何着色器（Geometry Shader）</strong>的帮助下实现上面的检测过程。当然，这种方法也有缺点，除了<strong>实现相对复杂</strong>外，它还会有<strong>动画连贯性的问题</strong>。也就是说，由于是<strong>逐帧单独提取轮廓，所以在帧与帧之间会出现跳跃性</strong>。</p>
+</blockquote>
+<ul>
+<li>要用 Geometry Shader（能"造"新图元，可以每条边吐一个 quad 当描边），<strong>Unity 5 时代这条路很窄，移动平台基本不支持，性能也吃不住</strong>；</li>
+<li><strong>帧间跳跃</strong>：这一帧这条边被判成轮廓边，下一帧不是了，于是<strong>描边一闪一闪</strong>。这在动画中是致命的——人物一动，黑边就在抖。</li>
+</ul>
+<p><strong>但它换来一个别的方法都换不来的东西：可控的风格。</strong> 既然你知道"这是一条线"，你就能让这条线<strong>中间粗、两头细</strong>（毛笔），能<strong>抖</strong>（手绘），能<strong>断开</strong>（枯笔）。这就是水墨风的基础。</p>
+<blockquote>
+<p>📌 记住这个取舍链：<strong>"看起来像边"（流派一/三）→ 便宜但会错；"算出真正的边"（流派四）→ 对但贵且会抖；"把背面撑出去"（流派二）→ 便宜、稳、但只能画等宽硬线。</strong></p>
+</blockquote>
+<h3>流派五：混合</h3>
+<blockquote>
+<p>最后一个种类就是<strong>混合了上述的几种渲染方法</strong>。例如，首先找到<strong>精确的轮廓边</strong>，把模型和轮廓边<strong>渲染到纹理中</strong>，再<strong>使用图像处理的方法识别出轮廓线</strong>，并在<strong>图像空间下进行风格化渲染</strong>。</p>
+</blockquote>
+<p>这就是"把正确的边（流派四）拿到手 → 交给后面的图像处理（流派三）去做风格化"。<strong>几何上求准，图像上求美。</strong> 现在很多 3A 的卡通渲染（《罪恶装备》《原神》那一挂）走的都是这个思路的变种。</p>
+<hr>
+<h2>三、作者的选择：不是"最好的"，是"这一节最合适的"</h2>
+<p>作者明确表态：</p>
+<blockquote>
+<p>在本节中，我们将会在 Unity 中使用<strong>过程式几何轮廓线渲染</strong>的方法来对模型进行轮廓描边。我们将使用<strong>两个 Pass</strong> 渲染模型：在第一个 Pass 中，我们会使用<strong>轮廓线颜色渲染整个背面的面片</strong>，并在<strong>视角空间下把模型顶点沿着法线方向向外扩张一段距离</strong>，以此来让背部轮廓线可见。</p>
+</blockquote>
+<p>看清楚他的措辞：<strong>"视角空间下"</strong>。不是世界空间、不是模型空间。为什么？稍后说，这是三行代码里的第一个决定。</p>
+<p>核心就一行：</p>
+<pre><code class="language-hlsl">viewPos = viewPos + viewNormal * _Outline;
+</code></pre>
+<p><code>_Outline</code> 是外扩距离，单位是<strong>视角空间里的长度</strong>——所以它跟物体尺寸无关，跟相机距离也无关（后一点很关键，我在小结里会点出来）。</p>
+<h3>坑：内凹模型会"自己挡住自己"</h3>
+<p>作者紧接着自己拆台：</p>
+<blockquote>
+<p>但是，如果<strong>直接使用顶点法线进行扩展</strong>，对于一些<strong>内凹的模型</strong>，就可能发生<strong>背面面片遮挡正面面片</strong>的情况。</p>
+</blockquote>
+<p>为什么？想象一个<strong>碗</strong>（或者 Suzanne 猴头那两个深陷的眼窝）。碗的内壁法线是朝里的、朝上的，你把内壁顶点沿法线往外推，<strong>它是往外推、但也往"上"推</strong>——推到一定量，碗内壁的一部分就<strong>跑到碗口前面去了</strong>，把正面挡住了。</p>
+<p>结果不是"漂亮的描边"，是<strong>物体表面糊上一大堆碎块</strong>。</p>
+<h3>修法：先把法线的 <code>z</code> 压平</h3>
+<blockquote>
+<p>为了尽可能防止出现这样的情况，在<strong>扩展背面顶点之前</strong>，我们首先<strong>对顶点法线的 z 分量进行处理，使它们等于一个定值</strong>，然后<strong>把法线归一化后再对顶点进行扩展</strong>。这样的好处在于，<strong>扩展后的背面更加扁平化</strong>，从而<strong>降低了遮挡正面面片的可能性</strong>。</p>
+</blockquote>
+<p>代码：</p>
+<pre><code class="language-hlsl">viewNormal.z = -0.5;
+viewNormal = normalize(viewNormal);
+viewPos = viewPos + viewNormal * _Outline;
+</code></pre>
+<p><strong>这三行是全节最刁的地方，我拆开讲。</strong></p>
+<p>先把坐标系说清楚：<strong>视角空间（view space）里，相机在原点，朝 <code>-z</code> 方向看。</strong> 所以：</p>
+<ul>
+<li><code>z</code> 分量 ≈ "朝向相机还是背离相机"；</li>
+<li><code>z = -1</code> 是"正对着相机"；<code>z = 0</code> 是"垂直于视线"（正好在轮廓上）；<code>z = +1</code> 是"背对相机"。</li>
+</ul>
+<p>现在 <code>z = -0.5</code>——<strong>你把所有法线的"朝向相机分量"强行统一成一个固定值，而且是个负的（朝着相机）。</strong></p>
+<p>效果是什么？<strong>原本朝各个方向乱指的法线，全被"压扁"到"大概朝着相机"的那个平面里。</strong> 归一化之后，它们<strong>主要还是指向相机</strong>，只在屏幕平面内（<code>xy</code>）保留各自的方向差异。</p>
+<p><strong>于是外扩的方向就变了：</strong></p>
+<ul>
+<li>原来：<strong>沿着几何法线</strong>推 → 有的往上推、有的往里推 → 内凹处会扎出正面；</li>
+<li>现在：<strong>几乎垂直于屏幕往外推</strong> → 相当于在<strong>屏幕空间里把物体"胀大一圈"</strong> → 不管模型凹不凹，<strong>只会往外胀，不会往前扎。</strong></li>
+</ul>
+<p>这就是"更加扁平化"的准确含义：<strong>膨胀被约束在屏幕平面内</strong>，纵深方向（<code>z</code>）的分量被固定死、不再贡献"扎出来"的位移。</p>
+<blockquote>
+<p>🔥 一句话记住：<strong><code>normal.z = -0.5</code> 是为了把"沿法线膨胀"变成"在屏幕上膨胀"。</strong> 它不是魔法数字的玄学，是<strong>把三次元的麻烦投影到二次元去解决</strong>——而这正好符合卡通渲染的美学：<strong>卡通本来就不该有立体的细节。</strong></p>
+</blockquote>
+<p><strong>为什么是 <code>-0.5</code> 而不是 <code>-1</code>？</strong> 如果设 <code>z = -1</code>，所有法线归一化后就<strong>全都变成 <code>(0,0,-1)</code></strong>——一模一样指向前方，<code>xy</code> 分量被彻底抹掉，<strong>膨胀方向消失，物体只是整体往前移了一下，一圈边都没有。</strong> 所以必须留一点"偏斜"：<code>-0.5</code> 让 <code>xy</code> 分量还有一半的权重可以决定方向。<strong><code>-0.5</code> 是"压扁但不压死"的经验值。</strong></p>
+<h3><code>NAME "OUTLINE"</code> 是伏笔</h3>
+<p>第三个决定藏在 Pass 声明里：</p>
+<pre><code class="language-hlsl">Pass {
+    NAME "OUTLINE"
+    Cull Front
+    ...
+}
+</code></pre>
+<ul>
+<li><strong><code>Cull Front</code></strong>：剔除正面，只画背面。这是"只渲染背面"的实现方式（第 8 章 8.7 双面渲染那里玩过 <code>Cull Off</code>，这里是同一个开关的另一档）；</li>
+<li><strong><code>NAME "OUTLINE"</code></strong>：给这个 Pass 起名字。</li>
+</ul>
+<p>作者专门解释了为什么要起名字：</p>
+<blockquote>
+<p>值得注意的是，我们还使用 <code>NAME</code> 命令为该 Pass 定义了名称。这是因为，<strong>描边在非真实感渲染中是非常常见的效果</strong>，为该 Pass 定义名称可以让我们在后面的使用中<strong>不需要再重复编写此 Pass，而只需要调用它的名字即可</strong>。</p>
+</blockquote>
+<p><strong>调用它的名字</strong> = <code>UsePass</code>。</p>
+<p><strong>这是第 12 章高斯模糊那个 <code>UsePass "MyShader/GAUSSIAN_BLUR"</code> 的第二次出现。</strong> 当时的教训是"路径要写大写的 Pass 名、要带 Shader 路径"，这里的动机更朴素：<strong>描边是通用件，我要把它做成一个可复用的"零件"，任何卡通 Shader 都能 <code>UsePass</code> 一下拿走。</strong></p>
+<blockquote>
+<p>📌 顺便说个实践里的坑：<code>UsePass</code> 跨 Shader 引用，<strong>打包时如果那个被引用的 Shader 没被打进包，<code>UsePass</code> 会静默失败</strong>（或者在打包时被剥离）。所以你得确保它有地方被引用到，或者干脆放进 Always Included Shaders。这是 Unity 的经典陷阱，书里没提。</p>
+</blockquote>
+<h3>还有一处书里没讲透的：<code>UNITY_MATRIX_IT_MV</code></h3>
+<p>完整代码（书页 291）：</p>
+<pre><code class="language-hlsl">float4 pos = mul(UNITY_MATRIX_MV, v.vertex);
+float3 normal = mul((float3x3)UNITY_MATRIX_IT_MV, v.normal);
+normal.z = -0.5;
+pos = pos + float4(normalize(normal), 0) * _Outline;
+o.pos = mul(UNITY_MATRIX_P, pos);
+</code></pre>
+<p>注意这里不是"两个矩阵都 <code>MV</code>"：</p>
+<ul>
+<li><strong>顶点用 <code>UNITY_MATRIX_MV</code></strong>（模型 → 视角）；</li>
+<li><strong>法线用 <code>UNITY_MATRIX_IT_MV</code></strong>（<code>MV</code> 的<strong>逆转置</strong>）。</li>
+</ul>
+<p><strong>这是第 4 章那条铁律的回响：法线不能用 <code>MV</code> 直接变换。</strong> 因为模型一旦有<strong>非统一缩放</strong>（比如 <code>scale = (1, 3, 1)</code>），顶点被拉长，法线必须"反着缩"才能保持垂直关系。<strong>你用 <code>MV</code> 变法线，缩放一改描边就歪，而且不报错。</strong></p>
+<p>另外注意 <code>float4(normalize(normal), 0)</code> 那个 <code>0</code>：<strong><code>w = 0</code> 表示"这是一个方向，不是位置"</strong> —— 所以它只参与方向位移，不会被平移。这个 <code>0</code> 和 <code>1</code> 的区别，就是第 4 章讲"齐次坐标"时的那一课。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>第 14 章是全书的分水岭</strong>：前 13 章"努力像真的"（photorealistic），这一章<strong>故意不像真的</strong>（NPR）。<strong>技术没有变好也没有变坏，只是目标换了</strong> —— "像真的"从来不是渲染的唯一答案，只是其中一个。</li>
+<li>📌 <strong>NPR 的两种代表</strong>：<strong>14.1 卡通</strong>（色阶 + 硬高光 + 黑边）、<strong>14.2 实时素描</strong>（6 张排线纹理按光照混权）。<strong>两个都是"用旧技术做新风格"，没有一样是新原理。</strong></li>
+<li>🔥 <strong>卡通三件套拆开看</strong>：<strong>明暗"分明"</strong>（不是渐变是台阶）、<strong>高光"块状"</strong>（不是亮斑是纯色区）、<strong>边缘"黑线"</strong>（描边）。<strong>三个词对应三个技术点，一个都不能少。</strong></li>
+<li>🔥🔥 <strong><code>tone-based shading</code> 就是 7.3 渐变纹理的正式兑现</strong>：<strong>算 <code>diff</code> → 拿它当 UV 采一维纹理 → 纹理本身是几段平涂 → 光照被量化成几档</strong>。<strong>7.3 那张"玩具纹理"在第 24 段就埋下了，现在发芽。</strong> <strong>采样这个动作本身就是量化器。</strong></li>
+<li>⚠️ <strong>高光的分岔口窄到只有一行</strong>：<code>pow(...)</code> 走"柔和真实"，<code>step(threshold, ...)</code> 走"生硬卡通"。<strong>同一个 <code>dot</code> 出来的数，一个喂给 <code>pow</code>、一个喂给 <code>step</code>，两个世界。</strong></li>
+<li>📌 <strong>本节描边 vs 12/13 章的描边</strong>：<strong>屏幕后处理</strong>要摄像机脚本 + 材质 + <code>depthTextureMode</code> + blit + 平台翻转一堆事；<strong>模型描边</strong>只要"一个 Shader 两个 Pass"。<strong>作者说"更加简单" —— 但补了句"很多情况下"，这四个字是免责声明，也是诚实的。</strong></li>
+<li>📌 <strong>五种流派的官方出处是《Real-Time Rendering, 3rd》</strong>，不是作者自创。<strong>引用权威 = 承认这不是拍脑袋的分类。</strong></li>
+<li><strong>流派一（法线·视线点乘，即 Rim Light）</strong>：<strong>一个 Pass、极便宜</strong>；但它是<strong>逐像素判断"我垂不垂直"</strong>，<strong>根本不知道"哪儿是外轮廓"</strong> → <strong>平板、凹陷处会出现假边线，线宽还随距离变。</strong> <strong>"看起来像边" ≠ "几何上是边"。</strong></li>
+<li>🔥 <strong>流派二（过程式几何）= 本书选的</strong>：<strong>两个 Pass，第一个 <code>Cull Front</code> 只画背面并"撑胖"，第二个正常画正面。</strong> <strong>"描边"不是新图形，是"从正面边缘透出来的那一圈背面"。</strong> 想通这句，整节就通了。</li>
+<li>⚠️ <strong>流派二的死穴是"硬表面"</strong>：<strong>立方体相邻面法线差 90°，顶点被两个方向同时拉扯，外扩后面片严重变形 → 描边变成一堆歪碎片。</strong> 圆润模型（猴头/人/球）法线渐变，只是"整体胖一圈"，效果漂亮。<strong>"不适合立方体这种平整模型"这句，2016 年成立，2026 年依然成立。</strong></li>
+<li><strong>流派三（图像处理）= 12/13 章的边缘检测</strong>：<strong>对任何模型都成立</strong>（屏幕空间作业，你画啥它描啥）；<strong>但会漏 —— 桌子上的纸张就是典型</strong>：<strong>深度差≈0、法线差≈0，在深度/法线图里纸和桌子是同一个东西，算子判"一样"，不描边。</strong> <strong>深度/法线只记录几何，不记录"这是哪个物体"。</strong></li>
+<li>🔥 <strong>流派四（轮廓边检测）的判据漂亮得可以背下来</strong>：<strong><code>(n₀·v &gt; 0) ≠ (n₁·v &gt; 0)</code></strong> —— <strong>相邻两面一个朝我、一个背我，这条边就是轮廓边。</strong> <strong>它和流派二其实是同一件事的两个方向：一个是"让背面露出来"，一个是"精确算出哪条边在分界上"。</strong></li>
+<li>⚠️ <strong>流派四的代价</strong>：<strong>要 Geometry Shader（实现复杂、移动端基本没戏）+ 帧间跳跃（逐帧单独提取，人物一动黑边就抖）。</strong> <strong>但它换来别的方案都没有的东西：可控风格</strong>（毛笔粗细、手抖、枯笔断开）—— <strong>这是水墨风的唯一正路。</strong></li>
+<li>📌 <strong>取舍链一句话</strong>：<strong>"看起来像边"（流派一/三）便宜但会错 → "算出真正的边"（流派四）对但贵且会抖 → "把背面撑出去"（流派二）便宜、稳、但只能画等宽硬线。</strong> <strong>流派五（混合）是"几何求准 + 图像求美"，现在 3A 卡通主流走这条。</strong></li>
+<li>🔥🔥 <strong><code>viewNormal.z = -0.5</code> 是全节最刁的一行，含义不是玄学</strong>：<strong>视角空间里相机朝 <code>-z</code> 看，把 <code>z</code> 固定成 <code>-0.5</code> = 把所有法线的"朝相机分量"统一压平 → 膨胀被约束在屏幕平面内 → 不管模型凹不凹，只往外胀、不往前扎。</strong> <strong>本质：把"沿法线膨胀"改造成"在屏幕上膨胀"。</strong></li>
+<li>⚠️ <strong>为什么不能写 <code>-1</code></strong>：<strong><code>z = -1</code> 归一化后所有法线都变成 <code>(0,0,-1)</code>，<code>xy</code> 分量被彻底抹掉 → 膨胀方向消失 → 物体只是整体前移，一圈边都没有。</strong> <strong><code>-0.5</code> 是"压扁但不压死"，留一半权重给 <code>xy</code> 决定方向。</strong></li>
+<li>📌 <strong>为什么要"视角空间"而不是世界空间</strong>：<strong>只有视角空间里，"<code>z</code> 分量"才等价于"朝向相机的程度"</strong> —— 上面那套"压平 <code>z</code> = 屏幕内膨胀"的推理，<strong>在世界空间里根本不成立</strong>（世界的 <code>z</code> 和相机朝向没关系）。<strong>选坐标系不是随手选的，是为了让那个"压平"有物理意义。</strong></li>
+<li>⚠️🔥 <strong><code>UNITY_MATRIX_IT_MV</code> 不是随手写的</strong>：<strong><code>MV</code> 变顶点，<code>IT_MV</code>（逆・转置）变法线</strong> —— <strong>第 4 章"非统一缩放下法线不能用 <code>MV</code> 直接变换"在这里兑现</strong>；<strong>用错了不报错，只是缩放一改描边就歪。</strong></li>
+<li>📌 <strong>那个 <code>float4(normalize(normal), 0)</code> 的 <code>0</code> 也有讲究</strong>：<strong><code>w = 0</code> = "这是方向不是位置"，所以只位移不被平移</strong>；<strong><code>0</code> 与 <code>1</code> 的区别就是第 4 章齐次坐标那一课。</strong></li>
+<li>🔥 <strong><code>NAME "OUTLINE"</code> 是为 <code>UsePass</code> 留的通用件</strong>：<strong>描边是卡通渲染的公共零件</strong>，起名 → 别的卡通 Shader <strong>一行 <code>UsePass</code> 拿走，不用抄代码</strong>。<strong>这是第 12 章高斯模糊那个 <code>UsePass</code> 的第二次出现，动机更朴素、用法更实用。</strong> ⚠️ <strong>坑：跨 Shader 的 <code>UsePass</code> 在打包时会被剥离，静默失效</strong> —— 记得让它被引用到，或塞进 Always Included Shaders。</li>
+<li>📌 <strong><code>Cull Front</code> 的记忆法</strong>：<strong><code>Cull</code> 后面跟的是"要剔除的那一面"</strong> → <code>Cull Front</code> = <strong>剔除正面 = 只留背面</strong>。第 8 章 8.7 双面渲染用 <code>Cull Off</code>（两面都画），这里是同一个开关的第三档。<strong>一个 <code>Cull</code> 三档，全书的透明/描边/双面全靠它。</strong></li>
+<li><strong>下一段（14.1.2 + 14.1.3）预告</strong>：<strong>高光的"锯齿"问题</strong> —— <strong><code>step</code> 一刀切会在高光边界留下狗牙（图 14.3 左边）</strong>，<strong>修法是 <code>smoothstep(-w, w, spec - threshold)</code>，而 <code>w</code> 用 <code>fwidth</code> 自动算</strong>（<strong><code>fwidth</code> = 邻域导数的近似，等于"自动按像素尺寸决定过渡带宽度"</strong>）；<strong>然后是完整代码：7 个属性、<code>OUTLINE</code> Pass、<code>ForwardBase</code> 光照 Pass、<code>_Ramp</code> 采样、<code>Fallback "Diffuse"</code>。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_59.html" rel="noopener noreferrer">上一篇：用深度和法线做边缘检测</a>　·　<a href="posts-draft_unity_shader_61.html" rel="noopener noreferrer">下一篇：卡通高光的抗锯齿与双 Pass 实现</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_61.html">‹ <!-- -->Unity Shader 入门精要 · 61｜卡通高光的抗锯齿与双 Pass 实现</a><a href="posts-draft_unity_shader_59.html">Unity Shader 入门精要 · 59｜用深度和法线做边缘检测<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

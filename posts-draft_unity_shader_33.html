@@ -1,0 +1,300 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 33｜三种光源在前向渲染中的处理 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_33"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 33｜三种光源在前向渲染中的处理</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 33 段 · 原书第 9 章《更复杂的光照》</p>
+<h2>9.2.1 光源类型有什么影响</h2>
+<blockquote>
+<p>我们来看一下<strong>光源类型的不同到底会给 Shader 带来哪些影响</strong>。我们可以考虑 Shader 中使用了光源的哪些属性。<strong>最常使用的光源属性有光源的位置、方向（更具体说就是，到某点的方向）、颜色、强度以及衰减（更具体说就是，到某点的衰减，与该点到光源的距离有关）这 5 个属性。</strong> 而这些属性和<strong>它们的几何定义息息相关</strong>。</p>
+</blockquote>
+<p>🔥 <strong>先记住这"五个属性"——整节 9.2 就是围绕这五样转的</strong>：</p>
+<blockquote>
+<p><strong>位置、方向、颜色、强度、衰减。</strong></p>
+</blockquote>
+<p>📌 <strong>而且它们不是"并列"的，是"有依赖"的</strong>：</p>
+<blockquote>
+<p><strong>有位置 → 才能算"到某点的方向" → 才能算"距离" → 才有衰减。</strong><br>
+<strong>平行光没有位置</strong>（所以方向直接给、衰减恒为 1）；<br>
+<strong>点光源有位置</strong>（方向要减、衰减跟距离走）；<br>
+<strong>聚光灯有位置 + 方向 + 锥角</strong>（衰减要同时看距离和角度）。<br>
+<strong>所以三种光源的复杂度是 <code>1 → 2 → 3</code> 递进的</strong>——<strong>Shader 代码里那些 <code>#ifdef</code> 就是在处理这个递进。</strong></p>
+</blockquote>
+<h3>1. 平行光</h3>
+<blockquote>
+<p>对于我们之前使用的<strong>平行光</strong>来说，<strong>它的几何定义是最简单的</strong>。<strong>平行光可以照亮的范围是没有限制的</strong>，<strong>它通常是作为太阳这样的角色在场景中出现的</strong>。<br>
+<strong>平行光之所以简单，是因为它没有一个唯一的位置</strong>，也就是说，<strong>它可以放在场景中的任意位置</strong>（<strong>回忆一下，我们小时候是不是总感觉太阳跟着我们一起移动</strong>）。<strong>它的几何属性只有方向</strong>，我们可以调整平行光的 <strong>Transform 组件中的 Rotation 属性</strong>来改变它的光源方向，<strong>而且平行光到场景中所有点的方向都是一样的，这也是平行光名字的由来。</strong><br>
+<strong>除此之外，由于平行光没有一个具体的位置，因此也没有衰减的概念</strong>，也就是说，<strong>光照强度不会随着距离而发生改变。</strong></p>
+</blockquote>
+<p>🔥 <strong>"小时候总感觉太阳跟着我们一起移动"——这个例子打得极准，一定要留着</strong>：</p>
+<blockquote>
+<p><strong>因为它真的在"跟着你"</strong>——<strong>不是因为太阳动了，是因为它离得太远，你走到哪儿，光线方向都几乎不变。</strong><br>
+<strong>这就是"平行光"三个字的全部含义：所有光线互相平行，方向处处相同。</strong></p>
+</blockquote>
+<p>⚠️ <strong>所以"把平行光挪到物体旁边让它更亮"是纯粹的徒劳</strong>：</p>
+<blockquote>
+<p><strong>位置对平行光没有任何意义</strong>，<strong>只有 <code>Rotation</code> 有用</strong>。<br>
+<strong>同理，"把平行光的 Range 调小"也没用</strong>——<strong>它根本没有 Range 这个参数。</strong></p>
+</blockquote>
+<h3>2. 点光源</h3>
+<blockquote>
+<p><strong>点光源的照亮空间则是有限的，它是由空间中的一个球体定义的。</strong> 点光源可以表示由<strong>一个点发出的、向所有方向延伸的光</strong>。<br>
+<strong>球体的半径可以由面板中的 Range 属性来调整</strong>，也可以在 Scene 视图中直接拖拉点光源的线框（如球体上的黄色控制点）来修改它的属性。<br>
+<strong>点光源是有位置属性的</strong>，它是由点光源的 <strong>Transform 组件中的 Position 属性</strong>定义的。<strong>对于方向属性，我们需要用点光源的位置减去某点的位置来得到它到该点的方向。</strong><br>
+<strong>而点光源的颜色和强度可以在 Light 组件面板中调整。</strong> 同时，<strong>点光源也是会衰减的，随着物体逐渐远离点光源，它接收到的光照强度也会逐渐减小。点光源球心处的光照强度最强，球体边界处的最弱，值为 0。其中间的衰减值可以由一个函数定义。</strong></p>
+</blockquote>
+<p>🔥 <strong>"用光源位置减去某点位置"——这个减法方向千万别搞反</strong>：</p>
+<blockquote>
+<p><strong>我们要的是"从该点指向光源"的向量</strong>（因为它要参与 <code>dot(N, L)</code>，L 必须从表面指向光）。<br>
+<strong><code>光位置 - 点位置</code> = 从点指向光</strong> ✅<br>
+<strong><code>点位置 - 光位置</code> = 从光指向点</strong> ❌（照出来会是"背面亮"，或者干脆全黑）<br>
+📌 <strong>第 6 章 <code>WorldSpaceLightDir</code> 干的就是这个减法</strong>，<strong>它内部也是"光减点"。</strong></p>
+</blockquote>
+<p>📌 <strong>"球心最强、边界为 0"——这句话划定了点光源的性格</strong>：</p>
+<blockquote>
+<p><strong>它是一个"装在球里的光"</strong>，<strong>出了球就没有了</strong>（所以 Unity 能用"球的范围"来做剔除：<strong>物体不在球里，这个 Pass 根本不调用</strong>）。<br>
+<strong>这个"有限范围"是点光源性能比平行光贵、但又比"无限远光"可控的原因</strong>——<strong>它给了引擎一个"可以拒绝画"的机会。</strong></p>
+</blockquote>
+<h3>3. 聚光灯</h3>
+<blockquote>
+<p><strong>聚光灯是这 3 种光源类型中最复杂的一种。它的照亮空间同样是有限的，但不再是简单的球体，而是由空间中的一块锥形区域定义的。</strong> 聚光灯可以用于表示由<strong>一个特定位置出发、向特定方向延伸的光</strong>。<br>
+<strong>这块锥形区域的半径由面板中的 Range 属性决定，而锥体的张开角度由 Spot Angle 属性决定。</strong> 我们同样也可以在 Scene 视图中直接拖拉聚光灯的线框（如中间的黄色控制点以及四周的黄色控制点）来修改它的属性。<br>
+<strong>聚光灯的位置同样是由 Transform 组件中的 Position 属性定义的。对于方向属性，我们需要用聚光灯的位置减去某点的位置来得到它到该点的方向。</strong><br>
+<strong>聚光灯的衰减也是随着物体逐渐远离点光源而逐渐减小，在锥形的顶点处光照强度最强，在锥形的边界处强度为 0。其中间的衰减值可以由一个函数定义，这个函数相对于点光源衰减计算公式要更加复杂，因为我们需要判断一个点是否在锥体的范围内。</strong></p>
+</blockquote>
+<p>🔥 <strong>聚光灯 = 点光源 + "手电筒灯罩"</strong>，这是最省事的记法：</p>
+<blockquote>
+<p><strong>半径看 <code>Range</code>，张开角看 <code>Spot Angle</code></strong>（这两个参数在 Light 面板里就是"锥底半径"和"喇叭口角度"）。<br>
+<strong>衰减要做两次判断</strong>：<br>
+<strong>① 距离衰减</strong>（和点光源一样，越远越暗）；<br>
+<strong>② 角度衰减</strong>（越靠锥体边缘越暗，出了锥体直接为 0）。<br>
+<strong>这就是"函数更复杂"的真正原因</strong>——<strong>不是公式难，是要先判断"你在不在灯罩里"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>一个实际操作的坑</strong>：<strong>作者特意提醒"需要在 Scene 视图中开启光照，才能看到预览光源是如何影响场景中的物体的"</strong>（图 9.7 那个小太阳按钮）。<strong>很多人第一次用点光源，发现"放了灯但场景没变化"，就是因为这个按钮没打开</strong>（Scene 视图默认为了性能关掉了实时光照预览，只剩 Game 视图是真的）。</p>
+<hr>
+<h2>9.2.2 在前向渲染中处理不同的光源类型</h2>
+<blockquote>
+<p>在了解了 3 种光源的几何定义后，<strong>我们来看一下如何在 Unity Shader 中访问它们的 5 个属性：位置、方向、颜色、强度以及衰减。</strong><br>
+<strong>需要注意的是，本节均建立在用前向渲染路径的基础上。</strong> 在学习完本节后，我们可以得到类似图 9.9 中的效果。</p>
+</blockquote>
+<p>📌 <strong>"本节均建立在用前向渲染路径的基础上"——这句话又在提醒你</strong>：<strong>延迟渲染里你根本不用写这些</strong>（第 32 段说过）。<strong>所以接下来这一大堆 <code>#ifdef</code>，是"前向渲染的专属练习"。</strong></p>
+<h3>1. 实践</h3>
+<blockquote>
+<p>为了实现上述效果，我们首先做如下准备工作。<br>
+（1）在 Unity 中新建一个场景。在本书资源中，该场景名为 <strong>Scene_9_2_2_1</strong>。……在 <strong>Window → Lighting → Skybox</strong> 中去掉场景中的天空盒子。<br>
+（2）新建一个材质。在本书资源中，该材质名为 <strong>ForwardRenderingMat</strong>。<br>
+（3）新建一个 Unity Shader。在本书资源中，该 Shader 名为 <strong>Chapter9-ForwardRendering</strong>。把新的 Unity Shader 赋给第 2 步中创建的材质。<br>
+（4）在场景中创建一个胶囊体，并把第 2 步中的材质赋给该胶囊体。<br>
+（5）<strong>为了让物体受多个光源的影响，我们再新建一个点光源，把它的颜色设为绿色，以和平行光进行区分。</strong><br>
+（6）保存场景。</p>
+</blockquote>
+<p>📌 <strong>为什么要"去掉天空盒子"？</strong> 因为<strong>天空盒会提供环境光（ambient）</strong>，<strong>那层微弱的蓝灰色会让"我的 Shader 到底算没算对"变得难以判断</strong>。<strong>去掉它，环境光接近黑，你算错了立刻就能看出来。</strong> <strong>这是个很实用的调试习惯：先关掉所有"白送的光"，再验证自己的公式。</strong></p>
+<blockquote>
+<p>我们编号的代码使用了 <strong>Blinn-Phong 光照模型</strong>，并为前向渲染定义了 <strong>Base Pass 和 Additional Pass</strong> 来处理多个光源。在这里我们只给出其中关键的代码，而省略与之前章节中重复的代码。</p>
+</blockquote>
+<h3>（1）Base Pass</h3>
+<blockquote>
+<p>我们首先定义第一个 Pass——Base Pass。为此，我们需要设置该 Pass 的渲染路径标签：</p>
+</blockquote>
+<pre><code class="language-hlsl">Pass {
+    // Pass for ambient light &amp; first pixel light (directional light)
+    Tags { "LightMode"="ForwardBase" }
+
+    CGPROGRAM
+
+    // Apparently need to add this declaration
+    #pragma multi_compile_fwdbase
+</code></pre>
+<blockquote>
+<p>需要注意的是，<strong>我们除了设置渲染路径外，还使用了 <code>#pragma</code> 编译指令。<code>#pragma multi_compile_fwdbase</code> 指令可以保证我们在 Shader 中使用光照衰减等光照变量可以被正确赋值。这是不可缺少的。</strong></p>
+</blockquote>
+<p>🔥 <strong>"<code>// Apparently need to add this declaration</code>"——这句注释本身就是个历史遗迹</strong>，<strong>意思是"显然（其实并不显然）需要加这个声明"</strong>。<strong>连作者都用 "Apparently" 来表达"我也不知道为什么，但加上就对了"</strong>——<strong>这就是第 31 段说的那个"玄学但必须写"。</strong></p>
+<h3>（2）Base Pass 里的环境光</h3>
+<blockquote>
+<p>在 Base Pass 的片元着色器中，<strong>我们首先计算了场景中的环境光</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">// Get ambient term
+fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+</code></pre>
+<blockquote>
+<p><strong>我们希望环境光计算一次即可，因此在后面的 Additional Pass 中就不会再计算这个部分。</strong> 与之类似，<strong>还有物体的自发光</strong>，但在本例中，<strong>我们假设胶囊体没有自发光效果</strong>。</p>
+</blockquote>
+<p>📌 <strong><code>UNITY_LIGHTMODEL_AMBIENT</code> 这个名字长得吓人，其实就是"环境光颜色"</strong>：</p>
+<blockquote>
+<p><strong>它包含了"天空盒颜色 + Lighting 面板里的 Ambient 设置"</strong>——<strong>所以你把天空盒删了，它就变黑了</strong>（这也解释了上一步为什么效果更"干净"）。</p>
+</blockquote>
+<h3>（3）Base Pass 里最重要的平行光</h3>
+<blockquote>
+<p>然后，<strong>我们在 Base Pass 中处理了场景中的最重要的平行光</strong>。在这个例子中，场景中只有一个平行光。<br>
+<strong>如果场景中包含了多个平行光，Unity 会选择最亮的平行光传递给 Base Pass 进行逐像素处理，其他平行光会按照逐顶点或在 Additional Pass 中按逐像素的方式处理。</strong><br>
+<strong>如果场景中没有任何平行光，那么 Base Pass 会当成全黑的光源处理。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"没有平行光 → Base Pass 当成全黑的光源"——这一条非常关键</strong>：</p>
+<blockquote>
+<p><strong>意思是：Base Pass 一定会执行，而且一定会"消耗"一次光照计算</strong>，<strong>哪怕场景里根本没有平行光。</strong><br>
+<strong>所以"我只放点光源，不放平行光"的结果是</strong>：<strong>Base Pass 给你算了一盏"黑灯"（贡献为 0），真正的点光源全靠 Additional Pass 补。</strong><br>
+📌 <strong>这也是为什么很多教程都建议"至少放一个平行光"</strong>——<strong>不是必须，但能让 Base Pass 那一次开销不白花。</strong></p>
+<p>我们提到过，<strong>每一个光源有 5 个属性：位置、方向、颜色、强度以及衰减。</strong> 对于 Base Pass 来说，<strong>它处理的逐像素光源类型一定是平行光。</strong><br>
+我们可以使用 <strong><code>_WorldSpaceLightPos0</code></strong> 来得到这个平行光的方向（<strong>位置对平行光来说没有意义</strong>），使用 <strong><code>_LightColor0</code></strong> 来得到它的颜色和强度（<strong><code>_LightColor0</code> 已经是颜色和强度相乘后的结果</strong>），<strong>由于平行光可以认为是没有衰减的，因此这里我们直接令衰减值为 1.0。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">// Compute diffuse term
+fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
+
+...
+
+// Compute specular term
+fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
+
+// The attenuation of directional light is always 1
+fixed atten = 1.0;
+
+return fixed4(ambient + (diffuse + specular) * atten, 1.0);
+</code></pre>
+<p>🔥 <strong>注意最后那个 <code>return</code> 的括号位置，这里面藏着一个"作者故意的设计"</strong>：</p>
+<blockquote>
+<p><strong><code>ambient + (diffuse + specular) * atten</code></strong> —— <strong>衰减只乘在漫反射和高光上，不乘环境光！</strong><br>
+<strong>如果写成 <code>(ambient + diffuse + specular) * atten</code>，那"物体在阴影里/远离光源时，环境光也会跟着变暗"</strong>——<strong>画面会变得死黑，失去"环境光兜底"的意义。</strong><br>
+📌 <strong>所以正确的心智模型是</strong>：<strong>环境光是"保底的、处处存在的底噪"</strong>，<strong>它不受任何光源衰减影响</strong>；<strong>衰减只作用于"这一盏灯贡献了多少"。</strong></p>
+</blockquote>
+<p>📌 <strong>还有一处值得说</strong>：<code>_LightColor0</code> <strong>"已经是颜色和强度相乘后的结果"</strong>——<strong>所以你在 Light 面板里把 Intensity 从 1 调到 2，<code>_LightColor0</code> 直接翻倍</strong>，<strong>你不需要再乘一次强度。</strong> （<strong>再乘一次就是"亮度平方"，会亮到爆。</strong>）</p>
+<h3>（4）Additional Pass</h3>
+<blockquote>
+<p>接下来，我们需要为场景中其他逐像素光源定义 Additional Pass。为此，我们首先需要设置 Pass 的渲染路径标签：</p>
+</blockquote>
+<pre><code class="language-hlsl">Pass {
+    // Pass for other pixel lights
+    Tags { "LightMode"="ForwardAdd" }
+
+    Blend One One
+
+    CGPROGRAM
+
+    // Apparently need to add this declaration
+    #pragma multi_compile_fwddadd
+</code></pre>
+<blockquote>
+<p>除了设置渲染路径标签外，我们同样使用了 <code>#pragma multi_compile_fwddadd</code> 指令，如前面所说，这个指令可以保证我们在 Additional Pass 中访问到正确的光照变量。<br>
+<strong>与 Base Pass 不同的是，我们还使用 Blend 命令开启和设置了混合模式。</strong> 这是因为，<strong>我们希望 Additional Pass 计算得到的光照结果可以在帧缓存中与之前的光照结果进行叠加。如果没有使用 Blend 命令的话，Additional Pass 会直接覆盖掉之前的光照结果。</strong><br>
+<strong>在本例中，我们选择的混合系数是 <code>Blend One One</code>，这不是必需的，我们可以设置成 Unity 支持的任何混合系数。常见的还有 <code>Blend SrcAlpha One</code>。</strong></p>
+</blockquote>
+<p>📌 <strong>"常见还有 <code>Blend SrcAlpha One</code>"——这一条是给"半透明发光效果"准备的</strong>：<strong><code>One One</code> 是纯加法（不透明光的叠加），<code>SrcAlpha One</code> 是"按 alpha 加权叠加"</strong>（<strong>做半透明的光晕、粒子光时用它</strong>）。<strong>这也是第 30 段那张"混合菜谱"又一次用上了。</strong></p>
+<blockquote>
+<p>（5）通常来说，<strong>Additional Pass 的光照处理和 Base Pass 的处理方式是一样的</strong>，因此我们只需要把 Base Pass 的顶点和片元着色器代码粘贴到 Additional Pass 中，然后再稍微修改一下即可。<br>
+<strong>这些修改往往是为了去掉 Base Pass 中环境光、自发光、逐顶点光照、SH 光照的部分，并添加一些对不同光源类型的支持。</strong><br>
+<strong>因此，在 Additional Pass 的片元着色器中，我们没有再计算场景中的环境光。</strong><br>
+<strong>由于 Additional Pass 处理的光源类型可能是平行光、点光源或是聚光灯，因此在计算光源的 5 个属性——位置、方向、颜色、强度以及衰减时，颜色和强度我们仍然可以使用 <code>_LightColor0</code> 来得到，但对于位置、方向和衰减属性，我们就需要根据光源类型分别计算。</strong></p>
+</blockquote>
+<p><strong>如何计算不同光源的方向：</strong></p>
+<pre><code class="language-hlsl">#ifdef USING_DIRECTIONAL_LIGHT
+    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);
+#else
+    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz - i.worldPosition.xyz);
+#endif
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们首先判断了当前处理的逐像素光源的类型</strong>，这是通过使用 <strong><code>#ifdef</code> 指令判断是否定义了 <code>USING_DIRECTIONAL_LIGHT</code></strong> 来得到的。<br>
+<strong>如果当前前向渲染 Pass 处理的光源类型是平行光，那么 Unity 的底层渲染引擎就会定义 <code>USING_DIRECTIONAL_LIGHT</code>。</strong><br>
+<strong>如果判断得知是平行光的话，光源方向可以直接由 <code>_WorldSpaceLightPos0.xyz</code> 得到</strong>；<strong>如果是点光源或聚光灯，那么 <code>_WorldSpaceLightPos0.xyz</code> 表示的是世界空间下的光源位置，而想要得到光源方向的话，我们就需要用这个位置减去世界空间下的顶点位置。</strong></p>
+</blockquote>
+<p>🔥 <strong>这段 <code>#ifdef</code> 是"第 31 段那个 <code>w</code> 分量知识"的工程化落地</strong>：</p>
+<blockquote>
+<p><strong>第 31 段说"<code>_WorldSpaceLightPos0.w</code> 是 0 或 1"</strong>——但那是在<strong>运行时判断</strong>（会多一次分支）。<br>
+<strong>这里用的是"编译期判断"（<code>#ifdef</code>）</strong>——<strong>因为 Unity 在编译 Shader 变体的时候就知道了"这个 Pass 处理的是不是平行光"，于是直接编出两个版本</strong>，<strong>运行时零开销。</strong><br>
+📌 <strong>这就是"multi_compile 让你写一份代码、编出多个变体"的真实价值</strong>——<strong>分支被移到编译期了。</strong></p>
+</blockquote>
+<p>⚠️ <strong>顺便注意</strong>：<strong>平行光的分支里没有"减 <code>worldPosition</code>"</strong>，<strong>因为平行光没有位置</strong>，<strong><code>_WorldSpaceLightPos0.xyz</code> 里装的直接就是"光的反方向"</strong>（更准确说，是"从光源射出的方向的反向"，即指向光的向量）。</p>
+<p><strong>如何计算衰减：</strong></p>
+<pre><code class="language-hlsl">#ifdef USING_DIRECTIONAL_LIGHT
+    fixed atten = 1.0;
+#else
+    float3 lightCoord = mul(_LightMatrix0, float4(i.worldPosition, 1)).xyz;
+    fixed atten = tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
+#endif
+</code></pre>
+<blockquote>
+<p>我们同样通过判断是否定义了 <code>USING_DIRECTIONAL_LIGHT</code> 来决定当前处理的光源类型。<strong>如果是平行光的话，衰减值为 1.0。</strong><br>
+<strong>如果是其他光源类型，那么处理更复杂一些。尽管我们可以使用数学表达式来计算给定点相对于点光源和聚光灯的衰减，但这些计算往往涉及开根号、除法等计算量相对较大的操作，因此 Unity 选择了使用一张纹理作为查找表（Lookup Table, LUT），以在片元着色器中得到光源的衰减。</strong><br>
+<strong>我们首先得到光源空间下的坐标，然后使用该坐标对衰减纹理进行采样得到衰减值。</strong> 关于 Unity 中衰减纹理的细节可以参见 9.3 节。</p>
+</blockquote>
+<p>🔥 <strong>"数学能算，但 Unity 偏要用纹理查表"——这是全书最典型的"性能优先"案例，必须讲透</strong>：</p>
+<blockquote>
+<p><strong>理论上，点光源衰减就是一个公式</strong>（比如 <code>1/(1 + d²)</code> 或者 <code>1 - d/range</code>），<strong>写在 shader 里五行就完了</strong>。<br>
+<strong>但那个公式里有除法、有开方、可能要算幂</strong>——<strong>在早期 GPU 上，这些指令一条顶好几条。</strong><br>
+<strong>而"查表"只需要</strong>：<strong>算一个坐标 → 采一次纹理 → 取一个通道</strong>，<strong>开销几乎固定，而且被做成了硬件最擅长的操作（纹理采样）。</strong><br>
+📌 <strong>代价是"精度"</strong>：<strong>纹理只有 8 位（256 级），所以衰减曲线是"阶梯状"的</strong>。<strong>但人眼根本看不出来</strong>——<strong>没人会盯着"这段光影过渡有没有 256 级台阶"。</strong> <strong>用精度换性能，这是渲染优化的常态。</strong></p>
+</blockquote>
+<p>📌 <strong>再说那个 <code>dot(lightCoord, lightCoord).rr</code> 的写法</strong>，很多人第一次看会懵：</p>
+<blockquote>
+<p><strong><code>lightCoord</code> 是"光源空间下的坐标"</strong>，<strong>而 <code>dot(lightCoord, lightCoord)</code> 就是"距离的平方"</strong>（<code>x²+y²+z²</code>）。<br>
+<strong><code>.rr</code> 是"把标量复制成 float2"</strong>——<strong>因为 <code>tex2D</code> 需要一个二维 UV</strong>，所以把"距离平方"当成 <code>(u, v)</code> 两个分量，<strong>即沿纹理对角线方向采样。</strong><br>
+<strong>⚠️ 注意：这里直接用"距离平方"当 UV，是"Unity 内部对衰减纹理的约定"</strong>——<strong>纹理里存的不是"线性距离的衰减"，而是"按 d² 排布的衰减"。</strong> 这样<strong>省掉了最贵的那次 <code>sqrt</code></strong>。<br>
+<strong><code>UNITY_ATTEN_CHANNEL</code></strong> 则是个宏，<strong>因为不同平台上纹理通道的排布不同（可能是 r，也可能是 a）</strong>，<strong>用宏屏蔽平台差异</strong>——<strong>这也是"跨平台 Shader"的常见手法。</strong></p>
+<p>我们可以在场景中添加更多的逐像素光源来照亮胶囊体。需要注意的是，<strong>本节只是为了讲解处理其他类型光源的实现原理，上述代码并不会用于真正的项目中，我们会在 9.5 节给出包含完整光照计算的 Unity Shader。</strong></p>
+</blockquote>
+<p>⚠️ <strong>第三次提醒了</strong>（第 31 段一次、这里又一次）：<strong>这段代码是"教学演示"，不是生产代码</strong>。<strong>它缺的多光源剔除、缺阴影、缺光照纹理</strong>——<strong>别急着抄。</strong></p>
+<h3>2. 实验：Base Pass 和 Additional Pass 的调用</h3>
+<blockquote>
+<p>我们在 9.1.1 节中给出了前向渲染中 Unity 是如何决定哪些光源是逐像素光，而哪些是逐顶点或 SH 光。<strong>为了让读者有更加直观的理解，我们可以在 Unity 中进行一个实验。</strong></p>
+<p>（1）新建场景 <strong>Scene_9_2_2_2</strong>，去掉天空盒子。<br>
+（2）<strong>调整平行光的颜色为绿色。</strong><br>
+（3）创建胶囊体，赋上 <strong>ForwardRenderingMat</strong> 材质。<br>
+（4）<strong>新建 4 个点光源，调整它们的颜色为相同的红色。</strong><br>
+（5）保存场景。</p>
+<p>那么，这样的结果是怎么来的呢？<strong>当我们创建一个光源时，默认情况下它的 Render Mode（可以在 Light 组件中设置）是 Auto。</strong> 这意味着，<strong>Unity 会在背后为我们判断哪些光源会按逐像素处理，而哪些按逐顶点或 SH 的方式处理。</strong><br>
+<strong>由于我们没有更改 Edit → Project Settings → Quality → Pixel Light Count 中的数值，因此默认情况下一个物体可以接收除最亮的平行光外的 4 个逐像素光照。</strong><br>
+<strong>在这个例子中，场景中共包含了 5 个光源，其中一个是平行光，它会在 Chapter9-ForwardRendering 的 Base Pass 中按逐像素的方式被处理；其余 4 个都是点光源，由于它们的 Render Mode 为 Auto 且数目正好等于 4，因此都会在 Chapter9-ForwardRendering 的 Additional Pass 中按逐像素的方式被处理，每个光源会调用一次 Additional Pass。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个实验把第 31 段那四条"重要度规则"变成了可以数出来的数字</strong>：</p>
+<blockquote>
+<p><strong>1 盏平行光（最亮）→ Base Pass，1 次</strong><br>
+<strong>4 盏点光（Auto，正好用满 Pixel Light Count = 4）→ Additional Pass，4 次</strong><br>
+<strong>合计 5 次"光照绘制"</strong>。</p>
+<p>在 Unity 5 中，我们还可以使用<strong>帧调试器（Frame Debugger）</strong>工具来查看场景的绘制过程。使用方法是：在 <strong>Window → Frame Debugger</strong> 中打开帧调试器。<br>
+<strong>从帧调试器中可以看出，渲染这个场景 Unity 一共进行了 6 个渲染事件</strong>，由于本例中只包含了一个物体，因此这 6 个渲染事件几乎都是用于渲染该物体的光照结果。</p>
+</blockquote>
+<p>🔥 <strong>"5 次光照绘制，怎么会有 6 个渲染事件？"——这个多出来的是关键</strong>：</p>
+<blockquote>
+<p><strong>第 1 个事件是 <code>Clear</code>（清除颜色、深度和模板缓冲）</strong>，它不算光照。<br>
+<strong>剩下 5 个才是</strong>：<strong>1 个 Base Pass + 4 个 Additional Pass。</strong><br>
+📌 <strong>所以"6 = 1 次清屏 + 1 次 Base + 4 次 Add"</strong>——<strong>看到这个账目，你才算真的看懂了 Frame Debugger。</strong></p>
+<p>从图 9.12 可以看出，Unity 是如何一步步将不同光照渲染到物体上的：<br>
+<strong>在第一个渲染事件中，Unity 首先清除颜色、深度和模板缓冲，为后面的渲染做准备；</strong><br>
+<strong>在第二个渲染事件中，Unity 利用 Chapter9-ForwardRendering 的第一个 Pass，即 Base Pass，将平行光的光照渲染到帧缓存中；</strong><br>
+<strong>在后面的 4 个渲染事件中，Unity 使用 Chapter9-ForwardRendering 的第二个 Pass，即 Additional Pass，依次将 4 个点光源的光照应用到物体上，得到最后的渲染结果。</strong></p>
+</blockquote>
+<p>📌 <strong>这一步步的效果图（图 9.12 那六个小格子）非常值得看</strong>：</p>
+<blockquote>
+<p><strong>第 2 格（Base Pass 之后）</strong>：<strong>只有绿色平行光照着，下半部分是黑的</strong>（点光源还没加）。<br>
+<strong>第 3~6 格</strong>：<strong>每加一盏红点光，下方就亮一块</strong>，<strong>最后完整。</strong><br>
+<strong>如果你哪天"多光源只有一盏生效"，把 Frame Debugger 打开看这几格，一眼就能定位"是 Add Pass 没执行，还是 Blend 没写"。</strong></p>
+<p>可以注意到，<strong>Unity 处理这些点光源的顺序是按照它们的重要度排序的</strong>。在这个例子中，<strong>由于所有点光源的颜色和强度都相同，因此它们的重要度取决于它们距离胶囊体的远近，因此图 9.12 中首先绘制的是距离胶囊体最近的点光源。</strong><br>
+<strong>但是，如果光源的强度和颜色互不相同，那么距离就不再是唯一的衡量标准。</strong> 例如，如果我们把现在距离最近的点光源的强度设为 0.2，那么从帧调试器中我们可以发现绘制顺序发生了变化，<strong>此时首先绘制的是距离胶囊体第二近的点光源，最近的点光源则会在最后被渲染。</strong><br>
+<strong>Unity 官方文档中并没有给出光源强度、颜色和距离物体的远近是如何具体影响光源的重要度排序的，我们仅知道排序结果和这三者都有关系。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"官方文档没给公式"——这里必须诚实标记</strong>：<strong>这是 Unity 内部的启发式排序（heuristic），不是公开规则</strong>。<strong>所以"我的多光源叠加顺序和我预想的不一样"不是 Bug，是"引擎的排序你看不见"。</strong></p>
+<p>📌 <strong>那这个顺序重要吗？</strong> <strong>对不透明物体（<code>Blend One One</code> 加法）不重要</strong>（加法可交换，谁先谁后结果一样，第 30 段那个"滤色等价"的数学彩蛋同理）。<strong>但对"依赖顺序的效果"（比如某些自定义混合）就重要了。</strong></p>
+<blockquote>
+<p>对于场景中的一个物体，<strong>如果它不在一个光源的光照范围之内，Unity 是不会为这个物体调用 Pass 来处理这个光源的。</strong><br>
+<strong>我们可以把本例中距离最远的点光源的范围调小，使得胶囊体在它的照亮范围外。此时再查看帧调试器，我们可以发现渲染事件比之前少了一个。</strong></p>
+</blockquote>
+<p>🎯 <strong>这就是 9.2.1 那句"点光源的范围是有限的"的工程价值</strong>：</p>
+<blockquote>
+<p><strong>"不在范围里 → 不调用 Pass" = 一次纯粹的省。</strong><br>
+<strong>所以"把灯的范围收小"不只是"光照范围变小"，是"真的少画一次"。</strong><br>
+<strong>这也是移动端优化的常用手段：</strong> <strong>能收的 Range 全收了，能关的灯全关了。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>光源的 5 个属性</strong>：<strong>位置、方向（到某点的方向）、颜色、强度、衰减</strong>——<strong>而且它们有依赖关系</strong>：有位置才能算方向、才有距离、才有衰减。</li>
+<li><strong>平行光</strong>：<strong>没有唯一位置，只有方向</strong>（改 <code>Rotation</code> 才有用，挪位置白搭），<strong>到所有点方向相同</strong>（"太阳跟着你走"），<strong>没有衰减，强度不随距离变</strong>。</li>
+<li><strong>点光源</strong>：<strong>照亮范围是"球"</strong>（半径 = <code>Range</code>），<strong>有位置</strong>，<strong>方向 = 光位置 − 点位置</strong>（别减反），<strong>球心最强、边界为 0</strong>，中间由函数定义。</li>
+<li><strong>聚光灯</strong>：<strong>照亮范围是"锥"</strong>（半径 <code>Range</code> + 张开角 <code>Spot Angle</code>），<strong>衰减要判两次</strong>（距离 + 角度），<strong>"函数更复杂"的本质是"要先判断你在不在灯罩里"</strong>。</li>
+<li>⚠️ <strong>Scene 视图默认不开实时光照预览</strong>（图 9.7 那个小太阳）——<strong>"放了灯场景没变化"，先检查这个按钮</strong>。</li>
+<li><strong>Base Pass</strong>：<code>ForwardBase</code> + <strong><code>#pragma multi_compile_fwdbase</code>（不可缺少，不写拿不到正确衰减等变量）</strong>；<strong><code>UNITY_LIGHTMODEL_AMBIENT</code> 只在这里算一次</strong>；<strong>处理"最亮的平行光"</strong>，<strong>没有平行光时当成全黑光源</strong>（<strong>Base Pass 照样执行一次</strong>）；<strong><code>_LightColor0</code> 已含颜色×强度，<code>atten = 1.0</code></strong>。</li>
+<li>🔥 <strong><code>return fixed4(ambient + (diffuse + specular) * atten, 1.0)</code> 的括号是故意的</strong>：<strong>衰减只乘在漫反射/高光上，不乘环境光</strong>——<strong>环境光是"保底底噪"，不该跟着光源变暗</strong>。</li>
+<li><strong>Additional Pass</strong>：<code>ForwardAdd</code> + <strong><code>#pragma multi_compile_fwddadd</code></strong> + <strong><code>Blend One One</code>（不写会覆盖掉之前的光照结果）</strong>；<strong>代码是"粘贴 Base Pass 再删改"</strong>——<strong>删掉环境光/自发光/逐顶点/SH，加上多光源类型支持</strong>。</li>
+<li>🔥 <strong><code>#ifdef USING_DIRECTIONAL_LIGHT</code></strong>：<strong>Unity 底层在编译期就知道是不是平行光</strong>，<strong>方向用 <code>_WorldSpaceLightPos0.xyz</code>（平行光）或 <code>_WorldSpaceLightPos0.xyz − worldPosition</code>（点光/聚光）</strong>——<strong>这就是"编译期分支"比"运行时判断 w"更划算的地方</strong>。</li>
+<li>🔥 <strong>衰减用"纹理查找表 LUT"而不是公式</strong>：<strong>公式有开方除法太贵，查表只要"算坐标 → 采样 → 取通道"</strong>；<strong>代价是 8 位精度（256 级阶梯），人眼看不出来</strong>——<strong>用精度换性能的典型案例</strong>。</li>
+<li>📌 <strong><code>tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr)</code></strong>：<strong><code>dot(lightCoord,lightCoord)</code> = 距离平方</strong>（<strong>省掉 <code>sqrt</code></strong>），<strong><code>.rr</code> 是把标量复制成 float2 当 UV</strong>，<strong><code>UNITY_ATTEN_CHANNEL</code> 是屏蔽平台通道差异的宏</strong>。</li>
+<li>🎯 <strong>实验账目</strong>：<strong>1 平行光（Base，1 次）+ 4 点光（Add，4 次）= 5 次光照绘制</strong>；<strong>Frame Debugger 显示 6 个事件 = 1 次 Clear + 5 次光照</strong>。</li>
+<li><strong>光源处理顺序按"重要度"排序</strong>（距离、强度、颜色都参与），<strong>官方没给公式</strong>；<strong>对 <code>Blend One One</code> 的不透明叠加，顺序不影响结果</strong>。</li>
+<li>🎯 <strong>物体不在光源范围内 → Unity 不为它调用 Pass</strong>（帧调试器里事件真的少一个）——<strong>"收小 Range"是实打实的性能优化</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_32.html" rel="noopener noreferrer">上一篇：顶点照明、延迟渲染与路径选择</a>　·　<a href="posts-draft_unity_shader_34.html" rel="noopener noreferrer">下一篇：Not Important 光源与光照衰减</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_34.html">‹ <!-- -->Unity Shader 入门精要 · 34｜Not Important 光源与光照衰减</a><a href="posts-draft_unity_shader_32.html">Unity Shader 入门精要 · 32｜顶点照明、延迟渲染与路径选择<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

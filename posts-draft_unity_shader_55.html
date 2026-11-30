@@ -1,0 +1,363 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 55｜运动模糊与屏幕后处理回顾 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_55"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 55｜运动模糊与屏幕后处理回顾</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 55 段 · 原书第 12 章《屏幕后处理效果》</p>
+<h2>12.6 运动模糊</h2>
+<blockquote>
+<p><strong>运动模糊是真实世界中的摄像机的一种效果。如果在摄像机曝光时，拍摄场景发生了变化，就会产生模糊的画面。</strong><br>
+<strong>运动模糊在我们的日常生活中是非常常见的，只要留心观察，就可以发现无论是体育报道还是各个电影里，都有运动模糊的身影。</strong><br>
+<strong>运动模糊效果可以让物体运动看起来更加真实平滑，但在计算机产生的图像中，由于不存在曝光这一物理现象，渲染出来的图像往往都棱角分明，缺少运动模糊。</strong><br>
+<strong>在一些诸如赛车类型的游戏中，为画面添加运动模糊是一种常见的处理方法。</strong></p>
+</blockquote>
+<p>🔥 <strong>"不存在曝光这一物理现象"——这句话解释了"为什么计算机图像看起来'太干净'"</strong>：</p>
+<blockquote>
+<p><strong>真实摄像机</strong>：<strong>快门打开的这段时间里，光一直在"往胶片/传感器上累积"</strong> —— <strong>物体在这段时间内移动了，它就会在画面上"拉出一条影子"。</strong><br>
+<strong>计算机图像</strong>：<strong>每一帧是"一瞬间的完美快照"</strong> —— <strong>没有"这段时间"，所以一切都是"刀切一样锐利"。</strong><br>
+📌 <strong>所以"运动模糊"的本质，是"补上'快门开启的那段时间'的信息"</strong> —— <strong>它不是在"把画面弄糊"，而是在</strong>模拟<strong>一段"曝光时间"。</strong><br>
+🎯 <strong>这也是为什么赛车/高速运动游戏特别需要它</strong> —— <strong>因为"每帧都无比清晰"反而不真实、而且"高速移动时人会看到'频闪'"（车轮倒转的错觉）。加了运动模糊，速度感才出来。</strong></p>
+<p>运动模糊的实现有多种方法。<br>
+<strong>一种实现方法是利用一块累积缓存（accumulation buffer）来混合多张连续的图像。当物体快速移动产生多张图像后，我们取它们之间的平均值作为最后的运动模糊图像。</strong><br>
+<strong>然而，这种"暴力"的方法对性能的消耗很大，因为想要获取多张帧图像往往意味着我们需要在同一帧里渲染多次场景。</strong><br>
+<strong>另一种应用广泛的方法是创建和使用速度缓存（velocity buffer），这个缓存中存储了各个像素当前的运动速度，然后利用该值来决定模糊的方向和大小。</strong></p>
+</blockquote>
+<p>📌 <strong>三种方法的"代价-质量"阶梯，我排一下</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>做法</th>
+<th>质量</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>帧累积（多帧平均）</strong></td>
+<td><strong>一帧里渲 N 次场景</strong></td>
+<td><strong>最好（真多重采样）</strong></td>
+<td><strong>❌ 太贵（N 倍开销）</strong></td>
+</tr>
+<tr>
+<td><strong>本书做法（跨帧累积）</strong></td>
+<td><strong>保留上一帧结果，叠加当前帧</strong></td>
+<td><strong>够用（有拖尾）</strong></td>
+<td><strong>✅ 便宜（只多一个 RT）</strong></td>
+</tr>
+<tr>
+<td><strong>速度缓存（velocity buffer）</strong></td>
+<td><strong>记录每个像素的速度，按方向模糊</strong></td>
+<td><strong>最好也最"对"</strong></td>
+<td><strong>⚠️ 要给每个物体输出速度（需要额外 Pass）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>在本节中，我们将使用类似上述第一种方法的实现来模拟运动模糊的效果。</strong><br>
+<strong>我们不需要在一帧中把场景渲染多次，但需要保存之前的渲染结果，不断把当前的渲染图像叠加到之前的渲染图像中，从而产生一种运动轨迹的视觉效果。</strong><br>
+<strong>这种方法与原始的利用累计缓存的方法相比性能更好，但模糊效果可能会略有影响。</strong></p>
+</blockquote>
+<p>🎯 <strong>"把当前帧叠到历史帧上"——这个思路在数学上有名字，叫"指数滑动平均（EMA）"，值得点出来</strong>：</p>
+<blockquote>
+<p><strong><code>新累积 = α × 当前帧 + (1−α) × 旧累积</code></strong><br>
+📌 <strong>它等于一个"低通滤波器（IIR）"</strong> —— <strong>"变化快的东西被压平，变化慢的东西保留"</strong> → <strong>正好就是"运动模糊"想要的效果。</strong><br>
+🎯 <strong>而且这个公式有个很漂亮的性质</strong>：<strong>它"无限往前记，但越早的记忆越淡"</strong> —— <strong>第 N 帧前的贡献是 <code>(1−α)^N</code></strong>，<strong>很快就趋近于 0 了。</strong> <strong>所以它"只用一个 RT"就模拟出了"很长一段时间的曝光"。</strong><br>
+⚠️ <strong>但它有个"根本缺陷"</strong>：<strong>它分不清"是物体在动"还是"摄像机在动"</strong>（<strong>因为它是"整屏混合"</strong>）—— <strong>而且"运动过快的物体"会出现"分离的残影"</strong>（<strong>书里结尾也承认了这一点</strong>）。<strong>真正的"速度缓存"才能按像素算方向。</strong></p>
+</blockquote>
+<h3>脚本：一个跨帧存的纹理</h3>
+<blockquote>
+<p>（3）定义运动模糊在混合图像时使用的模糊参数：</p>
+</blockquote>
+<pre><code class="language-csharp">[Range(0.0f, 0.9f)]
+public float blurAmount = 0.5f;
+</code></pre>
+<blockquote>
+<p><strong>blurAmount 的值越大，运动拖尾的效果就越明显，为了防止拖尾效果完全替代当前帧的渲染结果，我们把它的值截取在 0.0～0.9 范围内。</strong></p>
+<p>（4）定义一个 RenderTexture 类型的变量，保存之前图像叠加的结果：</p>
+</blockquote>
+<pre><code class="language-csharp">private RenderTexture accumulationTexture;
+
+void OnDisable() {
+    DestroyImmediate(accumulationTexture);
+}
+</code></pre>
+<blockquote>
+<p><strong>在上面的代码里，我们在该脚本不运行时，即调用 OnDisable 函数时，立即销毁 accumulationTexture。这是因为，我们希望在下一次开始应用运动模糊时重新叠加图像。</strong></p>
+</blockquote>
+<p>📌 <strong><code>OnDisable</code> 里销毁——这个"收尾动作"很必要，理由很实际</strong>：</p>
+<blockquote>
+<p><strong><code>accumulationTexture</code> 是"跨帧持久"的</strong>（<strong>它不像第 52、54 段那些"用完就还"的临时 RT</strong>）。<br>
+<strong>如果你"禁用脚本再启用"</strong> → <strong>那张纹理还留着"上次的拖尾"</strong> → <strong>一启用就"闪一下旧画面"</strong>。<br>
+📌 <strong>所以"禁用时销毁"，等于"重新开始时从零积累"。</strong><br>
+🎯 <strong>这也是"持久状态"和"临时状态"的分界</strong>：<strong><code>GetTemporary</code> 的是"临时"（用完就还）</strong>，<strong><code>new RenderTexture</code> 的是"持久"（自己管生命周期）</strong> —— <strong>后者必须自己负责"什么时候销毁"。</strong></p>
+<p>（5）最后，我们需要定义运动模糊使用的 OnRenderImage 函数：</p>
+</blockquote>
+<pre><code class="language-csharp">void OnRenderImage (RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        // Create the accumulation texture
+        if (accumulationTexture == null || accumulationTexture.width != src.width || accumulationTexture.height != src.height) {
+            DestroyImmediate(accumulationTexture);
+            accumulationTexture = new RenderTexture(src.width, src.height, 0);
+            accumulationTexture.hideFlags = HideFlags.HideAndDontSave;
+            Graphics.Blit(src, accumulationTexture);
+        }
+
+        // We are accumulating motion over frames without clear/discard
+        // by design, so silence any performance warnings from Unity
+        accumulationTexture.MarkRestoreExpected();
+
+        material.SetFloat("_BlurAmount", 1.0f - blurAmount);
+
+        Graphics.Blit (src, accumulationTexture, material);
+        Graphics.Blit (accumulationTexture, dest);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p>在确认材质可用后，<strong>我们首先判断用于混合图像的 accumulationTexture 是否满足条件</strong>。<br>
+<strong>我们不仅判断它是否为空，还判断它是否与当前的屏幕分辨率相等</strong>，<strong>如果不满足，就说明我们需要重新创建一个适合于当前分辨率的 accumulationTexture 变量。</strong><br>
+<strong>创建完毕后，由于我们会自己控制该变量的销毁，因此可以把它 hideFlags 设置为 HideFlags.HideAndDontSave</strong>，<strong>这意味着这个变量不会显示在 Hierarchy 中，也不会保存到场景中。</strong><br>
+<strong>然后，我们使用当前的帧图像初始化 accumulationTexture</strong>（<strong>使用 <code>Graphics.Blit(src, accumulationTexture)</code> 代码</strong>）。</p>
+</blockquote>
+<p>🔥 <strong>那个"判断分辨率相等"的细节，是"窗口大小可变"的必备处理，很容易被忽略</strong>：</p>
+<blockquote>
+<p><strong>玩家把窗口从 1080p 拉到 4K</strong> → <strong><code>src</code> 变大了，但 <code>accumulationTexture</code> 还是旧尺寸</strong> → <strong><code>Blit</code> 时"尺寸不匹配"</strong> → <strong>画面被拉伸/错位/报错。</strong><br>
+📌 <strong>所以"每次都要检查尺寸"</strong> —— <strong>变了就重造一张。</strong><br>
+🎯 <strong>这也是"持久 RT"的额外负担</strong>：<strong>临时 RT 每次 <code>GetTemporary(w,h)</code> 都按当前尺寸借，天然不会错；而"自己 new"的，就得自己盯着尺寸。</strong></p>
+<p><strong>当得到了有效的 accumulationTexture 变量后，我们调用了 accumulationTexture.MarkRestoreExpected 函数来表明我们需要进行一个渲染纹理的恢复操作。</strong><br>
+<strong>恢复操作（restore operation）发生在渲染到纹理而该纹理又没有被提前清空或销毁的情况下。</strong><br>
+<strong>在本例中，我们每次调用 OnRenderImage 时都需要把当前的帧图像和 accumulationTexture 中的图像混合，accumulationTexture 纹理不需要提前清空，因为它保存了我们之前的混合结果。</strong><br>
+<strong>然后，我们将参数传递给材质，并调用 Graphics.Blit(src, accumulationTexture, material) 把当前的屏幕图像 src 叠加到 accumulationTexture 中。最后使用 Graphics.Blit(accumulationTexture, dest) 把结果显示到屏幕上。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>MarkRestoreExpected()</code> 这一行，是"移动端 tile-based GPU"的一个坑的解药，值得讲清楚</strong>：</p>
+<blockquote>
+<p><strong>很多移动 GPU 是"分块渲染（tile-based）"的</strong> —— <strong>画面被切成一块块小图，在"片上高速缓存"里画完再写回显存。</strong><br>
+<strong>如果一张 RT 是"上一帧留下的内容"</strong>（<strong>你还想保留它</strong>），<strong>GPU 就得"先把整张图从显存读回来"</strong> —— <strong>这个"读回"很贵。</strong><br>
+<strong>所以 Unity 默认会</strong>警告<strong>你</strong>："你好像在没有清空的情况下往 RT 里画，这会有 restore 开销哦。"<br>
+📌 <strong><code>MarkRestoreExpected()</code> 的意思就是</strong>：<strong>"我知道，我故意的，别警告了。"</strong><br>
+🎯 <strong>这是个"性能提示 API"</strong> —— <strong>它不改变行为，只改变"Unity 要不要提醒你"</strong>。<strong>但你顺手写上，就等于"在代码里留了一句注释：这里的不清空是设计，不是 Bug"。</strong></p>
+</blockquote>
+<p>⚠️🔥 <strong>然后是那个"反着传"的参数，它是本节最容易被忽略、但决定效果对错的一行</strong>：</p>
+<pre><code class="language-csharp">material.SetFloat("_BlurAmount", 1.0f - blurAmount);
+</code></pre>
+<blockquote>
+<p><strong>注意：脚本传的是 <code>1.0f - blurAmount</code>，不是 <code>blurAmount</code>。</strong></p>
+</blockquote>
+<p><strong>为什么？</strong> 因为 <strong><code>_BlurAmount</code> 在 Shader 里被当成"当前帧的 alpha"用了</strong>：</p>
+<blockquote>
+<p><strong>Pass 1 的混合是 <code>Blend SrcAlpha OneMinusSrcAlpha</code></strong> → <strong><code>结果 = 当前帧 × α + 历史累积 × (1−α)</code></strong>。<br>
+<strong>所以 <code>α</code> 就是"当前帧的权重"</strong>：<br>
+<strong><code>α = 1</code></strong> → <strong>完全取当前帧</strong> → <strong>没有拖尾。</strong><br>
+<strong><code>α = 0.1</code></strong> → <strong>只取 10% 当前帧、90% 历史</strong> → <strong>拖尾很长。</strong><br>
+📌 <strong>而 <code>blurAmount</code> 的语义是"模糊程度"</strong> —— <strong>它越大，拖尾越长</strong> → <strong>所以"当前帧权重"要越小</strong> → <strong><code>α = 1 − blurAmount</code>。</strong><br>
+🎯 <strong>这就是那个 <code>1.0f -</code> 的全部原因</strong> —— <strong>"模糊程度"和"当前帧权重"是"反相关"的。</strong><br>
+⚠️ <strong>如果你直接传 <code>blurAmount</code></strong>：<strong><code>blurAmount = 0.9</code>（很糊）→ α = 0.9 → 当前帧占 90% → 几乎没有拖尾</strong> —— <strong>你和滑条"反着来了"，而且滑到 1（本该最糊）反而"完全没效果"。</strong></p>
+</blockquote>
+<h3>Shader：拆成两个 Pass，一个管 RGB、一个管 A</h3>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _BlurAmount ("Blur Amount", Float) = 1.0
+}
+</code></pre>
+<pre><code class="language-hlsl">sampler2D _MainTex;
+fixed _BlurAmount;
+</code></pre>
+<pre><code class="language-hlsl">// 顶点着色器与之前章节使用的代码完全一样
+v2f vert(appdata_img v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+    o.uv = v.texcoord;
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>（5）下面，我们定义了两个片元着色器，<strong>一个用于更新渲染纹理的 RGB 通道部分，第一个用于更新渲染纹理的 A 通道部分：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 fragRGB (v2f i) : SV_Target {
+    return fixed4(tex2D(_MainTex, i.uv).rgb, _BlurAmount);
+}
+
+half4 fragA (v2f i) : SV_Target {
+    return tex2D(_MainTex, i.uv);
+}
+</code></pre>
+<blockquote>
+<p><strong>RGB 通道版本的 Shader 对当前图像进行采样，并将其 A 通道的值设为 _BlurAmount，以便在后面混合时可以使用它的透明通道进行混合。</strong><br>
+<strong>A 通道版本的代码就更简单了，直接返回采样结果。</strong><br>
+<strong>实际上，这个版本只是为了维护渲染纹理的透明通道值，不让其受到混合时使用的透明度值的影响。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">ZTest Always Cull Off ZWrite Off
+
+Pass {
+    Blend SrcAlpha OneMinusSrcAlpha
+    ColorMask RGB
+
+    CGPROGRAM
+    #pragma vertex vert
+    #pragma fragment fragRGB
+    ENDCG
+}
+
+Pass {
+    Blend One Zero
+    ColorMask A
+
+    CGPROGRAM
+    #pragma vertex vert
+    #pragma fragment fragA
+    ENDCG
+}
+</code></pre>
+<blockquote>
+<p>（6）然后，我们定义了运动模糊所需的 Pass。<strong>在本例中我们需要两个 Pass，一个用于更新渲染纹理的 RGB 通道，第一个用于更新 A 通道。</strong><br>
+<strong>之所以要把 A 通道和 RGB 通道分开，是因为在更新 RGB 时我们需要设置它的 A 通道来混合图像，但又不希望 A 通道的值写入渲染纹理中。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>这个"两个 Pass 分管道"的设计，是本节最精妙的地方，我必须讲透"为什么非拆不可"</strong>：</p>
+<p><strong>问题的核心是一个"冲突"</strong>：</p>
+<blockquote>
+<p><strong>RGB 那个 Pass，需要"用一个 alpha 来做混合"</strong>（<strong><code>Blend SrcAlpha OneMinusSrcAlpha</code></strong>）—— <strong>所以 <code>fragRGB</code> 返回的 alpha 被"征用"成了"混合系数"</strong>。<br>
+<strong>但"这个 alpha 是临时的"</strong> —— <strong>它不是"图像的透明度"，而是"当前帧该占多少权重"。</strong><br>
+<strong>如果它被写进了 RT</strong> → <strong>下一帧混合时，读到的 alpha 就是"上一帧的混合系数"</strong> → <strong>越滚越乱。</strong></p>
+</blockquote>
+<p><strong>解法：用 <code>ColorMask</code> 做"通道级隔离"</strong>：</p>
+<blockquote>
+<p><strong>Pass 1</strong>：<strong><code>ColorMask RGB</code>（只写 RGB）+ <code>Blend SrcAlpha OneMinusSrcAlpha</code>（用 shader 输出的 alpha 做混合）</strong> → <strong>RGB 被正确混合，而 A 通道"一个字节都没动"。</strong><br>
+<strong>Pass 2</strong>：<strong><code>ColorMask A</code>（只写 A）+ <code>Blend One Zero</code>（直接覆盖）</strong> → <strong>把"原来的 alpha"原样写回去</strong>（<strong><code>fragA</code> 返回原采样值，<code>Blend One Zero</code> 就是"取源、丢弃目标"，等价于"直接赋值"</strong>）。<br>
+📌 <strong>所以最终效果是</strong>：<strong>RGB 做了"指数滑动平均"，A 保持"原样不变"。</strong><br>
+🎯 <strong><code>ColorMask</code> 这个命令，第 30 段（8.5 那个"只写深度不写颜色"的 Pass）已经见过一次</strong> —— <strong>当时是 <code>ColorMask 0</code>（什么都不写），这里是 <code>ColorMask RGB</code> / <code>ColorMask A</code>（分别写）。</strong> <strong>同一个工具，两种用法。</strong></p>
+</blockquote>
+<p>📌 <strong><code>Blend One Zero</code> 是什么？</strong> 它是 <strong><code>Blend SrcFactor DstFactor</code></strong> 里的"<code>源×1 + 目标×0</code>" —— <strong>也就是"完全用新值覆盖旧值"。</strong></p>
+<blockquote>
+<p><strong>它是最"干净"的混合模式</strong>（<strong>等价于关掉混合</strong>），<strong>但比 <code>Blend Off</code> 更明确</strong>（<strong>你就是要"写进去"</strong>）。<br>
+📌 <strong>而且配合 <code>ColorMask A</code>，它只覆盖 A 通道</strong> —— <strong>RGB 完全不受影响。</strong></p>
+</blockquote>
+<p>⚠️ <strong>注意 <code>fragRGB</code> 里那个 <code>fixed4(tex2D(...).rgb, _BlurAmount)</code></strong>：</p>
+<blockquote>
+<p><strong>它丢掉了原图的 alpha</strong>，<strong>换成 <code>_BlurAmount</code></strong> —— <strong>因为"混合要用的 alpha"和"原图的 alpha"是两件事</strong>，<strong>这里必须用前者。</strong><br>
+📌 <strong>而"原图的 alpha"由 Pass 2 原样写回</strong> —— <strong>两个 Pass 一配合，才"两全其美"。</strong><br>
+🎯 <strong>这也解释了为什么 <code>fragRGB</code> 的返回类型是 <code>fixed4</code> 而 <code>fragA</code> 是 <code>half4</code></strong> —— <strong>纯粹是精度习惯不同，不影响功能。</strong></p>
+<p>（7）最后，我们关闭了 Shader 的 Fallback：</p>
+</blockquote>
+<pre><code class="language-hlsl">Fallback Off
+</code></pre>
+<blockquote>
+<p><strong>本节是对运动模糊的一种简单实现。我们混合了连续帧之间的图像，这样得到一张具有模糊拖尾的图像。</strong><br>
+<strong>然而，当物体运动速度过快时，这种方法可能会造成单独的帧图像变得可见。</strong><br>
+<strong>在第 13 章中，我们会学习如何利用深度纹理重建速度来模拟运动模糊效果。</strong></p>
+</blockquote>
+<p>📌 <strong>"单独的帧图像变得可见"——这个现象叫"残影分离"，它的成因很直观</strong>：</p>
+<blockquote>
+<p><strong>这个方法本质是"指数滑动平均"</strong> —— <strong>它只会"把画面糊成一片渐变"，不会"沿运动方向拉长"。</strong><br>
+<strong>所以"快速移动的球"看起来会是"一串等距的、分离的球影"</strong>（<strong>因为每帧的位置差得远，中间没有过渡</strong>）。<br>
+📌 <strong>真正的运动模糊应该是"球被拉成一条线"</strong> —— <strong>那需要"速度方向"信息</strong>，<strong>也就是"速度缓存（velocity buffer）"</strong>。<br>
+🎯 <strong>所以书里那句"13 章会用深度纹理重建速度"就是在说</strong>：<strong>"下一章我们要给每个像素算出'它往哪动、动多快'，然后按这个方向去模糊。"</strong></p>
+</blockquote>
+<hr>
+<h2>12.7 扩展阅读</h2>
+<blockquote>
+<p>本章介绍了如何在 Unity 中利用渲染纹理实现屏幕后处理效果，并且介绍了几种常见的屏幕特效的实现方法。<strong>这些效果都使用了图像处理中的一些算法，以达到特定的图像效果。</strong><br>
+<strong>除了本章介绍的这些效果外，读者可以在 Unity 的 Image Effect 包中找到更多特效的实现。</strong><br>
+<strong>在 GPU Gems 系列中，也介绍了许多基于图像处理的渲染技术。例如，《GPU Gems 3》的第 27 章，介绍了一种景深效果的实现方法。</strong><br>
+<strong>除此之外，读者也可以在 Unity 的资源商店和其他网络资源中找到许多出色的屏幕特效。</strong></p>
+</blockquote>
+<p>📌 <strong>《GPU Gems》这套书值得记一下</strong>：<strong>它是 NVIDIA 出的一套免费在线图形学文集</strong>（<strong>GPU Gems 1/2/3</strong>），<strong>里面很多章节是"工业界的一手实现"</strong>，<strong>至今仍是"查"经典算法的好去处</strong>（<strong>景深、体积光、皮肤渲染、水面，都能在里面找到原始方案</strong>）。</p>
+<hr>
+<h2>第 12 章到此结束（第五次没有本章小结）</h2>
+<p>📌 <strong>记录事实</strong>：<strong>第 12 章到 12.7"扩展阅读"就结束了，同样</strong>没有<strong>"本章小结"。</strong> 翻过 p266 之后，下一页直接是<strong>「第 13 章 使用深度和法线纹理」</strong>的章首页。</p>
+<p>⚠️ <strong>这已经是连续第五次了</strong>（<strong>第 8、9、10、11、12 章</strong>）。<strong>规律已经很确定</strong>：<strong>从中级篇开始，作者就不写章末总结了。</strong> <strong>所以我的"章末回望"就成了这份笔记的固定节目。</strong></p>
+<h2>第 12 章全景回望：一个框架 + 三种运算</h2>
+<p>🔥🔥 <strong>这一章讲了六个效果，但如果你只看到"六个效果"，就会觉得"要背的东西好多"。它其实只有一个框架 + 三种运算。</strong></p>
+<p><strong>先说框架（12.1）</strong>：</p>
+<blockquote>
+<p><strong><code>PostEffectsBase</code> + <code>OnRenderImage(src, dest)</code> + <code>Graphics.Blit</code></strong> —— <strong>这一套是"插座"，后面所有效果都是"插上去的电器"。</strong><br>
+📌 <strong>六个效果的脚本，长得几乎一模一样</strong>：<strong>继承基类 → 声明 Shader → <code>material</code> 属性懒加载 → <code>OnRenderImage</code> 里 SetFloat/SetColor + Blit。</strong></p>
+</blockquote>
+<p><strong>再说三种运算（这才是这一章的"技术内核"）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>运算类型</th>
+<th>看哪些像素</th>
+<th>代表效果</th>
+<th>关键技术</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 逐像素变换</strong></td>
+<td><strong>只看自己</strong></td>
+<td><strong>亮度/饱和/对比度（12.2）</strong></td>
+<td><strong>乘法、<code>lerp</code>、<code>Rec.709</code> 灰度权重</strong></td>
+</tr>
+<tr>
+<td><strong>② 邻域卷积</strong></td>
+<td><strong>看周围一圈</strong></td>
+<td><strong>边缘检测（12.3）、高斯模糊（12.4）</strong></td>
+<td><strong>卷积核、<code>_TexelSize</code>、可分离性、乒乓缓冲</strong></td>
+</tr>
+<tr>
+<td><strong>③ 跨帧累积</strong></td>
+<td><strong>看过去的帧</strong></td>
+<td><strong>运动模糊（12.6）</strong></td>
+<td><strong>持久 RT、<code>1 - blurAmount</code>、<code>ColorMask</code> 分流</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>而 Bloom（12.5）是"② 的二次利用"</strong> —— <strong>它把"邻域卷积"当零件，拼出一个"三步曲"</strong>。</p>
+<p>📌 <strong>所以"后处理"这件事的分类学，就这三层</strong>：</p>
+<blockquote>
+<p><strong>"改颜色"</strong> → 逐像素。<br>
+<strong>"改空间关系（糊/描边/锐化）"</strong> → 邻域。<br>
+<strong>"改时间关系（拖尾/残影）"</strong> → 跨帧。<br>
+🎯 <strong>你以后看到任何一个屏幕特效，先问一句"它是这三类里的哪一类（或者哪几类的组合）"</strong> —— <strong>问出来，你就知道它大概要怎么写、大概要花多少性能。</strong></p>
+</blockquote>
+<p>📌 <strong>这一章我个人觉得最该画横线的五个"坑/技巧"</strong>：</p>
+<blockquote>
+<p><strong>① <code>_MainTex_TexelSize</code> 是"屏幕空间的尺子"</strong> —— <strong>三次用到（折射、Sobel、高斯），每次都是"一个像素在 UV 里有多宽"。</strong><br>
+<strong>② 高斯模糊"25 → 10 → 5"的三层优化</strong>（<strong>可分离 + 对称 + 中心单独处理</strong>）—— <strong>这是"数学性质直接变成性能"的典范。</strong><br>
+<strong>③ 乒乓缓冲（ping-pong）</strong> —— <strong><code>Blit</code> 不能同图读写，必须两张来回倒。</strong><br>
+<strong>④ <code>CGINCLUDE</code>（文件级复用）+ <code>UsePass</code>（Shader 级复用）</strong> —— <strong>一个解决"变量重复声明"，一个解决"高斯模糊到处借"。</strong><br>
+<strong>⑤ <code>ColorMask</code> 把 RGB 和 A 分开管道</strong> —— <strong>"混合用的 alpha"和"图像自己的 alpha"是两件事，必须隔离。</strong></p>
+</blockquote>
+<hr>
+<h2>第 13 章要开始了（预告）</h2>
+<blockquote>
+<p>（第 13 章章首）<strong>在第 12 章中，我们学习的屏幕后处理效果都只是在屏幕颜色图像上进行各种操作来实现的。</strong><br>
+<strong>然而，很多时候我们不仅需要当前屏幕的颜色信息，还希望得到深度和法线信息。</strong><br>
+<strong>例如，在进行边缘检测时，直接利用颜色信息会使检测到的边缘信息受物体纹理和光照等外部因素的影响，得到很多我们不需要的边缘点。</strong><br>
+<strong>一种更好的方法是，我们可以在深度纹理和法线纹理上进行边缘检测，这些图像不会受纹理和光照的影响，而仅仅保存了当前渲染物体的模型信息，通过这样的方式检测出来的边缘更加可靠。</strong></p>
+<p><strong>在本章中，我们将学习如何在 Unity 中获取深度纹理和法线纹理来实现特定的屏幕后处理效果。</strong><br>
+<strong>在 13.1 节中，我们首先会学习如何在 Unity 中获取这两种纹理。</strong><br>
+<strong>在 13.2 节中，我们会利用深度纹理来计算摄像机的移动速度，实现摄像机的运动模糊效果。</strong><br>
+<strong>在 13.3 节中，我们会学习如何利用深度纹理来重建屏幕像素在世界空间中的位置，从而模拟屏幕雾效。</strong><br>
+<strong>13.4 节会再次学习边缘检测的另一种实现，即利用深度和法线纹理进行边缘检测。</strong></p>
+</blockquote>
+<p>🔥 <strong>这一章是"后处理的升级版"，而且它正好接上了前面所有的"未完成的遗憾"</strong>：</p>
+<blockquote>
+<p><strong>12.3 的边缘检测"太脏"</strong> → <strong>13.4 用深度/法线重做</strong>（<strong>只描几何边</strong>）。<br>
+<strong>12.6 的运动模糊"有残影"</strong> → <strong>13.2 用深度算"摄像机速度"</strong>（<strong>做真正的摄像机运动模糊</strong>）。<br>
+<strong>12.2~12.6 都"只有颜色"</strong> → <strong>13.3 用深度重建"世界坐标"</strong>（<strong>做雾效、做体积光、做贴花</strong>）。<br>
+📌 <strong>所以第 13 章不是"新的一章"，是"给第 12 章那三个遗憾打补丁"。</strong><br>
+🎯 <strong>一句话</strong>：<strong>"第 12 章只有'颜色'，第 13 章给你'深度'和'法线'——你就有了'三维信息'，于是所有'看起来假'的地方都能被修真。"</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🔥 <strong>运动模糊的本质是"模拟快门开启的那段时间"</strong> —— <strong>真实摄像机在曝光期间持续收光，所以运动物体被"拉出影子"；而计算机每帧是"瞬间快照"，所以刀切一样锐利、缺乏真实感</strong>；<strong>赛车/高速游戏尤其需要它（否则还会看到"车轮倒转"的频闪错觉）。</strong></li>
+<li><strong>三种做法的"代价-质量"阶梯</strong>：<strong>一帧渲 N 次（最好、最贵）</strong> → <strong>跨帧累积（够用、便宜）</strong> → <strong>速度缓存（最对、要给每个物体输出速度）</strong>。</li>
+<li>🎯 <strong>本书做法在数学上叫"指数滑动平均（EMA）"</strong>：<strong><code>新累积 = α×当前帧 + (1−α)×旧累积</code></strong>，<strong>等价于一个 IIR 低通滤波</strong> —— <strong>"变化快的被压平、变化慢的保留"，正好是运动模糊的直觉</strong>；<strong>而且"越早的记忆越淡"（贡献 <code>(1−α)^N</code>），所以只用一个 RT 就模拟了很长一段曝光。</strong></li>
+<li>⚠️ <strong>它的根本缺陷</strong>：<strong>整屏混合，分不清"物体在动"还是"摄像机在动"</strong>，<strong>而且"运动过快会出现分离的残影"</strong>（<strong>书里结尾承认了，13.2 会解决</strong>）。</li>
+<li><strong><code>OnDisable</code> 里销毁 <code>accumulationTexture</code></strong>：<strong>它是"跨帧持久"的（自己 new、自己管）</strong>，<strong>不销毁的话"禁用再启用"会闪一下旧画面</strong> —— <strong>临时 RT（<code>GetTemporary</code>）用完就还，持久 RT 必须自己负责生命周期。</strong></li>
+<li>⚠️ <strong>每次都要检查 <code>accumulationTexture</code> 的尺寸和 <code>src</code> 相等</strong>：<strong>玩家拉大窗口 → <code>src</code> 变大而 RT 没变 → Blit 尺寸不匹配</strong>；<strong>临时 RT 天然不会错，自己 new 的必须自己盯着。</strong></li>
+<li>🔥 <strong><code>MarkRestoreExpected()</code> 是"移动端 tile-based GPU 的性能提示"</strong>：<strong>往"没清空"的 RT 里画会触发"从显存读回整张图"的 restore 开销，Unity 默认会警告</strong>；<strong>这行的意思是"我知道，我故意的，别警告了"</strong>——<strong>它不改变行为，只改变"要不要提醒"，等于在代码里留一句注释"这里不清空是设计不是 Bug"。</strong></li>
+<li>⚠️🔥 <strong><code>material.SetFloat("_BlurAmount", 1.0f - blurAmount)</code> 那个"反着传"是本节最易被忽略、但决定效果对错的一行</strong>：<strong><code>_BlurAmount</code> 被当成"当前帧的 alpha"用（<code>Blend SrcAlpha OneMinusSrcAlpha</code>）</strong>，<strong>所以"当前帧权重 = 1 − 模糊程度"</strong>；<strong>直接传 <code>blurAmount</code> 会让滑条"反着来"，而且滑到最大反而完全没效果。</strong></li>
+<li>🔥🔥 <strong>两个 Pass"分管道"的设计</strong>：<strong>RGB 那个 Pass 的 alpha 被"征用"成混合系数，不能让它写进 RT（否则下一帧读到的就是"上一帧的混合系数"，越滚越乱）</strong>；<strong>解法是 <code>ColorMask RGB</code> + <code>Blend SrcAlpha OneMinusSrcAlpha</code>（只写 RGB）</strong>，<strong>再用 <code>ColorMask A</code> + <code>Blend One Zero</code>（只写 A、直接覆盖）把原来的 alpha 原样写回。</strong></li>
+<li>📌 <strong><code>ColorMask</code> 第 30 段已经见过一次</strong>（<strong><code>ColorMask 0</code> = 什么都不写</strong>），<strong>这里是 <code>ColorMask RGB</code> / <code>ColorMask A</code>（分别写）</strong> —— <strong>同一个工具，两种用法。</strong> <strong><code>Blend One Zero</code> = "源×1 + 目标×0" = 完全覆盖（最干净的混合模式）。</strong></li>
+<li><strong><code>fragRGB</code> 返回 <code>fixed4(tex2D(...).rgb, _BlurAmount)</code></strong>：<strong>故意丢掉原图 alpha、换成混合系数</strong>；<strong>"原图 alpha"由 Pass 2 写回</strong> —— <strong>两个 Pass 一配合才两全其美。</strong></li>
+<li>📌 <strong>"残影分离"的成因</strong>：<strong>这个方法只会"糊成渐变"，不会"沿运动方向拉长"</strong> → <strong>快速移动的球会变成"一串等距的分离球影"</strong>；<strong>真正的运动模糊要"速度方向"，也就是 13 章的"用深度重建速度"。</strong></li>
+<li>📌 <strong>第 12 章第五次没有本章小结</strong>（<strong>第 8~12 章连续</strong>）——<strong>中级篇起作者就不写总结了，所以"章末回望"成了这份笔记的固定节目。</strong></li>
+<li>🎯🔥 <strong>第 12 章的全景：一个框架 + 三种运算</strong> —— <strong>框架 = <code>PostEffectsBase</code> + <code>OnRenderImage</code> + <code>Blit</code>（所有效果的脚本几乎一样）</strong>；<strong>三种运算 = ① 逐像素（调色）② 邻域卷积（边缘/模糊）③ 跨帧累积（运动模糊）</strong>；<strong>Bloom 是"②的二次利用"</strong>。</li>
+<li>🎯 <strong>这个分类学很实用</strong>：<strong>"改颜色"→逐像素、"改空间关系（糊/描边/锐化）"→邻域、"改时间关系（拖尾/残影）"→跨帧</strong> —— <strong>以后看任何屏幕特效，先问"它是这三类里的哪一类（或哪几类组合）"，就知道大概怎么写、大概多贵。</strong></li>
+<li><strong>第 12 章五个最该画横线的</strong>：<strong><code>_MainTex_TexelSize</code> 是屏幕空间的尺子</strong>、<strong>高斯"25→10→5"三层优化</strong>、<strong>乒乓缓冲</strong>、<strong><code>CGINCLUDE</code> + <code>UsePass</code> 两级复用</strong>、<strong><code>ColorMask</code> 分流 RGB/A</strong>。</li>
+<li><strong>第 13 章是"给第 12 章那三个遗憾打补丁"</strong>：<strong>12.3 的边缘太脏 → 13.4 用深度/法线重做</strong>；<strong>12.6 的运动模糊有残影 → 13.2 用深度算摄像机速度</strong>；<strong>12.2~12.6 只有颜色 → 13.3 用深度重建世界坐标做雾效</strong>——<strong>"第 12 章只有颜色，第 13 章给你深度和法线，于是所有'看起来假'的地方都能被修真"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_54.html" rel="noopener noreferrer">上一篇：用亮部提取与模糊实现 Bloom</a>　·　<a href="posts-draft_unity_shader_56.html" rel="noopener noreferrer">下一篇：深度纹理与深度值的含义</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_56.html">‹ <!-- -->Unity Shader 入门精要 · 56｜深度纹理与深度值的含义</a><a href="posts-draft_unity_shader_54.html">Unity Shader 入门精要 · 54｜用亮部提取与模糊实现 Bloom<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

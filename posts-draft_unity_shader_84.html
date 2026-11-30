@@ -1,0 +1,490 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 84｜预计算全局光照与伽马校正 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_84"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 84｜预计算全局光照与伽马校正</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 84 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>上一段在 18.3.4 结尾留了一句"见 18.4.2"，然后就收住了。这一段进 <strong>18.4 答疑解惑</strong>，把两个"整本书最容易被跳过、但跳过就一定学歪"的东西拆开：</p>
+<ol>
+<li><strong>18.4.1 什么是全局光照</strong> —— 它其实在解释一件很反直觉的事：<strong>为什么 Unity 能"改了光源颜色不用重新烘焙"</strong>；</li>
+<li><strong>18.4.2 什么是伽马校正</strong> —— 它讲的是一个<strong>"历史事故"</strong>：一个显示器的物理缺陷，被当成了标准，然后一路传到了今天的渲染管线里。</li>
+</ol>
+<hr>
+<h2>一、先把"全局光照"这四个字说清楚</h2>
+<p><strong>书（书页 357）：</strong></p>
+<blockquote>
+<p><strong>全局光照，指的就是模拟光线是如何在场景中传播的，它不仅能考虑那些直接光照的结果，还会计算光线被不同的物体表面反射而产生的间接光照。</strong></p>
+<p>在使用基于物理的着色技术时，<strong>当渲染表面上的</strong>一点时，我们需要计算该点的<strong>半球范围内所有会反射到观察方向的入射光线的光照结果</strong>，<strong>这些入射光线中就包含了直接光照和间接光照。</strong></p>
+<p>📌 <strong>书里这句话印漏了一个字</strong>：原文是"当渲染表面上一时"，应该是"<strong>表面上的</strong>一点时"（书页 357 第 2 行）。<strong>一个小笔误，但读的时候会愣一下。</strong></p>
+<p>🎯🔥 <strong>这句话其实就是把第 77 段的"反射方程"重新念了一遍，只是这次把重点放在"<code>Lᵢ</code> 从哪来"上：</strong></p>
+<p><strong>第 77 段那个方程是 <code>L₀ = ∫ f · Lᵢ · (n·ωᵢ) dωᵢ</code>。</strong> <strong>当时我们说 <code>Lᵢ</code> 是"从 <code>ωᵢ</code> 方向来的光"。</strong></p>
+<p><strong>"直接光"的版本是：<code>Lᵢ</code> = 光源自己发的光。</strong> <strong>这就够了，<code>Phong</code> 时代都这么算。</strong></p>
+<p><strong>"全局光照"的版本是：<code>Lᵢ</code> 不但包含光源发的光，还包含"别的表面反射过来的光"。</strong></p>
+<p><strong>于是这个积分变成了一个"自己等于自己"的方程</strong> —— <strong>A 表面的 <code>L₀</code> 出现在 B 表面的 <code>Lᵢ</code> 里，B 的 <code>L₀</code> 又出现在 A 的 <code>Lᵢ</code> 里。</strong> <strong>这就是"全局"两个字的真正含义：不是"照得广"，是"互相依赖"。</strong></p>
+<p><strong>而"互相依赖" = 不能一遍算完 = 必须"迭代"或"预计算"。</strong> <strong>这就是整节 18.4.1 要讲的所有东西的根源。</strong></p>
+</blockquote>
+<hr>
+<h2>二、天真的做法为什么不行：光线追踪太贵</h2>
+<p><strong>书（书页 357）：</strong></p>
+<blockquote>
+<p>通常来讲，<strong>这些间接光照的计算是非常耗时的，通常不会用在实时渲染中。</strong> 一个传统的方法是<strong>使用光线追踪，来追踪场景中每一条重要的光线的传播路径。</strong></p>
+<p><strong>使用光线追踪能得到非常出色的画面效果，因此，被大量应用在电影制作中。但是，这种方法往往需要大量时间才能得到一帧，并不能满足实时的要求。</strong></p>
+<p>🎯 <strong>"需要大量时间才能得到一帧"这句话，在电影行业是可以接受的</strong>（一帧渲染几小时，一个镜头渲几个月，用渲染农场堆机器）；</p>
+<p><strong>在游戏里是绝对不行的</strong> —— <strong>16.6 毫秒是一帧的全部预算</strong>（第 16 章那张表），<strong>光追一行都塞不进去。</strong></p>
+<p>📌 <strong>所以实时渲染面对"互相依赖"的方程，只有两条路：</strong><br>
+- <strong>"迭代"</strong> —— 在 16 毫秒里做"少得可怜"的几次反弹（这就是现在的实时光追 / <code>DDGI</code> / <code>Lumen</code> 的思路，2016 年还做不到）；<br>
+- <strong>"预计算"</strong> —— <strong>把"依赖关系"提前算好，运行时只做"查表"</strong> ← <strong>Unity 5 走的是这条。</strong></p>
+</blockquote>
+<hr>
+<h2>三、Unity 的方案：<code>Enlighten</code> + "实时算直接光、预计算算间接光"</h2>
+<p><strong>书（书页 357）：</strong></p>
+<blockquote>
+<p>Unity 采用了 <strong><code>Enlighten</code></strong> 解决方案来让全局光照能够在各种平台上拥有不错的性能表现。<strong>事实上，<code>Enlighten</code> 也已经被集成在虚幻引擎（<code>Unreal Engine</code>）中</strong>，它已经在很多 3A 大作中展现了自身强大的渲染能力。</p>
+<p>总体来讲，<strong>Unity 使用了实时 + 预计算的方法来模拟场景中的光照</strong>。其中，<strong>实时光照用于计算那些直接光源对场景的影响，当物体移动时，光照也会随之发生变化。</strong> 但正如我们之前所说，<strong>实时光照无法模拟光线被多次反射的效果。</strong></p>
+<p><strong>为了得到更加真实的渲染效果，Unity 又引入了预计算光照的方法，使得全局光照甚至在一些高端的移动设备上也可以达到实时的要求。</strong></p>
+<p>🎯🔥 <strong>"实时算直接光 + 预计算算间接光" —— 这是 Unity 5 光照系统的"总架构"，一句话就能记住：</strong></p>
+<table>
+<thead>
+<tr>
+<th>谁在算</th>
+<th>算什么</th>
+<th>什么时候算</th>
+<th>物体能动吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>实时光照</strong></td>
+<td><strong>直接光</strong>（<code>Lambert</code>/<code>GGX</code> 那一套）</td>
+<td><strong>每帧</strong></td>
+<td><strong>✅ 能动</strong></td>
+</tr>
+<tr>
+<td><strong>预计算</strong></td>
+<td><strong>间接光</strong>（多次反弹、<code>GI</code>）</td>
+<td><strong>编辑器里，一次</strong></td>
+<td><strong>❌ 不能动</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么要这样分工？</strong> <strong>因为"直接光"只依赖"光源和这个点的几何关系"</strong> —— <strong>物体一动，重算一次就行，很便宜</strong>；<br>
+<strong>"间接光"依赖"整个场景"</strong> —— <strong>一面墙挪了一米，全场的光都要变</strong>，<strong>这个"全场"没法每帧算。</strong></p>
+<p>📌 <strong>一句话记：</strong> <strong>"能在局部算的 → 实时；必须看全局的 → 预计算。"</strong></p>
+</blockquote>
+<hr>
+<h2>四、预计算的第一代：光照烘焙（<code>lightmap</code>）</h2>
+<p><strong>书（书页 357）：</strong></p>
+<blockquote>
+<p><strong>预计算光照包含了我们常见的光照烘焙</strong>，也就是指<strong>我们把光源对场景中静态物体的光照效果提前烘焙到一张光照纹理中，然后把这张光照纹理直接贴在这些物体的表面，来得到光照效果。</strong></p>
+<p><strong>这些光照纹理不仅存储了直接光照的结果，还包含了那些由物体反射得到的间接光照。</strong></p>
+<p><strong>但是，这些光照纹理无法在游戏运行时不断更新，也就是说，它们是静态的。</strong> 不过<strong>这种方法的确为移动平台的复杂光照模拟提供了一个有效途径。</strong></p>
+<p>🎯 <strong><code>lightmap</code> 的本质，第 16 段讲过，这里再钉一遍：</strong> <strong>它不是"纹理"，是"每个像素上存了一个光照结果"的"缓存"</strong>。</p>
+<p><strong>所以它便宜到离谱</strong> —— <strong>运行时"采样一张图"而已</strong>，<strong>没有任何光照计算</strong>。<strong>这也是为什么 2016 年的手机能跑得动"有 <code>GI</code> 的场景"</strong> —— <strong>因为手机上根本没算 <code>GI</code>，只是"读了张图"。</strong></p>
+<p>📌 <strong>而它的死穴也就写在定义里：</strong> <strong>"无法在运行时更新"</strong>。<strong>你要做"日落 → 夜晚"的过渡？</strong> <strong>对不起，<code>lightmap</code> 是"下午三点"那张图，天一黑，它还在按下午三点发光。</strong></p>
+<p>🎯 <strong>这就引出了本节真正的主角。</strong> <strong>书里的逻辑链是这样的：</strong></p>
+<p><strong>"烘焙很好，但光照一变全废" → 怎么办？ → 把"能提前算的"算掉，把"会变的"留到运行时。</strong></p>
+</blockquote>
+<hr>
+<h2>五、<code>Precomputed Realtime GI</code>：本节最值钱的一段</h2>
+<p><strong>书（书页 358）：</strong></p>
+<blockquote>
+<p>由于<strong>静态的光照烘焙无法在光照条件改变时更新物体的光照效果</strong>，因此，<strong>Unity 使用了预计算实时全局光照（<code>Precomputed Realtime GI</code>）</strong> 为我们提供了一个解决途径，<strong>来动态地为场景实时更新复杂的光照结果。</strong></p>
+<p>正如我们之前看到的，<strong>使用这种技术我们可以让场景中的物体包含丰富的全局光照效果，例如多次反射等，并且这些计算都是实时的，可以随着光源和物体的移动而发生变化。</strong> <strong>这是使用之前的实时光照或烘焙光照所无法实现的。</strong></p>
+<p>📌 <strong>先记住这个名字的"矛盾感"</strong>：<strong>"预计算"和"实时"两个词摆在一起，看着像自相矛盾。</strong> <strong>读懂下面那一段，你就明白它不矛盾</strong> —— <strong>它"预计算的是关系，实时算的是结果"。</strong></p>
+</blockquote>
+<p><strong>然后是这一节的"钥匙"，我逐句拆：</strong></p>
+<blockquote>
+<p>那么，这些都是如何实现的呢？<strong>它们实际上都利用了一个事实 —— 一旦物体和光源的位置被固定了，这些物体对光线的反弹路径以及漫反射光照（我们假设漫反射光照在各个方向的分布是相同的）也是固定的，也就是说是和摄像机无关的。</strong></p>
+<p>因此，<strong>我们可以使用预计算方法来把这些物体之间的关系提前计算出来</strong>，而在实时运行时，<strong>只要光源的位置（光源的颜色是可以实时变化的）不变，即使改变了光源颜色和强度、物体材质属性（指的是漫反射和自发光相关的属性），这些信息就一直有效，不需要实时更新。</strong></p>
+<p>🎯🔥🔥 <strong>"预计算'关系'、不预计算'结果'" —— 这一个思路，值整整一章。</strong></p>
+<p><strong>打个比方：</strong> <strong>假设你要算"整栋楼里每个房间有多亮"。</strong></p>
+<p><strong>笨办法（烘焙）</strong>：<strong>把"每个房间点几盏灯"填进去，算出一个"最终亮度"，存下来。</strong> <strong>灯一换，全部重算。</strong></p>
+<p><strong>聪明办法（<code>Realtime GI</code>）</strong>：<strong>先算好"房间之间的门有多宽、墙有多厚"（这就是"关系"）</strong>，<strong>存一个"谁影响谁、影响多少"的表</strong>；<strong>运行时你只要告诉我"每个房间点了几盏灯、什么颜色"，我拿表一乘，立刻出结果。</strong></p>
+<p><strong>"关系"只跟"几何"有关，"结果"还跟"灯"有关</strong> → <strong>所以把"几何"提前算掉，把"灯"留到运行时。</strong></p>
+<p>📌 <strong>这套东西在图形学里有名字：<code>Precomputed Radiance Transfer</code>（预计算辐射传输，<code>PRT</code>）</strong>，<strong>书里没提这个词，但 <code>Enlighten</code> 走的就是这条路。</strong> <strong>记住"传输矩阵"这四个字，比记 <code>Enlighten</code> 有用。</strong></p>
+<p>🎯🔥 <strong>"也就是说是和摄像机无关的" —— 这半句是"为什么漫反射可以预计算、高光不行"的全部答案，特别值得停下来想：</strong></p>
+<p><strong>漫反射（书里假设"各个方向分布相同"）</strong> → <strong>不管你在哪儿看，这块表面"往外发多少光"是一样的</strong> → <strong>所以可以"存一次，到处用"</strong>（存成 <code>lightmap</code> 的一个像素、或光照探针的一组球谐系数）。</p>
+<p><strong>高光（<code>GGX</code>）</strong> → <strong>"你从哪儿看"决定了你看到多少高光</strong> → <strong>同一块表面，正面看和侧面看完全不一样</strong> → <strong>没法"存一次到处用"</strong> → <strong>只能"按视角算"</strong> → <strong>所以必须用"反射探针"（第 83 段），它存的是"每个方向来的光"（<code>Cubemap</code>），而不是"往外发多少光"。</strong></p>
+<p><strong>这就把第 83 段和第 84 段缝在一起了：</strong> <strong>光照贴图 / 光照探针 管"漫反射的间接光"，反射探针 管"高光的间接光"，它们是两套东西，不是"重复实现"。</strong></p>
+</blockquote>
+<p><strong>接着是"改了还生效、改了失效"，书里给得很明确：</strong></p>
+<blockquote>
+<p>在预计算阶段，<strong><code>Enlighten</code> 会在由所有静态物体组成的场景上，进行简化的"光线追踪"过程。</strong> 在这个过程中 <strong><code>Enlighten</code> 会自动把场景分割成很多个子系统</strong>，<strong>它并不是为了得到精确的光照效果，而是为了得到场景中物体之间的关系。</strong></p>
+<p>🎯 <strong>"并不是为了得到精确的光照效果，而是为了得到场景中物体之间的关系"</strong> —— <strong>这句话是"为什么实时 <code>GI</code> 看起来有点糊/有点飘"的官方解释。</strong></p>
+<p><strong>它算的是"趋势"，不是"照片"。</strong> <strong>所以：</strong><br>
+- <strong>"这块墙被红沙发染红了"</strong> ✅ 它能给对；<br>
+- <strong>"这个角落有一道漂亮的焦散"</strong> ❌ 它给不了（那需要精确路径）。</p>
+<p>📌 <strong>"把场景分割成很多个子系统"</strong> —— 今天的说法叫 <strong>"切块 / <code>cluster</code> / <code>surfel</code>"</strong>：<strong>把大场景切成几百上千个小块，块与块之间算"能看见多少、反弹多少"。</strong> <strong>块切得越细越准，也越贵</strong> —— <strong>这就是 <code>Lighting</code> 面板里 <code>Indirect Resolution</code> 那个滑杆在控制的东西</strong>（第 82 段提过）。</p>
+<p>⚠️🔥 <strong>"这些预计算都是在静态物体上进行的，因此，为了利用上述的预计算方法，我们至少需要把场景中的一个物体标识为 <code>Static</code>（至少需要把 <code>Lightmap Static</code> 勾选上）。"</strong></p>
+<p><strong>这是新手最容易踩的一个坑，而且是"静默失败"型的：</strong></p>
+<p><strong>你搭了一个很漂亮的室内场景，开了 <code>Realtime GI</code>，<code>Build</code> 了，跑起来 —— 一点 <code>GI</code> 都没有。</strong> <strong>为什么？</strong> <strong>因为所有物体都没勾 <code>Static</code>。</strong> <strong><code>Enlighten</code> 的预计算阶段"扫了一遍场景，发现没有静态物体，于是什么也没算"。</strong></p>
+<p><strong>它不报错，不警告</strong>（顶多在 <code>Lighting</code> 面板底下有一行灰字），<strong>你只会觉得"这功能没用"。</strong></p>
+<p>📌 <strong>判据：</strong> <strong>"开了 <code>Realtime GI</code> 却不生效" → 第一件事查 <code>Static</code> 勾选</strong>（<code>Lightmap Static</code> 至少要勾）。</p>
+</blockquote>
+<p><strong>然后是"例外清单"，书里顺手把第 83 段的内容收进来了：</strong></p>
+<blockquote>
+<p><strong>一个例外是物体的高光反射，这是和摄像机的位置相关的，<code>Unity</code> 的解决方案是使用反射探针</strong>，正如我们之前看到的那样。</p>
+<p><strong>对于动态移动的物体来说，我们可以使用光照探针来模拟它的光照环境。</strong></p>
+<p>因此，<strong>在实时运行时，Unity 会利用预计算得到的信息来计算光照信息，并把它们存储在额外的光照纹理、光照探针或 <code>Cubemap</code> 中，再和物体材质进行必要的光照计算，得到最后的渲染效果。</strong></p>
+<p>📌 <strong>这一段其实是"Unity 5 光照系统的全景图"，我把它画成一张表，值得贴在墙上：</strong></p>
+<table>
+<thead>
+<tr>
+<th>什么东西</th>
+<th>谁存</th>
+<th>管什么</th>
+<th>谁的视角</th>
+<th>能动能静</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Lightmap</code>（光照纹理）</strong></td>
+<td>贴图（UV2）</td>
+<td><strong>静态物体的漫反射间接光</strong></td>
+<td><strong>无关视角</strong></td>
+<td><strong>只能静</strong></td>
+</tr>
+<tr>
+<td><strong><code>Light Probe</code>（光照探针）</strong></td>
+<td>球谐系数（几个 <code>float3</code>）</td>
+<td><strong>动态物体的漫反射间接光</strong></td>
+<td><strong>无关视角</strong></td>
+<td><strong>能动能静</strong></td>
+</tr>
+<tr>
+<td><strong><code>Reflection Probe</code>（反射探针）</strong></td>
+<td><code>Cubemap</code></td>
+<td><strong>高光的间接光（反射）</strong></td>
+<td><strong>有关视角</strong></td>
+<td><strong><code>Baked</code> 只能静 / <code>Realtime</code> 能动</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>三个东西、三种数据格式、三个约束</strong> —— <strong>这就是为什么"PBR 是一整套"，不是"一个 Shader"。</strong></p>
+</blockquote>
+<hr>
+<h2>六、18.4.1 的结尾：一句"2016 年的实话"</h2>
+<p><strong>书（书页 358）：</strong></p>
+<blockquote>
+<p>Unity 全新的全局光照解决方案<strong>可以大大提高一些基于 PC/游戏机等平台的大型游戏的画面质量，但如果要在移动平台上使用仍需要非常小心它的性能。一些低端手机是不适合使用这种比较复杂的基于物理的渲染</strong>，不过，<strong>Unity 会在后续的版本中持续更新和优化。而且随着手机硬件的发展，未来在移动平台上大量使用 PBS 也已经不再是遥不可及的梦想了。</strong></p>
+<p>🎯 <strong>这段"展望"读起来有点像"官方客套"，但它其实很准：</strong></p>
+<p><strong>2016 年说"未来移动端大量用 PBS 不是遥不可及的梦想"</strong> —— <strong>今天（<code>URP</code> + 移动端 <code>HDR</code> + 移动 <code>GI</code>）已经实现了。</strong></p>
+<p>📌 <strong>而"低端手机不适合这套"这句话，今天换了形式但没消失</strong>：<strong>现在叫"分档"</strong>（<code>High</code>/<code>Medium</code>/<code>Low</code> 画质档位，<code>Quality Settings</code> 里一套一套配）。<strong>第 16 章讲的"移动平台限制"到第 18 章还在生效。</strong></p>
+</blockquote>
+<hr>
+<h2>七、换台：18.4.2 伽马校正</h2>
+<p><strong>书（书页 358）：</strong></p>
+<blockquote>
+<p>我们在 18.3.4 节中讲到，<strong>要想渲染出更符合真实光照环境的场景就需要使用线性空间。而 Unity 默认的空间是伽马空间，在伽马空间下进行渲染会导致很多非线性空间下的计算，从而引入了一些误差。</strong></p>
+<p><strong>而要把伽马空间转换到线性空间，就需要进行伽马校正（<code>Gamma Correction</code>）。</strong></p>
+<p>📌 <strong>注意这个"因果关系"容易读反：</strong> <strong>不是"用了伽马校正就到了线性空间"，而是"要在伽马空间和线性空间之间来回搬，才需要伽马校正这个动作"。</strong> <strong>"伽马校正"是个动词（一次 <code>pow</code>），"线性空间"是个状态（一个设置）。</strong></p>
+</blockquote>
+<p><strong>然后是那个公式：</strong></p>
+<blockquote>
+<p>相信很多读者都听过伽马校正这个名词，<strong>但对于伽马校正是什么、为什么要有它、怎么使用它都存在着很多疑问。伽马校正中的伽马一词来源伽马曲线。通常，伽马曲线的表达式如下：</strong></p>
+<p><strong><code>L_out = L_in^γ</code></strong></p>
+<p><strong>其中指数部分的发音就是伽马。</strong></p>
+<p>🎯 <strong>这个公式简单到"看不出问题"</strong> —— <strong><code>y = x^γ</code>，一条幂函数曲线。</strong> <strong>它的全部威力在于"γ 不等于 1"时，它把"线性"掰弯了。</strong></p>
+<ul>
+<li><strong><code>γ &lt; 1</code></strong>（比如 <code>0.45</code>）→ <strong>曲线"往上拱"</strong> → <strong>暗部被提亮</strong>（<code>0.1^0.45 ≈ 0.35</code>）；</li>
+<li><strong><code>γ &gt; 1</code></strong>（比如 <code>2.2</code>）→ <strong>曲线"往下压"</strong> → <strong>暗部被压暗</strong>（<code>0.5^2.2 ≈ 0.218</code>）；</li>
+<li><strong><code>γ = 1</code></strong> → <strong>啥也没干</strong>（<code>y = x</code>）。</li>
+</ul>
+<p>📌 <strong>所以"伽马校正"这个词，具体指"乘一个 <code>γ ≠ 1</code> 的幂"，而"用 <code>0.45</code> 还是 <code>2.2</code>"取决于你在"哪个方向搬"。</strong></p>
+</blockquote>
+<hr>
+<h2>八、这件事的起点不是"渲染"，是"拍照"</h2>
+<p><strong>书（书页 358）把话头拉回摄像机，这一步很关键：</strong></p>
+<blockquote>
+<p><strong>最开始的时候，人们使用伽马曲线来对拍摄的图像进行伽马编码（<code>gamma encoding</code>）。</strong> 事情的起因可以从在真实环境中拍摄一张图片说起。</p>
+<p><strong>摄像机的原理可以简化为，把进入镜头内的光线亮度编码成图像（例如一张 <code>JPEG</code>）中的像素。</strong></p>
+<p><strong>如果采集到的亮度是 0，像素就是 0；亮度是 1，像素就是 1；亮度是 0.5，像素就是 0.5。</strong></p>
+<p><strong>如果我们只用 8 位空间来存储像素的每个通道的话，这意味着 0~1 区间可以对应 256 种不同的亮度值。</strong></p>
+<p>🎯 <strong>先把这个"理想情况"钉住：</strong> <strong>"亮度 <code>0.5</code> → 像素 <code>0.5</code>"，这叫"线性存储"，叫"所见即所存"。</strong></p>
+<p><strong>而 8 位 = 每个通道 256 个格子，<code>0~1</code> 平均切 256 份</strong> —— <strong>格子是"等宽"的</strong>：<strong>从 <code>0</code> 到 <code>0.004</code> 一个格子，从 <code>0.996</code> 到 <code>1</code> 也是一个格子。</strong></p>
+<p>📌 <strong>问题就出在"等宽"上，而不是"256 太少"上。</strong></p>
+</blockquote>
+<p><strong>然后是人眼那个"特性"：</strong></p>
+<blockquote>
+<p><strong>但是，后来人们发现，人眼有一个有趣的特性，就是对光的灵敏度在不同亮度上是不一样的。在正常的光照条件下，人眼对较暗区域的变化更加敏感</strong>，如图 18.18 所示。</p>
+</blockquote>
+<p><strong>图 18.18</strong>（书页 359）：<strong>一条"亮度阶梯"，两侧标着"看起来基本相同"和"基本相同"</strong> —— <strong>意思是：物理上等间距的亮度台阶，人眼看起来"上面几级挤在一起、下面几级拉得很开"。</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>这就是"感知不是线性的"</strong> —— <strong>你的眼睛不是光度计。</strong></p>
+<p><strong>书里用了一个特别生动的例子（下面那段），我先给个日常版：</strong> <strong>黑屋子里点一根蜡烛，你会觉得"亮了！"；太阳底下再点一根蜡烛，你完全没感觉。</strong> <strong>两根蜡烛发出的光是一样的，但"感知"差了几十倍。</strong></p>
+<p>📌 <strong>推论（这才是重点）：</strong> <strong>如果 256 个格子"等宽"地分给 <code>0~1</code>，那么"人眼最敏感的暗部"只拿到很少的格子，"人眼几乎分不清的亮部"却占了一半以上的格子。</strong> <strong>这就是"存储浪费"。</strong></p>
+</blockquote>
+<hr>
+<h2>九、那个必须记住的数字：<code>0.5 ≈ 0.22^0.45</code></h2>
+<p><strong>书（书页 359）先讲了那个视频的例子：</strong></p>
+<blockquote>
+<p>图 18.18 说明了一件事情，<strong>亮度上的线性变化对人眼感知来说是非均匀的。</strong></p>
+<p><code>Youtube</code> 上有一个名为 <strong><code>Color is Broken</code></strong> 的非常有趣的视频，<strong>作者用一个非常生动的例子来说明这个现象。当一个屋子的光照由一盏灯增加到两盏灯的时候，人眼对这种亮度变化的感知性要远远大于从 101 盏灯增加到 102 盏灯的变化，尽管从物理上来说这两种变化基本是相同的。</strong></p>
+</blockquote>
+<p><strong>然后给出"更好的方法"和它的代价：</strong></p>
+<blockquote>
+<p>那么，这和之前讲的拍照有什么关系呢？<strong>如果使用 8 位空间来存储每个通道的话，我们仍然把 0.5 亮度编码值为 0.5 的像素，那么暗部和亮部区域我们都使用了 128 种颜色来表示，但实际上，对亮部区域使用这么多颜色是种存储浪费。</strong></p>
+<p><strong>一种更好的方法是，我们应该把更多的空间来存储更多的暗部区域，这样存储空间就可以被充分利用起来了。</strong></p>
+<p><strong>摄影设备如果使用了 8 位空间来存储照片的话，会使用大约为 0.45 的编码伽马来对输入的亮度进行编码，得到一张编码后的图像。</strong></p>
+<p><strong>因此，图像中 0.5 像素值对应的亮度其实并不是 0.5，而大约为 0.22。这是因为：</strong></p>
+<p><strong><code>0.5 ≈ 0.22^0.45</code></strong></p>
+<p>📌 <strong>书上这里又有一个重复字</strong>（"把把更多的空间"），<strong>小笔误，不影响理解。</strong></p>
+<p>🎯🔥🔥 <strong>这个公式是整章的"枢纽"，我给你验一遍，别只背结论：</strong></p>
+<p><strong><code>0.22^0.45 = ?</code></strong> → <strong><code>ln(0.22) = -1.5141</code>；<code>× 0.45 = -0.6814</code>；<code>e^-0.6814 = 0.506</code></strong> → <strong>≈ <code>0.5</code></strong> ✅</p>
+<p><strong>反过来读更直观：</strong> <strong>一个"像素值 = 0.5"的中灰，它对应的物理亮度只有 <code>0.22</code></strong> —— <strong>也就是"你以为是 50% 的亮，其实只有 22%"。</strong></p>
+<p><strong>为什么这么做"更省"？</strong> <strong>因为"暗部"被拉了开来：</strong> <strong>物理亮度 <code>0~0.22</code> 这一段（人眼最敏感的那一段），现在占用了"像素值 <code>0~0.5</code>"这 128 个格子</strong> —— <strong>正好把格子密度堆在了人眼敏感的地方。</strong></p>
+<p>📌 <strong>这就是"伽马编码"的全部动机：</strong> <strong>不是为了"好看"，是为了"用 256 个格子，装下上万级的动态范围，并且装得不难看"。</strong></p>
+<p>🎯 <strong>顺便说清一个"读这段最容易产生的误会"：</strong> <strong>书上说"0.45 的编码伽马"，而 <code>1/2.2 = 0.4545</code>。</strong> <strong>这两个数在书里是"混着用"的</strong>（因为 <code>2.2 × 0.45 ≈ 1</code>）。</p>
+<p><strong>严格来说：</strong> <strong><code>sRGB</code> 的编码曲线不是一根纯幂函数，它是"分段"的</strong> —— <strong>暗部一段是线性的（<code>×12.92</code>），亮部一段是 <code>1.055 × x^(1/2.4) − 0.055</code>。</strong> <strong><code>0.45</code> / <code>2.2</code> 是"工程近似"</strong>（连硬件都爱用这个近似，因为它便宜、够用）。</p>
+<p><strong>所以书上那两行 <code>pow(x, 2.2)</code> / <code>pow(x, 1/2.2)</code> 是"近似版校正"</strong>，<strong>不是"严格 sRGB"</strong> —— <strong>这个差别在"暗部极端情况"（比如很暗的夜间场景）才看得出来。</strong></p>
+</blockquote>
+<hr>
+<h2>十、那个"奇妙的巧合"：<code>CRT</code> 自己会解码</h2>
+<p><strong>书（书页 359）这段写得很精彩，我基本原样搬：</strong></p>
+<blockquote>
+<p>如上所见，<strong>对拍摄图像使用的伽马编码使得我们可以充分利用图像的存储空间。但当把图片放到显示器里显示时，我们应该对图像再进行一次解码操作，使得屏幕输出的亮度和捕捉到的亮度是符合线性的。</strong></p>
+<p><strong>这时，人们发现了一个奇妙的巧合 —— <code>CRT</code> 显示器本身几乎已经自动做了这个解码操作！</strong></p>
+<p>这又是从何说起呢？<strong>在早期，<code>CRT</code>（<code>Cathode Ray Tube</code>，阴极射线管）几乎是唯一的显示设备。这类设备的显示机制是，使用一个电压轰击它屏幕上的一种图层，这个图层就可以发光，我们就可以看到图像了。</strong></p>
+<p><strong>但 <code>CRT</code> 显示器有一个特性，它的输入电压和显示出来的亮度关系不是线性的</strong>，也就是说，<strong>如果我们把输入电压调高两倍，屏幕亮度并没有提高两倍。我们把显示器的这个伽马曲线称为显示伽马（<code>diplay gamma</code>）。</strong></p>
+<p><strong>非常巧合的是，<code>CRT</code> 的显示伽马值大约就是编码伽马的倒数。<code>CRT</code> 显示器的这种特性，正好补偿了图像捕捉设备的伽马曲线</strong>，人们想，<strong>"天呐，太棒了，我们不需要做任何调整就可以让拍摄的图像在电脑上看起来和原来的一样了！"</strong></p>
+<p>📌 <strong>书上又印错一个词</strong>：<strong>"显示伽马（<code>diplay gamma</code>）"</strong> 应该是 <strong><code>display gamma</code></strong>（漏了一个 <code>s</code>）。<strong>书页 359 中间。</strong></p>
+<p>🎯🔥 <strong>这段历史值得多说一句，因为它解释了"为什么 <code>2.2</code> 这个奇怪的数字会统治世界"：</strong></p>
+<p><strong>真实原因不是"2.2 有物理意义"，而是"当年的荧光粉正好长这样"。</strong></p>
+<p><strong><code>CRT</code> 的电子枪：电压 → 电子数量 → 打到荧光粉 → 发光。</strong> <strong>这个"电压 → 亮度"的响应是"幂函数型"的</strong> —— <strong>亮度 ≈ 电压^2.2</strong>，<strong>电压翻倍，亮度涨 <code>2^2.2 ≈ 4.6</code> 倍。</strong></p>
+<p>📌 <strong>而"编码时用了 <code>0.45</code>、显示时是 <code>2.2</code>"，两个一乘</strong> —— <strong><code>2.2 × 0.45 ≈ 1</code></strong> —— <strong>正好抵消。</strong></p>
+<p><strong>所以"整条链路的亮度"是对的</strong>（拍照 → 存储 → 显示），<strong>这不是设计出来的，是"撞对了"。</strong> <strong>这就是书里那个"天呐，太棒了"的由来。</strong></p>
+<p>⚠️ <strong>而"撞对了"的代价是：<code>CRT</code> 淘汰之后，<code>LCD</code>/<code>OLED</code> 的响应曲线完全不是 <code>2.2</code></strong> —— <strong>所以厂商必须在硬件/驱动里"人为加一段 <code>2.2</code> 的曲线"来"假装自己是 <code>CRT</code>"。</strong> <strong>这就是为什么书里说"人们仍在硬件上做了调整来提供兼容性"。</strong></p>
+</blockquote>
+<p><strong>然后是 <code>sRGB</code> 标准的登场：</strong></p>
+<blockquote>
+<p>随后，<strong>微软联合爱普生、惠普提供了 <code>sRGB</code> 颜色空间标准，推荐显示器的显示伽马值为 2.2，并配合 0.45 的编码伽马就可以保证最后伽马曲线之间可以相互抵消（因为 2.2 × 0.45 ≈ 1）。绝大多数的摄像机、PC 和打印机都使用了上述的 <code>sRGB</code> 标准。</strong></p>
+</blockquote>
+<p><strong>图 18.19</strong>（书页 359）：<strong>左边"真实场景 → 摄像机（编码伽马）→ 像素值"，右边"像素值 → 显示器（显示伽马）→ 显示图像"</strong> —— <strong>一张图把"编码一次、解码一次"讲完了。</strong></p>
+<blockquote>
+<p>🎯 <strong>这张图最该记住的是"两个箭头方向相反"：</strong> <strong>编码是 <code>x^0.45</code>（提亮暗部），显示是 <code>x^2.2</code>（压暗暗部）</strong> —— <strong>一个是"为了省空间而故意掰弯"，一个是"物理上本来就弯"</strong>，<strong>它们一碰，正好直了。</strong></p>
+<p>📌 <strong>所以"伽马校正"在渲染里的角色，本质是"补上中间那一段"</strong>：<strong>渲染器在中间插一脚，它拿到的数据是"弯的"，它必须"掰直了再算"，算完再"掰回去"给显示器。</strong></p>
+</blockquote>
+<hr>
+<h2>十一、回到渲染：三个"一不小心"</h2>
+<p><strong>书（书页 359）直接把话头拐回来：</strong></p>
+<blockquote>
+<p>读到这，读者可能还是有所疑问，这和渲染有什么关系？<strong>答案是关系很大。事实上，由于游戏界长期以来都忽视了伽马校正的问题，造成我们的渲染出来的游戏总是暗沉沉的，总是和真实世界不像。</strong></p>
+<p><strong>由于编码伽马和显示伽马的存在，我们一不小心就可能在非线性空间下进行计算，或是使得输出的图像是非线性的。</strong></p>
+<p>🎯🔥 <strong>"游戏界长期以来都忽视了伽马校正" —— 这句话在 2016 年说得很客气，实际情况是：</strong></p>
+<p><strong>在 2010 年之前，绝大多数游戏引擎"根本没管这件事"</strong>，<strong>结果是"整个行业的游戏都偏暗、都灰、都不敢用亮色"</strong> —— <strong>而美术的对策是"把贴图画亮一点、把对比拉高"</strong>，<strong>这又加重了"越调越脏"的恶性循环。</strong></p>
+<p>📌 <strong>所以"伽马校正"这件事，本质是"行业用二十年时间，把一个错误当成了审美标准，然后再花十年纠正回来"。</strong></p>
+</blockquote>
+<p><strong>"一不小心"具体是哪三处，书里接下来分头讲：</strong></p>
+<table>
+<thead>
+<tr>
+<th>环节</th>
+<th>一不小心</th>
+<th>后果</th>
+<th>书里的位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>输出</strong></td>
+<td><strong>不补偿显示伽马就往屏幕上送</strong></td>
+<td><strong>整体偏暗</strong>（图 18.20）</td>
+<td>书页 359~360</td>
+</tr>
+<tr>
+<td><strong>计算</strong></td>
+<td><strong>在编码值上做混合 / 平均</strong></td>
+<td><strong>色相偏、接缝发黑</strong>（图 18.21）</td>
+<td>书页 360</td>
+</tr>
+<tr>
+<td><strong>输入</strong></td>
+<td><strong>直接拿 <code>sRGB</code> 纹理的采样值去算</strong></td>
+<td><strong>光照结果全错</strong>，<strong><code>mipmap</code> 也会算错</strong></td>
+<td>书页 360</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>十二、图 18.20：那个"看起来更正确"的错觉</h2>
+<p><strong>书（书页 360）：</strong></p>
+<blockquote>
+<p>对于输出来说，<strong>如果我们直接输出渲染结果而不进行任何处理，在经过显示器的显示伽马处理后，会导致图像整体偏暗，出现失真的状况。</strong></p>
+<p>我们在本书资源的 <strong><code>Scene_18_4_2_a</code></strong> 显示了伽马对光照效果的影响。<strong>在场景 <code>Scene_18_4_2_a</code> 中，我们放置了一个球体，并把场景中的环境光照设为全黑，再把平行光的方向设置为从上方直接射到球体表面，球体使用的材质为内置的漫反射材质。</strong> 图 18.20 显示了在伽马空间和线性空间下的渲染结果。</p>
+</blockquote>
+<p><strong>图 18.20</strong>（书页 360）并排两张球：<strong>左（伽马空间）"整体偏暗，暗面几乎黑掉"，右（线性空间）"亮面到暗面过渡完整、暗面还有细节"。</strong></p>
+<blockquote>
+<p>🎯 <strong>书里紧接着说了句特别诚实、也特别重要的话：</strong></p>
+<blockquote>
+<p>从图 18.20 可以看出，<strong>伽马空间下的渲染结果整体偏暗，一些读者甚至认为这看起来更加正确。</strong></p>
+</blockquote>
+<p><strong>"一些读者甚至认为这看起来更加正确" —— 这句是整段最妙的一句</strong>，<strong>因为它承认了"审美是可以被错误训练出来的"。</strong></p>
+<p>📌 <strong>你今天看"偏暗的那张"，觉得"更有氛围"</strong> —— <strong>那是因为你看了二十年"偏暗的游戏"</strong>；<strong>而物理上，左边那张是"错的"。</strong> <strong>这就是"训练出来的审美"和"物理正确"的分歧。</strong></p>
+</blockquote>
+<p><strong>然后是那个"算账"的例子 —— 这里书里印错了一个角度，我先把原文放上：</strong></p>
+<blockquote>
+<p>然而，<strong>实际此时屏幕输出的亮度和球面的光照结果并不是线性的。假设球面上有一点 <code>A</code>，它的法线和光线方向成 60°，还有一点 <code>B</code>，它的法线和光线方向成 90°。那么，在 shader 中计算漫反射光照时，我们会得出 <code>A</code> 的输出是（<code>0.5, 0.5, 0.5</code>），<code>B</code> 的输出是（<code>1.0, 1.0, 1.0</code>）。</strong></p>
+<p><strong>在图 18.20 的左图中，我们没有进行伽马校正，因此，由于显示器存在显示伽马就引入了非线性关系，也就是说 <code>A</code> 点的亮度其实并不是 <code>B</code> 亮度的一半，而约为它的 1/4。</strong></p>
+<p><strong>在图 18.20 的右图中，我们使用了线性空间，Unity 会在把像素写入颜色缓冲前进行一次伽马校正，来抵消屏幕的显示伽马的作用，此时得到屏幕亮度才是真正跟像素值成正比的。</strong></p>
+<p>⚠️🔥 <strong>书里这个例子有个"硬伤"，必须指出来，否则你按它推会推不通：</strong></p>
+<p><strong>它说 <code>B</code> 的"法线和光线方向成 90°"，然后得出 <code>B</code> 的输出是 <code>(1.0, 1.0, 1.0)</code>。</strong></p>
+<p><strong>但漫反射是 <code>max(0, n·l) = cosθ</code></strong> —— <strong><code>cos90° = 0</code>，<code>B</code> 应该是 <code>(0,0,0)</code>，不是 <code>(1,1,1)</code>。</strong></p>
+<p><strong>能让输出等于 <code>1.0</code> 的，只有 <code>θ = 0°</code>（光线垂直于表面、正对法线）。</strong></p>
+<p><strong>所以这里要么是"印错了"（把 <code>0°</code> 印成了 <code>90°</code>），要么是"作者想说的是'光线与表面成 90°'"（等价于与法线成 <code>0°</code>，与本意一致）。</strong> <strong>按上下文（<code>A</code> 是 <code>0.5</code>、<code>B</code> 是 <code>1.0</code>、球体被"从上方直接射到"），</strong> <strong>正确写法应该是"<code>B</code> 的法线和光线方向成 <code>0°</code>"。</strong></p>
+<p>📌 <strong>这不是"抠字眼"</strong> —— <strong>因为如果你照字面理解 <code>90°</code>，<code>B</code> 就该是黑的，那"<code>A</code> 是 <code>B</code> 的 <code>1/4</code>"这个推论就完全没法验算了。</strong></p>
+<p>🎯🔥 <strong>把账算一遍（用正确的 <code>0.5</code> vs <code>1.0</code>）：</strong></p>
+<p><strong><code>A</code> 的像素值 = <code>0.5</code>，<code>B</code> 的像素值 = <code>1.0</code>。</strong> <strong>物理上 <code>A</code> 确实该是 <code>B</code> 的一半。</strong></p>
+<p><strong>但在"没做校正"的链路上，显示器的 <code>2.2</code> 会作用在 <code>A</code> 的像素值上：</strong> <strong><code>0.5^2.2 = 0.2176</code></strong>。</p>
+<p><strong>所以屏幕上 <code>A</code> 的实际亮度是 <code>0.218</code>，<code>B</code> 是 <code>1.0</code></strong> → <strong><code>A / B ≈ 0.22 ≈ 1/4.6</code></strong>。</p>
+<p><strong>书里说"约为它的 <code>1/4</code>"</strong> —— <strong>是取整的说法</strong>（精确点是"约 <code>1/4.6</code>"，也就是"少了 78%"）。<strong>方向完全正确，量级也对，只是别拿"1/4"去反推精确值。</strong></p>
+<p>📌 <strong>这个例子的价值在于：它把"伽马错误"变成了一个可以算出来的数字。</strong> <strong>"偏暗"不是感觉，是"少了一半多"。</strong></p>
+</blockquote>
+<hr>
+<h2>十三、图 18.21：混合为什么会"冒出蓝色"</h2>
+<p><strong>书（书页 360）：</strong></p>
+<blockquote>
+<p>伽马的存在还会对<strong>混合</strong>造成影响。在场景 <strong><code>Scene_18_4_2_b</code></strong> 中演示了一个简单的场景来说明这个现象。<strong>在场景 <code>Scene_18_4_2_b</code> 中，我们放置了 3 个互相重叠的圆，它们使用的材质均为简单的透明混合材质，并使用了一个边界模糊的圆作为输入纹理。</strong> 场景在伽马空间和线性空间下的效果如图 18.21 所示。</p>
+</blockquote>
+<p><strong>图 18.21</strong>（书页 360）并排两张：</p>
+<ul>
+<li><strong>左（伽马空间）</strong>：<strong>绿色和红色的混合边界处出现了"不正常的蓝色渐变"</strong>，<strong>交叉的边界"似乎都变暗了"</strong>（书里原话）；</li>
+<li><strong>右（线性空间）</strong>：<strong>"从绿色到红色的渐变"</strong> —— <strong>干净、亮、没有蓝、没有黑缝。</strong></li>
+</ul>
+<p><strong>书里的诊断：</strong></p>
+<blockquote>
+<p>在图 18.21 左图所示的伽马空间下，<strong>我们可以看到在绿色和红色的混合边界处出现了不正常的蓝色渐变。而正确的混合结果应该是如图 18.21 右边图所示的从绿色到红色的渐变。</strong></p>
+<p>除此之外，<strong>我们也可以看到图 18.21 左边图中交叉的边界似乎都变暗了。这是因为在混合后进行输出时，显示器的显示伽马导致接缝处颜色变暗。</strong></p>
+<p>🎯🔥 <strong>"接缝变暗"这一条，机制特别好懂，而且是"通用规律"：</strong></p>
+<p><strong>混合 = "两个颜色按比例相加/平均"</strong>。<strong>两个"亮"的东西平均，得到"中等"的东西</strong> —— <strong>在线性空间里，"中等"就是"正好在中间"。</strong></p>
+<p><strong>但在伽马空间里，你平均的是"编码值"，然后再被显示器 <code>2.2</code> 压一次</strong> → <strong>中等值被压得比"看起来该有的中间"更暗</strong> → <strong>接缝处出现一条"暗带"。</strong></p>
+<p>📌 <strong>一句话记：</strong> <strong>"伽马空间里的混合 = 平均亮度之后又压暗一次 = 接缝发黑。"</strong> <strong>这就是第 80 段说的那句"PBR 里阴影是纯黑还是有细节"的一个近亲</strong> —— <strong>都是"该平滑的地方出现了不该有的暗"。</strong></p>
+<p><strong>典型的现实症状：</strong> <strong>半透明粒子叠在一起"越叠越脏"、<code>UI</code> 的渐变出现"暗带"、贴花（<code>decal</code>）边缘有一圈黑边。</strong></p>
+<p>📌 <strong>至于"为什么偏偏是蓝色"，书里没解释，我也不想编一个推导出来骗你。</strong> <strong>能确定的两件事：</strong><br>
+- <strong>色相确实错了</strong>（正确的混合应该"绿 → 红"这条直线上的颜色，不该跑到蓝）；<br>
+- <strong>这种"多出来一个颜色"的现象，是"在编码值上做插值"的必然产物</strong> —— <strong>编码是"每个通道独立掰弯"的，所以你"掰弯后平均"再"掰回来"，和在"直的空间里平均"根本不是一回事，中间会跑到"三个通道比例都变了"的地方去。</strong></p>
+<p><strong>（如果非要追"为什么是蓝"：这个演示场景里第三个圆/背景带了蓝色，边缘 <code>alpha</code> 很低的时候，混合结果被背景主导 —— 在伽马空间里这个偏移被放大，就显出蓝来了。</strong> <strong>这是"场景设定"的偶然，不是"通用公式"。）</strong></p>
+</blockquote>
+<hr>
+<h2>十四、非线性输入的最大来源：纹理（以及 <code>mipmap</code> 那个坑）</h2>
+<p><strong>书（书页 360）这一段是"实战价值最高"的：</strong></p>
+<blockquote>
+<p>实际上，<strong>渲染中非线性输入最有可能的来源就是纹理。</strong> 为了充分利用存储空间，<strong>大多数图像文件都进行了提前的校正，即已经使用了一个编码伽马对像素值编码。但这意味着它们是非线性的</strong>，<strong>如果我们在 shader 中直接使用纹理采样值就会造成在非线性空间的计算，使得结果和真实世界的结果不一致。</strong></p>
+<p>我们在使用<strong>多级渐远纹理（<code>mipmaps</code>）</strong> 时也需要注意。<strong>如果纹理存储在非线性空间中，那么在计算多级渐远纹理时就会在非线性空间里计算。由于多级渐远纹理的计算是线性计算 —— 即采样的过程，需要对某个方形区域内的像素取平均值，这样就会得到错误的结果。</strong></p>
+<p><strong>正确的做法是，我们要把非线性的纹理转换到线性空间后再计算多级渐远纹理。</strong></p>
+<p>🎯🔥 <strong><code>mipmap</code> 这个坑，是"最隐蔽、最典型"的一个，因为它只影响"远处"：</strong></p>
+<p><strong><code>mipmap</code> 生成 = 把 <code>2×2</code> 的像素"取平均"</strong> → <strong>平均 = 线性运算</strong> → <strong>必须在"线性空间"里做。</strong></p>
+<p><strong>如果你在伽马空间里取平均：</strong> <strong>亮的 <code>1.0</code> 和暗的 <code>0.218</code> 平均</strong> → <strong>线性空间里该得 <code>0.609</code></strong>；<strong>但在编码空间里，两者是 <code>1.0</code> 和 <code>0.5</code>，平均得 <code>0.75</code>，再被显示器压一次 <code>0.75^2.2 ≈ 0.535</code></strong> → <strong>差了近 <code>0.07</code>，而且方向是"偏暗"。</strong></p>
+<p>📌 <strong>现实症状：</strong> <strong>"近处的地面亮度正常，退远之后整片地面变暗、变脏"</strong> —— <strong>这就是经典的"<code>mip</code> 变暗"（<code>mip darkening</code>）。</strong><br>
+<strong>在 Unity 里，<code>Linear</code> 空间下引擎会"先解码再生成 <code>mip</code>"</strong>；<strong><code>Gamma</code> 空间下不处理，所以"远景发暗"就是它的招牌病。</strong></p>
+<p>🎯 <strong>书里没讲、但今天必须做的一件事（2016 年也成立）：</strong> <strong>"数据贴图"必须关掉 <code>sRGB</code>。</strong></p>
+<p><strong><code>Albedo</code>（颜色）是 <code>sRGB</code></strong> ✅ —— <strong>它要"编码/解码"</strong>；<br>
+<strong><code>Normal</code>（法线）、<code>Roughness</code>/<code>Metallic</code>、<code>Occlusion</code>、遮罩</strong> ❌ —— <strong>它们不是"颜色"，是"数据"</strong>（法线是 <code>xyz</code> 向量，粗糙度是 <code>0~1</code> 的系数）。</p>
+<p><strong>如果你把法线贴图标成 <code>sRGB</code>：</strong> <strong>硬件会"自动解码"它</strong> → <strong>法线的 <code>x/y/z</code> 被 <code>pow(x, 2.2)</code> 掰弯了</strong> → <strong>光照方向全错</strong> → <strong>"模型看起来像被揉皱了"。</strong></p>
+<p>📌 <strong>Unity 里就是在贴图导入面板上那个 <code>sRGB (Color Texture)</code> 勾选框</strong>，<strong>法线贴图默认是关掉的</strong>（<code>Normal map</code> 类型自动关）—— <strong>但如果你是"手动指定成 <code>Default</code> 类型"，它默认是开的，这就是坑。</strong></p>
+</blockquote>
+<hr>
+<h2>十五、Unity 的两种颜色空间：一个"放任"，一个"全托管"</h2>
+<p><strong>书（书页 360~361）把 <code>Gamma</code> 和 <code>Linear</code> 的行为讲得很透，我按"流水线顺序"重排：</strong></p>
+<blockquote>
+<p><strong>当我们选择伽马空间时，实际上就是"放任模式"，不会对 Shader 的输入进行任何处理，即使输入可能是非线性的；也不会对输出像素进行任何处理</strong>，这意味着<strong>输出的像素会经过显示器的显示伽马转换后得到非预期的亮度，通常表现为整个场景会比较昏暗。</strong></p>
+<p><strong>当选择线性空间时，Unity 会把输入纹理设置为 <code>sRGB</code> 模式，在这种模式下，硬件在对纹理进行采样时会自动将其转换到线性空间中；并且，GPU 会在 Shader 写入颜色缓冲前自动进行伽马校正或是保持线性在后面进行伽马校正，这取决于当前的渲染配置。</strong></p>
+<p>🎯🔥 <strong>"伽马空间 = 放任模式" —— 这个说法比"伽马空间是线性的廉价替代"准确一百倍。</strong></p>
+<p><strong>它不是什么"模式"，它是"没人管"：</strong> <strong>输入不管（纹理怎么存就怎么给）、输出不管（算完直接写）、混合不管（就在编码值上混）。</strong></p>
+<p><strong>所以"<code>Gamma</code> 空间下的渲染"不是"一套方案"，是"没有方案"。</strong> <strong>这解释了为什么"切到 <code>Linear</code> 之后感觉像换了个引擎"</strong> —— <strong>因为你终于开始"管"了。</strong></p>
+</blockquote>
+<p><strong>然后是 <code>HDR</code> 与"非 <code>HDR</code>"两条路（这一段信息密度很高，我拆成两条）：</strong></p>
+<blockquote>
+<p>如果我们开启了 <code>HDR</code>（见 18.4.3 节）的话，<strong>渲染就会使用一个浮点精度的缓冲。这些缓冲有足够的精度不需要我们进行任何伽马校正，此时所有的混合和屏幕后处理都是在非线性空间下进行的。</strong></p>
+<p>📌 ⚠️ <strong>这里书里有个"笔误级"的错误，很值得标出来，因为它会把人带偏：</strong></p>
+<p><strong>原文写"所有的混合和屏幕后处理都是在非线性空间下进行的"</strong> —— <strong>应该是"在 线性 空间下进行的"。</strong></p>
+<p><strong>为什么？</strong> <strong>因为 <code>HDR</code> 用的是"浮点缓冲"，浮点缓冲"没有被编码"</strong>（它存的就是物理亮度，<code>0~∞</code>），<strong>所以"不需要伽马校正"，也就意味着"它自始至终都在线性空间里"。</strong> <strong>如果它是"非线性空间"，那反而需要校正。</strong></p>
+<p><strong>上下文也印证：</strong> <strong>前一句刚说"不需要进行任何伽马校正"，后一句就说"在非线性空间下进行"，自相矛盾。</strong> <strong>（书页 361 第 1 行。）</strong></p>
+<p>🔥 <strong>这一条搞清楚了，"<code>HDR</code> 为什么省事"就全通了：</strong> <strong>浮点缓冲"什么都不用编解码"，所以"混合、后处理、<code>Bloom</code> 全都在真·线性空间里做"</strong> —— <strong>一次 <code>pow</code> 都不用。</strong></p>
+<p><strong>代价（书里 18.4.3 会讲）：</strong> <strong>浮点缓冲"贵"</strong>（<code>16</code>/<code>32</code> 位浮点，显存 ×2~×4），<strong>而且"开了硬件抗锯齿就不能用 <code>HDR</code>"</strong>。</p>
+<p>如果我们没有使用 <code>HDR</code>，那么 <strong>Unity 就会把缓冲设置成 <code>sRGB</code> 格式，这种格式的缓冲就像一个普通的纹理一样，在写入缓冲前需要进行伽马校正，在读取缓冲时需要再进行一次解码操作。</strong></p>
+<p><strong>如果此时开启了混合（像我们之前的那样），在每次混合时，硬件会首先把之前颜色缓冲中存储的颜色值转换回线性空间中，然后再与当前的颜色进行混合，完成后再进行伽马校正，最后把校正后的混合结果写入颜色缓冲中。</strong></p>
+<p><strong>这里需要注意，透明通道是不会参与伽马校正的。</strong></p>
+<p>🎯🔥 <strong>最后那句"透明通道是不会参与伽马校正的"，是个"一句话知识点"，特别容易考、也特别容易错：</strong></p>
+<p><strong><code>alpha</code> 不是"亮度"，是"覆盖率/不透明度"</strong> —— <strong><code>alpha = 0.5</code> 意味着"这个像素一半是前景、一半是背景"，它在物理上不是一个"可以被 <code>pow</code> 掰弯的光强"。</strong></p>
+<p><strong>如果你把 <code>alpha</code> 也 <code>pow(alpha, 2.2)</code>：</strong> <strong><code>0.5 → 0.218</code></strong> → <strong>"半透明"变成了"几乎全透明"</strong> → <strong>所有透明物体"变淡、边缘消失"。</strong></p>
+<p>📌 <strong>所以：</strong> <strong><code>rgb</code> 要校正，<code>a</code> 绝对不能碰。</strong> <strong>（同理：法线贴图的 <code>rgb</code> 是"向量"，也不能被 <code>sRGB</code> 解码 —— 见上一节。）</strong></p>
+<p><strong>这条规则在"自己写后处理"时尤其重要</strong>：<strong><code>Graphics.Blit</code> + <code>pow(color.rgb, 1/2.2)</code> 时，千万别顺手把 <code>a</code> 也带进去。</strong></p>
+</blockquote>
+<hr>
+<h2>十六、平台不支持线性空间怎么办：手写那两行 <code>pow</code></h2>
+<p><strong>书（书页 361）：</strong></p>
+<blockquote>
+<p>然而，<strong>Unity 的线性空间并不是所有平台都支持的，例如，移动平台就无法使用线性空间。此时，我们就需要自己在 shader 中进行伽马校正。</strong></p>
+<p><strong>对非线性输入纹理的校正代码通常如下：</strong></p>
+<p><code>float3 diffuseCol = pow(tex2D(diffTex, texCoord), 2.2);</code></p>
+<p><strong>在最后输出前，对输出像素值的校正代码通常如下面这样：</strong></p>
+<p><code>fragColor.rgb = pow(fragColor.rgb, 1.0/2.2);
+return fragColor;</code></p>
+<p>🎯 <strong>注意这两行的"指数方向"，别记反了 —— 它们是"反的"，而且必须反：</strong></p>
+<ul>
+<li><strong>输入</strong>（纹理 → 渲染）：<strong><code>pow(x, 2.2)</code></strong> —— <strong>把"编码过的亮"掰回"物理的暗"</strong>（<code>0.5 → 0.22</code>）；</li>
+<li><strong>输出</strong>（渲染 → 屏幕）：<strong><code>pow(x, 1/2.2)</code></strong> —— <strong>把"物理的"掰成"编码的"</strong>（<code>0.22 → 0.5</code>），<strong>这样显示器的 <code>2.2</code> 再来一次，就抵消了。</strong></li>
+</ul>
+<p>📌 <strong>记忆法：</strong> <strong>"进去时乘 <code>2.2</code>（变暗），出来时乘 <code>1/2.2</code>（变亮）"</strong> —— <strong>因为它们要"抵消输入端的编码"和"抵消显示端的显示伽马"。</strong></p>
+<p><strong><code>pow(tex2D(...), 2.2)</code> 那一行还有个细节：</strong> <strong>只对"颜色贴图"这么做</strong>。<strong>法线/粗糙度贴图不能这么干</strong>（它们本来就没编码）。</p>
+</blockquote>
+<p><strong>然后是"手写"的代价，书里说得很实在：</strong></p>
+<blockquote>
+<p><strong>但是，手工对输出像素进行伽马校正会在使用混合时出现问题。这是因为，校正会导致写入颜色缓冲内的颜色是非线性的，这样混合就发生在非线性空间中。</strong></p>
+<p><strong>一种解决方法是，在中间计算时不要对输出颜色值进行伽马校正，但在最后需要进行一个屏幕后处理操作来对最后的输出进行伽马校正，也就是说我们需要保证伽马校正发生在渲染的最后一步中，但这可能会造成一定的性能损耗。</strong></p>
+<p>🎯🔥 <strong>这段话把"为什么伽马校正必须在最后一步"讲清楚了，值得展开：</strong></p>
+<p><strong>如果你在"每个物体的 <code>frag</code> 里"就 <code>pow(1/2.2)</code>：</strong> <strong>写进缓冲的是"编码值"</strong> → <strong>下一个透明物体来混合时，混的是"编码值"</strong> → <strong>又回到第 13 节那个"接缝发黑"的坑。</strong></p>
+<p><strong>所以正确顺序是：</strong> <strong>所有物体都"在线性空间里计算、往线性缓冲里写"</strong> → <strong>最后用一个全屏 <code>pass</code> 统一 <code>pow(1/2.2)</code></strong> → <strong>屏幕上看到的是对的。</strong></p>
+<p>📌 <strong>这就是"移动端手写伽马"的标准架构</strong>（第 12 章那套屏幕后处理）：<strong>一次全屏采样 + 一次 <code>pow</code></strong>，<strong>几万个像素的代价，换"混合正确"。</strong></p>
+<p>⚠️ <strong>而它的坑也在这：</strong> <strong>"全屏 <code>pass</code> 在移动端很贵"</strong>（带宽 + <code>fillrate</code>，第 16 章那两座山），<strong>所以很多手游选择"干脆不校正"</strong> —— <strong>这就是"手游画面普遍偏灰/偏暗"的技术原因之一。</strong></p>
+</blockquote>
+<hr>
+<h2>十七、什么时候可以"扔掉伽马"</h2>
+<p><strong>书（书页 361）用一句"反问"收了这一节，同时把话题递给 <code>HDR</code>：</strong></p>
+<blockquote>
+<p>你会说，伽马这么麻烦，什么时候可以舍弃它呢？<strong>如果有一天我们对图像的存储空间能够大大提升，通用的格式不再是 8 位时，例如是 32 位时，伽马也许就会消失。因为，我们有足够多的颜色空间可以利用，不需要为了充分利用存储空间进行伽马编码的工作了。这就是我们下面要讲的 <code>HDR</code>。</strong></p>
+<p>🎯🔥 <strong>这句话把"伽马的存亡"和"存储成本"直接挂钩，逻辑非常干净：</strong></p>
+<p><strong>伽马编码存在的唯一理由是"8 位太少，得把格子堆在人眼敏感的地方"。</strong> <strong>格子够多了（浮点）→ 就不用"堆"了 → 编码就没有意义了 → 整条链路上"只有物理亮度"。</strong></p>
+<p><strong>所以：</strong> <strong><code>HDR</code> 不是"更亮"，是"不用编码"</strong> —— <strong>它是"伽马校正的终结者"，不是"伽马校正的升级版"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>全局光照的定义一句话</strong>：<strong><code>Lᵢ</code> 不只包含"光源发的光"，还包含"别的表面反射来的光"</strong> → <strong>于是"每个表面的 <code>L₀</code> 都出现在别人的 <code>Lᵢ</code> 里"</strong> → <strong>"自己等于自己"的方程</strong> → <strong>"全局"的意思是"互相依赖"，不是"照得广"。</strong></li>
+<li>📌 <strong>"互相依赖" = 不能一遍算完</strong> → <strong>只能"迭代"（实时光追）或"预计算"（Unity 5）</strong>。<strong>电影用光追（一帧几小时），游戏用预计算（16 毫秒里查表）。</strong></li>
+<li>🎯🔥 <strong>Unity 5 的总架构：实时算直接光、预计算算间接光。</strong> <strong>"能在局部算的 → 实时；必须看全局的 → 预计算。"</strong></li>
+<li>📌 <strong>第一代预计算 = 光照烘焙（<code>lightmap</code>）</strong>：<strong>把"光源对静态物体的光照"烘到一张纹理上贴上去，里面既有直接光也有间接光</strong>，<strong>运行时只"采样一张图"，所以便宜到手机都能跑。</strong></li>
+<li>⚠️ <strong>烘焙的死穴写在定义里</strong>：<strong>"无法在运行时更新"</strong> —— <strong>做日落/夜晚过渡？<code>lightmap</code> 还是"下午三点"那张，天一黑它还在按下午三点发光。</strong></li>
+<li>🎯🔥🔥 <strong><code>Precomputed Realtime GI</code> 的核心洞察（本节最值钱的一句）</strong>：<strong>"一旦物体和光源的位置被固定了，反弹路径和漫反射分布也就固定了，与摄像机无关"</strong> → <strong>所以"预计算关系，实时算结果"。</strong></li>
+<li>📌 <strong>类比</strong>：<strong>笨办法是"把灯填进去算最终亮度"（灯一换全重算）；聪明办法是"先算好房间之间的门有多宽"（传输关系），运行时只要"点了几盏灯"</strong>。<strong>术语叫 <code>PRT</code>（预计算辐射传输），"传输矩阵"四个字比 <code>Enlighten</code> 有用。</strong></li>
+<li>🎯🔥 <strong>"与摄像机无关"这半句，是"为什么漫反射能预计算、高光不能"的全部答案</strong>：<strong>漫反射各向同性 → 存一次到处用（<code>lightmap</code>/光照探针）；高光依赖视角 → 只能存"每个方向来的光"（<code>Cubemap</code>/反射探针）。</strong> <strong>这就是第 83 段和 18.4.1 的接缝。</strong></li>
+<li>📌 <strong>所以那三样东西不是"重复实现"，是"三种数据格式"</strong>：<strong><code>Lightmap</code>（静态漫反射）/ <code>Light Probe</code>（动态漫反射）/ <code>Reflection Probe</code>（高光）。</strong></li>
+<li>⚠️🔥 <strong>最坑的一条：不勾 <code>Static</code>，预计算什么也不算。</strong> <strong>"开了 <code>Realtime GI</code> 却没有 <code>GI</code>" → 先查 <code>Lightmap Static</code></strong>。<strong>它不报错、不警告，静默失败。</strong></li>
+<li>🎯 <strong><code>Enlighten</code> "不是为了得到精确的光照，而是为了得到物体之间的关系"</strong> —— <strong>这就是"实时 <code>GI</code> 看起来有点糊/有点飘"的官方解释：它算趋势，不算照片。</strong> <strong>"会把场景分割成很多子系统" = 今天的 <code>cluster</code>/<code>surfel</code>。</strong></li>
+<li>📌 <strong>"改了还生效、改了失效"的判据</strong>：<strong>改光源颜色/强度、改材质漫反射/自发光 → 有效</strong>；<strong>改光源位置、改物体位置 → 预计算失效，得重烘。</strong></li>
+<li>🎯 <strong>18.4.1 结尾那句"移动端要小心"在 2016 年是真话</strong>，<strong>今天换了个形式还在生效</strong>（<code>Quality Settings</code> 分档）。</li>
+<li>🎯🔥 <strong>伽马曲线 <code>L_out = L_in^γ</code></strong>：<strong><code>γ &lt; 1</code> 提亮暗部（<code>0.1^0.45 ≈ 0.35</code>），<code>γ &gt; 1</code> 压暗暗部（<code>0.5^2.2 ≈ 0.218</code>），<code>γ = 1</code> 什么也没干。</strong></li>
+<li>📌 <strong>伽马编码的动机不是"渲染"，是"拍照"</strong>：<strong>8 位空间只有 256 个格子，平均分给 <code>0~1</code> 是浪费</strong>，<strong>因为"人眼对暗部变化更敏感"（图 18.18，<code>1→2</code> 盏灯 vs <code>101→102</code> 盏灯）。</strong></li>
+<li>🎯🔥🔥 <strong>必背数字：<code>0.5 ≈ 0.22^0.45</code></strong> —— <strong>"像素值 <code>0.5</code> 的中灰，物理亮度只有 <code>22%</code>"</strong>。<strong>验算：<code>0.22^0.45 = e^(-0.681) ≈ 0.506</code> ✅</strong></li>
+<li>📌 <strong>编码带来的好处</strong>：<strong>物理亮度 <code>0~0.22</code>（人眼最敏感段）占用了 <code>0~0.5</code> 这 128 个格子</strong> → <strong>格子密度堆在敏感处。</strong></li>
+<li>🎯 <strong>那个"奇妙的巧合"</strong>：<strong><code>CRT</code> 的"电压 → 亮度"本身就是 <code>2.2</code> 的曲线</strong>，<strong>正好是 <code>0.45</code> 的倒数</strong> → <strong><code>2.2 × 0.45 ≈ 1</code> → 拍照和显示"自动抵消"。</strong></li>
+<li>📌 <strong>真实原因是"当年的荧光粉正好长这样"</strong> —— <strong><code>2.2</code> 没有物理神圣性</strong>；<strong><code>CRT</code> 淘汰后，<code>LCD</code>/<code>OLED</code> 必须在硬件里"假装自己是 <code>CRT</code>"</strong>（这就是书里说的"仍在硬件上做了调整来提供兼容性"）。</li>
+<li>🎯 <strong><code>sRGB</code> 标准（微软 + 爱普生 + 惠普）= "把巧合写成标准"</strong>：<strong>显示 <code>2.2</code> + 编码 <code>0.45</code>。</strong> ⚠️ <strong>但严格来说 <code>sRGB</code> 是"分段函数"</strong>（暗部线性 <code>×12.92</code>，亮部 <code>1.055·x^(1/2.4) − 0.055</code>），<strong>书里的 <code>0.45</code>/<code>2.2</code> 是"工程近似"。</strong></li>
+<li>🎯🔥 <strong>"游戏界长期以来都忽视了伽马校正"</strong> —— <strong>结果是"整个行业的游戏都偏暗、都灰"</strong>，<strong>而美术的对策是"把贴图画亮、把对比拉高"</strong> → <strong>越调越脏。</strong> <strong>这是"错误被当成审美标准，再花十年纠正"的典型案例。</strong></li>
+<li>📌 <strong>三个"一不小心"</strong>：<strong>输出不补偿（整体偏暗）/ 计算在编码值上做（接缝发黑、色相偏）/ 输入直接用 <code>sRGB</code> 采样值（光照全错，<code>mip</code> 也算错）。</strong></li>
+<li>🎯 <strong>图 18.20 那句"一些读者甚至认为这看起来更加正确"是全书最诚实的一句</strong> —— <strong>你的审美被"偏暗的游戏"训练了二十年</strong>，<strong>而物理上左边那张是错的。</strong></li>
+<li>⚠️🔥 <strong>书里图 18.20 的例子有个"硬伤"</strong>：<strong>"<code>B</code> 的法线和光线成 <code>90°</code> → 输出 <code>(1,1,1)</code>"</strong> —— <strong><code>cos90° = 0</code>，<code>B</code> 应该是黑的</strong>。<strong>能让输出为 <code>1</code> 的是 <code>0°</code>（垂直入射）。</strong> <strong>照字面读，这个例子根本没法验算。</strong></li>
+<li>📌 <strong>那笔账（用正确的 <code>0.5</code> vs <code>1.0</code>）</strong>：<strong><code>0.5^2.2 = 0.2176</code></strong> → <strong><code>A/B ≈ 0.22 ≈ 1/4.6</code></strong>。<strong>书里说"约 <code>1/4</code>"是取整</strong>，方向对、量级对，<strong>但别拿 <code>1/4</code> 去反推精确值。</strong></li>
+<li>🎯🔥 <strong>"混合 = 平均" → 平均必须在"线性空间"里做</strong>。<strong>伽马空间混合 = "平均编码值" 再被显示器压一次 = 接缝发黑</strong>（图 18.21 左那圈暗缝）。<strong>现实症状：半透明粒子越叠越脏、<code>UI</code> 渐变有暗带、贴花有黑边。</strong></li>
+<li>📌 <strong>"为什么图 18.21 会冒蓝"，书里没解释，我不编</strong>：<strong>能确定的是"色相确实错了"</strong> —— <strong>因为编码是"每通道独立掰弯"，所以"掰弯后平均再掰回来"会跑到"三通道比例都变了"的地方。</strong> <strong>（那个演示场景的背景/第三个圆带蓝，边缘 <code>alpha</code> 低时被背景主导 —— 是场景设定的偶然，不是通用公式。）</strong></li>
+<li>🎯🔥 <strong>非线性输入的最大来源是纹理</strong>，<strong>而 <code>mipmap</code> 是最隐蔽的坑</strong>：<strong><code>mip</code> 生成 = 取平均 = 线性运算</strong> → <strong>必须在解码后的线性空间里做</strong> → <strong>否则"远景整片变暗变脏"</strong>（经典的 <code>mip darkening</code>）。</li>
+<li>📌 <strong>书里没讲、今天必须做：数据贴图要关 <code>sRGB</code></strong> —— <strong><code>Albedo</code> 是颜色（要解码），<code>Normal</code>/<code>Roughness</code>/<code>Metallic</code>/<code>AO</code>/遮罩是数据（不能解码）</strong>。<strong>法线被 <code>pow(2.2)</code> 掰弯 → "模型像被揉皱了"。</strong></li>
+<li>🎯🔥 <strong>"伽马空间 = 放任模式"</strong> —— <strong>它不是"廉价方案"，是"没有方案"</strong>：<strong>输入不管、输出不管、混合不管。</strong> <strong>这就是"切到 <code>Linear</code> 像换了个引擎"的原因。</strong></li>
+<li>⚠️ <strong>书上"<code>HDR</code> 时所有混合和后处理都在非线性空间进行"是笔误</strong> —— <strong>浮点缓冲没被编码，所以它自始至终是"线性空间"</strong>（否则就不需要"不做校正"了）。<strong>前后两句自相矛盾，书页 361 第 1 行。</strong></li>
+<li>🎯🔥 <strong><code>HDR</code> 为什么省事</strong>：<strong>浮点缓冲"不编码"，所以混合/后处理/<code>Bloom</code> 全在真·线性空间，一次 <code>pow</code> 都不用</strong>；<strong>代价是显存 ×2~×4，且开了硬件抗锯齿就不能用 <code>HDR</code>（18.4.3 会讲）。</strong></li>
+<li>📌 <strong>非 <code>HDR</code> 的 <code>sRGB</code> 缓冲怎么工作</strong>：<strong>写入前编码、读取时解码、混合时"解 → 混 → 编"三步</strong>（硬件自动做）。</li>
+<li>🎯🔥 <strong><code>alpha</code> 绝对不参与伽马校正</strong> —— <strong><code>alpha</code> 是"覆盖率"不是"亮度"</strong>。<strong><code>pow(0.5, 2.2) = 0.218</code> → "半透明"变成"几乎全透明"</strong> → <strong>所有透明物体变淡、边缘消失。</strong> <strong>自己写后处理时尤其要小心别把 <code>a</code> 一起 <code>pow</code> 了。</strong></li>
+<li>📌 <strong>手写两行的方向</strong>：<strong>输入 <code>pow(x, 2.2)</code>（掰回物理），输出 <code>pow(x, 1/2.2)</code>（掰成编码）</strong> —— <strong>"进去变暗、出来变亮"。</strong> <strong>而且只对颜色贴图这么做。</strong></li>
+<li>🎯🔥 <strong>为什么伽马校正必须在"最后一步"</strong>：<strong>在物体 <code>frag</code> 里就 <code>pow(1/2.2)</code> → 写进缓冲的是编码值 → 下一个透明物体混的还是编码值 → 又回到"接缝发黑"。</strong> <strong>正解：全程线性 → 最后一个全屏 <code>pass</code> 统一校正。</strong></li>
+<li>📌 <strong>而"全屏 <code>pass</code> 在移动端很贵"（带宽 + <code>fillrate</code>）</strong> → <strong>很多手游干脆不校正</strong> → <strong>这就是"手游画面普遍偏灰偏暗"的技术原因之一。</strong></li>
+<li>🎯🔥 <strong>"什么时候能扔掉伽马"</strong>：<strong>存储够大（32 位浮点）→ 不需要"为省空间而编码"→ 伽马就没有意义了。</strong> <strong>所以 <code>HDR</code> 不是"更亮的伽马"，是"伽马的终结者"。</strong></li>
+<li><strong>下一段（18.4.3 什么是 <code>HDR</code> + 18.4.4 PBS 适合什么样的游戏 + 18.5 扩展阅读 + 18.6 参考文献 + 第 18 章章末全景回望）预告</strong>：<strong><code>HDR</code> 的"动态范围"到底指什么</strong>、<strong>为什么"超过 <code>1</code> 的部分"必须留住</strong>（<code>tonemapping</code> 怎么压回 <code>0~1</code>）、<strong><code>Bloom</code> 的阈值在 <code>HDR</code> 下才能"抠得出车窗反光"</strong>、<strong><code>HDR</code> 的三大代价</strong>（显存、变慢、<strong>开了硬件抗锯齿就不能用</strong>）；最后是作者那段很实在的"PBS 值不值得上"的权衡 —— <strong>"一个万能 <code>shader</code> 替代一堆专用 <code>shader</code>"的红利</strong> vs <strong>"探针 + <code>HDR</code> + 抗锯齿 + <code>Bloom</code> + 色调映射"的账单。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_83.html" rel="noopener noreferrer">上一篇：反射探针、材质调整与线性空间</a>　·　<a href="posts-draft_unity_shader_85.html" rel="noopener noreferrer">下一篇：HDR、PBS 的取舍与物理渲染回顾</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_85.html">‹ <!-- -->Unity Shader 入门精要 · 85｜HDR、PBS 的取舍与物理渲染回顾</a><a href="posts-draft_unity_shader_83.html">Unity Shader 入门精要 · 83｜反射探针、材质调整与线性空间<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

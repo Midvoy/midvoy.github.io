@@ -1,0 +1,494 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 72｜按对象、顶点、像素分配计算 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_72"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 72｜按对象、顶点、像素分配计算</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 72 段 · 原书第 16 章《Unity 中的渲染优化技术》</p>
+<p>第 16 章最后一类瓶颈：<strong>计算复杂度</strong>。也就是"你这行代码本身有多贵"。</p>
+<blockquote>
+<p>计算复杂度同样会影响游戏的渲染性能。在本节中，我们会介绍<strong>两个方面的技术</strong>来减少计算复杂度。</p>
+</blockquote>
+<p>（实际讲了三个小节：<strong>Shader 的 LOD / 代码优化 / 按硬件缩放</strong>。）</p>
+<hr>
+<h2>一、16.8.1 Shader 的 LOD：它不是"降级"，是"筛掉"</h2>
+<blockquote>
+<p>和 <strong>16.5.2 节提到的模型的 LOD 技术类似</strong>，<strong>Shader 的 LOD 技术可以控制使用的 Shader 等级</strong>。它的原理是，<strong>只有 Shader 的 LOD 值小于某个设定的值，这个 Shader 才会被使用</strong>，而<strong>使用了那些超过设定值的 Shader 的物体将不会被渲染</strong>。</p>
+</blockquote>
+<p><strong>这句话要非常小心地读，因为它和"模型的 LOD"机制完全不同。</strong></p>
+<p><strong>模型 LOD</strong>：<strong>远处自动换低模</strong>（同一个物体，从高模切到低模），<strong>物体一直在</strong>。<br>
+<strong>Shader LOD</strong>：<strong>LOD 值超过上限的，整个物体不画</strong>（"将不会被渲染"）。</p>
+<p><strong>所以它不是"自动降级"，是"筛选"</strong> —— 如果你的 Shader 只有一个 SubShader 且 <code>LOD 400</code>，而你设了 <code>globalMaximumLOD = 200</code>，<strong>那这个物体就直接消失了，不是"变成低配版"。</strong></p>
+<p><strong>正确的用法是：给一个 Shader 写多个 SubShader，每个标不同的 LOD。</strong></p>
+<pre><code class="language-hlsl">Shader "My/Effect" {
+    SubShader {
+        LOD 200                      // 低配版：简单光照
+        ...
+    }
+    SubShader {
+        LOD 400                      // 高配版：带高光/法线
+        ...
+    }
+}
+</code></pre>
+<p><strong>然后在低端机上把上限设成 200</strong> → <strong>Unity 会"跳过 LOD 400 那个 SubShader"，用 200 那个</strong>；<strong>如果所有 SubShader 都超了，才真的不渲染。</strong></p>
+<blockquote>
+<p>🎯 <strong>所以 Shader LOD 的本质是"多版本 + 阈值筛选"，不是"自动简化"。</strong> <strong>它给你一个"手动的画质开关"，只不过这个开关是按"硬件等级"来拨的。</strong></p>
+</blockquote>
+<p><strong>怎么设：</strong></p>
+<blockquote>
+<p>我们也可以在 <strong>Unity Shader 的导入面板上看到该 Shader 使用的 LOD 值</strong>。<strong>在默认情况下，允许的 LOD 等级是无限大的。</strong> 这意味着，<strong>任何被当前显卡支持的 Shader 都可以被使用。</strong> 但是，在某些情况下我们<strong>可能需要去掉一些使用了复杂计算的 Shader 渲染</strong>。这时，我们可以使用 <strong><code>Shader.maximumLOD</code> 或 <code>Shader.globalMaximumLOD</code></strong> 来设置允许的最大 LOD 值。</p>
+</blockquote>
+<p><strong>两个 API 的区别：</strong></p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>作用范围</th>
+<th>典型用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Shader.globalMaximumLOD</code></strong></td>
+<td><strong>全局</strong>（所有 Shader）</td>
+<td><strong>按硬件档位一次性设</strong>（低端机 200、中端 300、高端 600）</td>
+</tr>
+<tr>
+<td><strong><code>Shader.maximumLOD</code></strong></td>
+<td><strong>单个 Shader 实例</strong></td>
+<td><strong>给某个特别贵的特效单独降级</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️ <strong>一个坑：<code>globalMaximumLOD</code> 是"全局静态"的</strong> —— <strong>你在关卡 A 里设了 200，切到关卡 B 忘了改回来，B 里所有高档 Shader 都不画了。</strong> <strong>所以它应该在"启动时按设备能力设一次"，不要在游戏中途乱改。</strong></p>
+</blockquote>
+<h2>二、那个 LOD 刻度表</h2>
+<blockquote>
+<p>Unity 内置的 Shader 使用了不同的 LOD 值，例如，<strong><code>Diffuse</code> 的 LOD 为 200，而 <code>Bumped Specular</code> 的 LOD 为 400</strong>。</p>
+</blockquote>
+<p><strong>200 和 400 是这个刻度的"两个锚点"，完整刻度大致是这样（Unity 的约定）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>LOD</th>
+<th>典型 Shader</th>
+<th>复杂度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>100</strong></td>
+<td><code>VertexLit</code></td>
+<td><strong>只有顶点光照</strong></td>
+</tr>
+<tr>
+<td><strong>200</strong></td>
+<td><strong><code>Diffuse</code></strong></td>
+<td>漫反射</td>
+</tr>
+<tr>
+<td><strong>300</strong></td>
+<td><code>Bumped Diffuse</code></td>
+<td><strong>+ 法线贴图</strong></td>
+</tr>
+<tr>
+<td><strong>400</strong></td>
+<td><strong><code>Bumped Specular</code></strong></td>
+<td><strong>+ 高光</strong></td>
+</tr>
+<tr>
+<td><strong>500</strong></td>
+<td><code>Parallax</code></td>
+<td>+ 视差</td>
+</tr>
+<tr>
+<td><strong>600</strong></td>
+<td><code>Parallax Specular</code></td>
+<td>+ 视差 + 高光</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>所以这个数字不是"性能分数"，是"功能复杂度档位"。</strong> <strong>你能从"300 → 400"看出"多了一个高光"，从"400 → 500"看出"多了一个视差"。</strong></p>
+<p>📌 <strong>实用建议：你写自己的 Shader 时，标 LOD 就按"它相当于内置的哪一档"来标</strong> —— <strong>只做漫反射就标 200，带法线就标 300，带高光就标 400。</strong> <strong>别随便标 100（那是"顶点光照"），也别标 999（那就永远不会被降级）。</strong></p>
+</blockquote>
+<hr>
+<h2>三、16.8.2 "对象数 &lt; 顶点数 &lt; 像素数"——全节最有价值的一句</h2>
+<blockquote>
+<p>在实现游戏效果时，我们可以选择在哪里进行某些特定的运算。<strong>通常来讲，游戏需要计算的对象、顶点和像素的数目排序是 <code>对象数 &lt; 顶点数 &lt; 像素数</code>。</strong> 因此，<strong>我们应该尽可能地把计算放在每个对象或逐顶点上</strong>。例如，在<strong>第 13 章实现高斯模糊和边缘检测时，我们把采样坐标的计算放在了顶点着色器中</strong>，这样的做法<strong>远好于把它们放在片元着色器中</strong>。</p>
+</blockquote>
+<p><strong>这句话是整章的"性价比原理"，我把它算成具体数字：</strong></p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>数量级</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>对象（DrawCall）</strong></td>
+<td><strong>几十 ~ 几千</strong></td>
+<td>一帧的 draw call 数</td>
+</tr>
+<tr>
+<td><strong>顶点</strong></td>
+<td><strong>几万 ~ 几十万</strong></td>
+<td>所有模型的顶点和</td>
+</tr>
+<tr>
+<td><strong>像素</strong></td>
+<td><strong>200 万</strong>（1080p）</td>
+<td>屏幕上的像素数</td>
+</tr>
+</tbody>
+</table>
+<p><strong>所以：</strong></p>
+<ul>
+<li><strong>从"片元"移到"顶点"</strong> → <strong>200 万次 → 几十万次</strong> → <strong>省 10 倍以上</strong>；</li>
+<li><strong>从"顶点"移到"对象"</strong> → <strong>几十万次 → 几千次</strong> → <strong>再省 100 倍</strong>（但这只在"所有顶点算出同一个值"时才可能，比如平行光方向）。</li>
+</ul>
+<blockquote>
+<p>🎯🔥 <strong>这就是"计算尽量往前移"的全部道理：<code>片元 → 顶点 → CPU</code>，每往前一步，执行次数就少一个数量级。</strong></p>
+<p><strong>而书里点名的两个例子（第 52 段 12.4 高斯模糊、第 61 段 13.4 边缘检测）都是同一件事</strong>：<strong>"采样 UV 的偏移量"在顶点算好、插值下去，比在片元里"每像素算一次"便宜得多。</strong></p>
+<p>📌 <strong>这也解释了为什么第 13 章我一直强调"顶点算 + 插值比片元算便宜"</strong> —— <strong>原来这句话的"官方版本"在这里。</strong></p>
+</blockquote>
+<h3>但"移到顶点"有个边界：插值是线性的</h3>
+<blockquote>
+<p>⚠️ <strong>书里没讲这个前提，但它是"能不能移"的判据：</strong></p>
+<p><strong>顶点到片元的传递是"线性插值"</strong> —— <strong>只有"在物体表面线性变化"的量，才能"顶点算 + 插值"得到正确结果。</strong></p>
+<ul>
+<li>✅ <strong>能移</strong>：<strong>UV 偏移、位置、颜色（近似）、线性衰减</strong>（这些随位置线性变化）；</li>
+<li>❌ <strong>不能移</strong>：<strong>归一化后的方向</strong>（插值后长度会变，必须每片元重新 <code>normalize</code>）、<strong><code>pow</code> 之类非线性函数</strong>（<code>pow</code> 插值 ≠ 插值后 <code>pow</code>）、<strong>高光</strong>（<code>halfDir</code> 的变化是高度非线性的）。</li>
+</ul>
+<p>📌 <strong>所以"能移就移"要加一句："能正确移才移。"</strong> <strong>把 <code>pow(dot, 50)</code> 挪到顶点算，高光会直接消失</strong>（因为顶点之间插值出来的值不对）。<strong>这是"优化"变"错误"的经典翻车点。</strong></p>
+</blockquote>
+<hr>
+<h2>四、精度：<code>float</code> / <code>half</code> / <code>fixed</code> 的"倍率"，和今天的现实</h2>
+<blockquote>
+<p>首先是<strong>尽可能使用低精度的浮点值进行运算</strong>。</p>
+<p><strong>最高精度的 <code>float/highp</code> 适用于存储诸如顶点坐标等变量，但它的计算速度是最慢的</strong>，我们应该<strong>尽量避免在片元着色器中使用这种精度进行计算</strong>。而 <strong><code>half/mediump</code> 适用于一些标量、纹理坐标等变量，它的计算速度大约是 <code>float</code> 的两倍</strong>。</p>
+<p>而 <strong><code>fixed/lowp</code> 适用于绝大多数颜色变量和归一化后的方向矢量</strong>，在进行一些对精度要求不高的计算时，我们应该尽量使用这种精度的变量。<strong>它的计算速度大约是 <code>float</code> 的 4 倍</strong>，但<strong>要避免对这些低精度变量进行频繁的 swizzle 操作</strong>（如 <code>color.xwxw</code>）。还需要注意的是，我们应当<strong>尽量避免在不同精度之间的转换</strong>，这有可能会造成一定的性能下降。</p>
+</blockquote>
+<p><strong>书里的"倍率表"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>精度</th>
+<th>对应 GLSL</th>
+<th>适用</th>
+<th>相对速度（书里说）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>float</code> / <code>highp</code></strong></td>
+<td>highp</td>
+<td><strong>顶点坐标、世界坐标</strong></td>
+<td><strong>1×（最慢）</strong></td>
+</tr>
+<tr>
+<td><strong><code>half</code> / <code>mediump</code></strong></td>
+<td>mediump</td>
+<td><strong>标量、UV、方向</strong></td>
+<td><strong>约 2×</strong></td>
+</tr>
+<tr>
+<td><strong><code>fixed</code> / <code>lowp</code></strong></td>
+<td>lowp</td>
+<td><strong>颜色、归一化方向</strong></td>
+<td><strong>约 4×</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️🔥 <strong>这一段必须打一个"时代补丁"，否则你会被误导：</strong></p>
+<p><strong>这组倍率写于 2016 年，针对当时的移动 GPU（尤其老 Mali/Adreno）。今天（2026）的实际情况是：</strong></p>
+<ol>
+<li><strong><code>fixed</code> 在现代移动 GPU 上基本不存在</strong> —— <strong>它通常被编译器"当作 <code>half</code> 处理"</strong>。<strong>所以"fixed 是 float 的 4 倍"今天基本不成立</strong>（顶多"省寄存器"）。</li>
+<li><strong><code>half</code> 在桌面 GPU 上通常与 <code>float</code> 同速</strong> —— <strong>桌面卡没有专门的 half 单元</strong>，<code>half</code> 只是"省寄存器/带宽"。</li>
+<li><strong><code>half</code> 在移动 GPU 上确实更快</strong> —— 因为<strong>硬件有 half 运算单元，而且"省带宽、省电"</strong>（第 71 段那个"带宽就是电"）。</li>
+</ol>
+<p>🎯 <strong>所以今天"用 <code>half</code>"的价值，主要不是"算得快"，而是"省寄存器 + 省带宽 + 省电"。</strong></p>
+<p>📌 <strong>而"省寄存器"这一点在移动端特别重要</strong>：<strong>寄存器不够 → 着色器占用变高 → 能同时跑的线程变少 → 延迟隐藏不了。</strong> <strong>所以"用 half"常常表现为"整体帧率上去了"，而不是"这条指令快了"。</strong></p>
+</blockquote>
+<p><strong>"避免频繁 swizzle 低精度变量（如 <code>color.xwxw</code>）"</strong> —— 这个细节值得解释：</p>
+<p><code>color.xwxw</code> 是"把原变量的 x、w、x、w 重排成一个新向量"。<strong>这种"乱序重组"需要额外的移动/打包指令</strong>；<strong>在低精度下，硬件可能要走"高精度通道"中转，或者"打包/解包"</strong> —— <strong>结果是"省下的精度又被吃掉"。</strong></p>
+<blockquote>
+<p>📌 <strong>规律：<code>float4</code> 内部的"顺序取分量"（<code>color.rgb</code>）是免费的；"乱序重组"（<code>color.xwxw</code>）不免费。</strong> <strong>低精度下更明显。</strong></p>
+</blockquote>
+<p><strong>"尽量避免不同精度之间的转换"</strong> —— 因为<strong>转换本身要指令</strong>（<code>half</code> → <code>float</code> 要扩展位宽）。<strong>如果你在一个 <code>half</code> 表达式里混进一个 <code>float</code> 常量，整个表达式可能被"提升"成 <code>float</code> 算</strong> —— <strong>你写的 <code>half</code> 全白写了。</strong></p>
+<hr>
+<h2>五、PowerVR 那个"不要打包 UV"的反例</h2>
+<p><strong>这一段是全节最"硬件特定"、也最打脸"通用规则"的一段：</strong></p>
+<blockquote>
+<p>对于绝大多数 GPU 来说，在使用<strong>插值寄存器</strong>把数据从顶点着色器传递给下一个阶段时，我们<strong>应该使用尽可能少的插值变量</strong>。例如，<strong>如果需要对两个纹理坐标进行插值，我们通常会把它们打包在同一个 <code>float4</code> 类型的变量中</strong>，两个纹理坐标分别对应了 <code>xy</code> 分量和 <code>zw</code> 分量。</p>
+<p><strong>然而，对于 PowerVR 平台来说，这种插值变量是非常廉价的</strong>，<strong>直接把不同的纹理坐标存储在不同的插值变量中，有时反而性能更好</strong>。尤其是，<strong>如果在 PowerVR 上使用类似 <code>tex2D(_MainTex, uv.zw)</code> 这样的语句来进行纹理采样，GPU 就无法进行一些纹理的预读取</strong>，因为它会认为<strong>这些纹理采样是需要依赖其他数据的</strong>。因此，<strong>如果我们特别关心游戏在 PowerVR 上的性能，就不应该把两个纹理坐标打包在同一个四维变量中。</strong></p>
+</blockquote>
+<p><strong>这段话的信息量极大，我拆成三层：</strong></p>
+<p><strong>第一层：通用规则是"打包省插值寄存器"。</strong></p>
+<p><strong>为什么？</strong> 因为<strong>顶点到片元的"插值变量"（varying）数量有硬上限</strong>（老硬件 8~10 个 <code>float4</code>）。<strong>打包 = 用更少的槽装更多数据。</strong></p>
+<p><strong>这正是第 62 段（14.2 素描）那个"两个 <code>fixed3</code> 装 6 个权重"、第 64 段（15.2 水波）那个"<code>TtoW0/1/2</code> 的 <code>w</code> 分量存世界坐标"的理论依据。</strong></p>
+<p><strong>第二层：PowerVR 上"插值寄存器很廉价"。</strong></p>
+<blockquote>
+<p>⚠️ <strong>这是架构差异</strong>：<strong>PowerVR 的 TBDR 架构里，插值是在"片上"完成的，成本低。</strong> <strong>所以"省插值变量"对它没意义。</strong></p>
+</blockquote>
+<p><strong>第三层（最关键）：<code>tex2D(_MainTex, uv.zw)</code> 会让"纹理预取"失效。</strong></p>
+<p><strong>"纹理预取（texture prefetch）"是什么？</strong> <strong>GPU 可以"提前"去显存把纹理数据搬到缓存里</strong>（因为它知道"马上就要采样了"）。<strong>但前提是"它能确定这个采样坐标是"独立算出来的"。</strong></p>
+<p><strong>而 <code>uv.zw</code> 是"从一个大变量里切出来的分量"</strong> —— <strong>GPU 的分析器会认为"这个坐标可能依赖别的计算结果"</strong>（它没法确定 <code>uv</code> 的 <code>xy</code> 部分是不是也被用过），<strong>于是不敢预取</strong> → <strong>采样延迟暴露</strong> → <strong>性能下降</strong>。</p>
+<blockquote>
+<p>🔥🔥 <strong>这条完美印证了作者紧接着说的那句："一些普遍的规则在某些硬件上可能并不成立。"</strong></p>
+<p><strong>而且它和前面的"打包"建议直接冲突：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>通用 GPU</th>
+<th>PowerVR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>插值寄存器</td>
+<td><strong>紧张 → 打包</strong></td>
+<td><strong>廉价 → 不用打包</strong></td>
+</tr>
+<tr>
+<td><code>tex2D(_MainTex, uv.zw)</code></td>
+<td>无所谓</td>
+<td><strong>破坏预取 → 分开存</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>所以"打包"这件事，在 PowerVR 上可能是"负优化"。</strong> <strong>这不是"书里前后矛盾"，是"两种架构的最优解不同"。</strong></p>
+<p>📌 <strong>实践中怎么办？</strong> <strong>如果你的游戏要上 iOS（老 PowerVR）</strong>，<strong>把 UV 分开存</strong>；<strong>如果只上 Adreno/Mali/桌面</strong>，<strong>打包更省寄存器</strong>。<strong>或者更省事：不要用 <code>uv.zw</code> 采纹理，而是把 UV 单独声明成 <code>float2</code>。</strong> <strong>"单独声明"在任何架构上都不吃亏</strong>（只是多占一个槽，但避免了预取问题）。</p>
+</blockquote>
+<hr>
+<h2>六、三条"老生常谈"，补上"为什么"</h2>
+<blockquote>
+<p>还有一些读者经常会听到的代码优化规则。<br>
+- <strong>尽可能不要使用分支语句和循环语句。</strong><br>
+- <strong>尽可能避免使用类似 <code>sin</code>、<code>tan</code>、<code>pow</code>、<code>log</code> 等较为复杂的数学运算。</strong> 我们可以使用<strong>查找表</strong>来作为替代。<br>
+- <strong>尽可能不要使用 <code>discard</code> 操作</strong>，因为<strong>这会影响硬件的某些优化</strong>。</p>
+</blockquote>
+<p><strong>这三条被讲烂了，但很少有人讲"为什么"。我补上：</strong></p>
+<p><strong>① 分支/循环 —— 因为 GPU 是 SIMD</strong></p>
+<p><strong>一个 warp（32 个线程）共享一条指令流。</strong> <strong>如果里面有 <code>if</code>，且部分线程走 A 支、部分走 B 支</strong> → <strong>GPU 会先跑 A（B 的线程"遮住"不干活），再跑 B</strong> → <strong>两支都跑，耗时 = A + B。</strong></p>
+<p><strong>这就是"分支发散（divergence）"</strong> —— <strong><code>if</code> 不是"跳过"，是"两次都跑"。</strong></p>
+<p><strong>循环同理</strong>：<strong>如果循环次数"每个线程不同"</strong>，硬件要么"跑到最长的那个"，要么"提前退出"。<strong>而老硬件（SM2.0/GLES2）甚至不支持"动态循环次数"。</strong></p>
+<blockquote>
+<p>📌 <strong>所以"不要用分支"的正确理解是"不要让同一个 warp 里的线程走不同的分支"。</strong> <strong>如果 <code>if</code> 的条件"整个物体一致"（比如 <code>_USE_FOG</code> 宏），那就没问题</strong>（编译期就展开了）。<strong>真正该避免的是"逐像素随机的分支"。</strong></p>
+</blockquote>
+<p><strong>② <code>sin</code>/<code>pow</code>/<code>log</code> —— 因为它们"展开成很多条指令"</strong></p>
+<ul>
+<li><strong><code>pow(x, y)</code> = <code>exp2(y * log2(x))</code></strong> —— <strong>至少 3 条指令</strong>（<code>log2</code> + 乘 + <code>exp2</code>），而 <code>log2</code>/<code>exp2</code> 本身又是多项式近似（各 5~10 条）；</li>
+<li><strong><code>sin(x)</code></strong> 是<strong>泰勒/切比雪夫多项式近似</strong>（约 8~10 条指令）；</li>
+<li><strong><code>tan</code> = <code>sin/cos</code></strong>（更贵）。</li>
+</ul>
+<p><strong>所以"一次 <code>pow</code> ≈ 10 条加法"</strong> —— <strong>在 200 万像素上乘 10 次，就是 2000 万条指令。</strong></p>
+<blockquote>
+<p>🎯 <strong>"用 LUT 替代"就是第 16.6.3 那个思路</strong> —— <strong>把 <code>pow</code> 的结果"画成一张图"，采样一次代替十次运算。</strong> <strong>这就是为什么 14.1 卡通渲染用 <code>_Ramp</code> 而不是"实时算色阶"。</strong></p>
+</blockquote>
+<p><strong>③ <code>discard</code> —— 因为它破坏 early-z / HSR</strong></p>
+<p><strong>这一条我在第 66 段、第 70 段已经讲了两遍，这里是作者的第三次强调。</strong></p>
+<p><strong>一句话：<code>discard</code> 让"这个像素存不存在"变成"运行时的未知"</strong> → <strong>硬件无法在片元着色前剔除</strong> → <strong>overdraw 全部暴露 + 深度预判失效。</strong></p>
+<blockquote>
+<p>📌 <strong>所以"用 <code>clip</code> 做透明度测试"和"用 <code>blend</code> 做透明"的取舍（第 70 段那张表），根本上是"discard 的代价 × 遮挡程度" vs "排序的代价 × 层数"。</strong></p>
+</blockquote>
+<hr>
+<h2>七、16.8.3 按硬件缩放："由俭入奢"比"先高后降"安全</h2>
+<blockquote>
+<p>诸如 iOS 和 Android 这样的移动平台，<strong>不同设备之间的性能千差万别</strong>。我们很容易可以找到<strong>一台手机的渲染性能是另一台手机的 10 倍</strong>。那么，如何确保<strong>游戏可以同时流畅地运行在不同性能的移动设备上</strong>呢？</p>
+<p>一个<strong>非常简单且实用</strong>的方式是使用所谓的<strong>放缩（scaling）思想</strong>。我们<strong>首先保证游戏最基本的配置可以在所有的平台上运行良好</strong>，而<strong>对于一些具有更高表现能力的设备，我们可以开启一些更"养眼"的效果</strong>，比如<strong>使用更高的分辨率，开启屏幕后处理特效，开启粒子效果</strong>等。</p>
+</blockquote>
+<p><strong>"10 倍"不是夸张</strong> —— <strong>2016 年的低端机和旗舰机，GPU 差距确实有 10 倍量级。</strong></p>
+<p><strong>而"由俭入奢"这个方向，我要重点说，因为它是</strong>决策层面<strong>的智慧：</strong></p>
+<table>
+<thead>
+<tr>
+<th>路线</th>
+<th>做法</th>
+<th>风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>先高后降</strong></td>
+<td>先按旗舰机做满效果，再给低端机砍</td>
+<td><strong>砍的时候要"做减法"，会得罪美术，而且"砍了还是卡"</strong></td>
+</tr>
+<tr>
+<td><strong>✅ 由俭入奢</strong></td>
+<td><strong>先保证最低配能跑，再给好机器加</strong></td>
+<td><strong>加的时候是"送礼物"，而且"最坏情况"已经验证过了</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>这和 16.6.2 那个"先关特效、表现好再开"是同一个思想 —— 作者讲了两遍，说明他很看重。</strong></p>
+<p>📌 <strong>心理上</strong>：<strong>"降画质"玩家会立刻发现（体验下降），"升画质"玩家只会惊喜。</strong> <strong>技术上</strong>：<strong>"最低配"是"基线"，你必须先在基线上跑通；"高配"是"加分项"，加不上也不致命。</strong></p>
+<p><strong>今天的形态</strong>：<strong>Quality Settings（分档）+ 动态分辨率（按帧率自动调）+ 设备白名单（认 GPU 型号开特效）。</strong> <strong>思想没变，只是自动化了。</strong></p>
+</blockquote>
+<hr>
+<h2>八、16.9 扩展阅读：那两套"可以下载的示例"</h2>
+<p><strong>16.9 是第 16 章的收尾，列了一堆资料，我挑最能用的说：</strong></p>
+<blockquote>
+<p>除了手册和演讲资料外，<strong>成功的移动平台中的游戏同样是很好的学习资料</strong>。<strong>《ShadowGun》</strong>是由 <strong>MadFinger 在 2011 年发布的一款移动平台的第三人称射击游戏</strong>，使用的开发工具正是 Unity。在 <strong>Unite 2011</strong> 上，该游戏的开发者<strong>给出了《ShadowGun》中使用的渲染和优化技术</strong>，读者可以在 Youtube 上面找到这个视频。<strong>更难能可贵的是，在 2012 年，《ShadowGun》的开发者放出了示例场景，来让更多的开发者学习如何优化移动平台上的 shader。</strong></p>
+<p>另一个非常好的游戏优化实例是<strong>Unity 自带的项目《Angry Bots》</strong>，读者可以<strong>直接在 Unity 资源商店下载到完整的项目源代码</strong>。</p>
+<p>🔥🔥 <strong>这两条是第 16 章里"最实用"的资源，比前面那一堆演讲都实用：</strong></p>
+<ul>
+<li><strong>《ShadowGun》的示例场景（2012 年放出）</strong> —— <strong>一个真实的、商业级的、移动端优化过的 Unity 项目</strong>。<strong>你可以直接打开看：它的 Shader 怎么写的、它的批处理怎么配的、它的 LUT 长什么样。</strong> <strong>这比读十条"优化原则"有用一百倍。</strong></li>
+<li><strong>《Angry Bots》</strong> —— <strong>Unity 自带的完整项目（含源码）</strong>，在资源商店能下。<strong>它是"标准做法"的样板</strong>（Standard Assets 风格的 Shader、光照、粒子）。</li>
+</ul>
+<p>📌 <strong>作者把它们放在"扩展阅读"而不是"正文"，可能是因为"这两个要你自己去下"。</strong> <strong>但在我看来，它们的价值高于 16.8 那堆规则</strong> —— <strong>规则告诉你"该做什么"，示例告诉你"做成什么样"。</strong></p>
+</blockquote>
+<p><strong>其他资料（书里列的）</strong>：Unity 官方《移动平台优化实践指南》《优化图像性能》；SIGGRAPH 2011 的"移动端 Shader 优化"演讲（讲各 GPU 架构特点）；GDC 2014（用内置分析器分析移动性能）；SIGGRAPH 2015 的 <code>Moving Mobile Graphics</code> 课程（Renaldas Zioma 讲移动端 PBR 优化）。</p>
+<hr>
+<h2>九、第 16 章全景回望：一个"预计算"的主题</h2>
+<p><strong>第 16 章到 16.9 结束，第九次没有本章小结</strong>（第 8~16 章连续九次）。按惯例，我补一个。</p>
+<h3>主线表：五类瓶颈，五套手段</h3>
+<table>
+<thead>
+<tr>
+<th>瓶颈（16.2 的分类）</th>
+<th>手段</th>
+<th>小节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CPU：draw call</strong></td>
+<td><strong>批处理</strong>（静态 / 动态 / Instancing）</td>
+<td><strong>16.4</strong></td>
+</tr>
+<tr>
+<td><strong>GPU：顶点</strong></td>
+<td><strong>优化几何体 / 模型 LOD / 遮挡剔除</strong></td>
+<td><strong>16.5</strong></td>
+</tr>
+<tr>
+<td><strong>GPU：片元</strong></td>
+<td><strong>控制绘制顺序 / 警惕透明 / 减少实时光照</strong></td>
+<td><strong>16.6</strong></td>
+</tr>
+<tr>
+<td><strong>带宽</strong></td>
+<td><strong>纹理大小 / mipmap / 压缩 / 分辨率缩放</strong></td>
+<td><strong>16.7</strong></td>
+</tr>
+<tr>
+<td><strong>计算复杂度</strong></td>
+<td><strong>Shader LOD / 精度 / 计算前移</strong></td>
+<td><strong>16.8</strong></td>
+</tr>
+<tr>
+<td><strong>（前提）知道瓶颈在哪</strong></td>
+<td><strong>Stats / Profiler / Frame Debugger</strong></td>
+<td><strong>16.3</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>三条"贯穿全章"的思想</h3>
+<p><strong>① "先测量，再动手"（16.3 + 章首那句"不要优化"）</strong></p>
+<p><strong>三个工具 = 三个粒度</strong>（总量 → 趋势 → 逐个）。<strong>没有测量就没有优化，只有"瞎改"。</strong></p>
+<p><strong>② "架构决定瓶颈"（16.1 + 16.8 那句"某些设备反而更慢"）</strong></p>
+<p><strong>TBDR 让"per-draw-call GPU 时间"不存在</strong>；<strong>PowerVR 上"打包 UV"可能是负优化</strong>；<strong><code>discard</code> 在 TBDR 上毁 HSR</strong>。<br>
+<strong>同一份代码，在不同芯片上"贵的地方"完全不同。</strong> <strong>所以"优化"不是"背规则"，是"知道你的目标机型怕什么"。</strong></p>
+<p><strong>③ 一个我从全章里读出来的、作者没明说的主题：全部都是"预计算"</strong></p>
+<p><strong>把这一章的所有技术排一排，你会发现它们是同一件事：</strong></p>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>把什么"提前做完"</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>静态批处理</strong></td>
+<td><strong>"合并网格"提前到启动时</strong></td>
+</tr>
+<tr>
+<td><strong>遮挡剔除</strong></td>
+<td><strong>"谁看得见"提前烘焙</strong></td>
+</tr>
+<tr>
+<td><strong>模型 LOD</strong></td>
+<td><strong>"低模"提前做好</strong></td>
+</tr>
+<tr>
+<td><strong>烘焙 lightmap</strong></td>
+<td><strong>"光照"提前算进贴图</strong></td>
+</tr>
+<tr>
+<td><strong>LUT</strong></td>
+<td><strong>"BRDF"提前烘成查找表</strong></td>
+</tr>
+<tr>
+<td><strong>mipmap</strong></td>
+<td><strong>"多级缩小版"提前生成</strong></td>
+</tr>
+<tr>
+<td><strong>假光（God Ray）</strong></td>
+<td><strong>"光的效果"提前画成透明贴图</strong></td>
+</tr>
+<tr>
+<td><strong>Shader LOD</strong></td>
+<td><strong>"低配版 Shader"提前写好</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>这八项技术，全部是"把运行时的活，搬到'之前'去做"。</strong></p>
+<p><strong>这就是第 16 章真正的主题：<code>优化 = 预计算</code>。</strong></p>
+<p><strong>因为"运行时"是最贵的（要保证 60 帧、要在手机上跑），而"之前"是免费的（编辑器里可以跑一小时、烘焙可以过夜）。</strong> <strong>所以一切优化，本质上都是"把成本搬到便宜的时间段里去"。</strong></p>
+<p>📌 <strong>这条思想你可以在整个图形学里验证</strong>：<strong>光照贴图（搬光照）、法线贴图（搬几何细节）、环境光遮蔽（搬遮挡）、LUT（搬 BRDF）、烘焙动画（搬物理）、预计算可见性（搬遮挡）……</strong> <strong>全是"预计算"。</strong></p>
+</blockquote>
+<h3>第 16 章五条最该画横线的</h3>
+<ol>
+<li><strong><code>SetPass</code> 是"状态切换"的直接计数器</strong> —— <strong>同 Shader 换材质也算一次</strong>，所以"减材质"比"减 Shader"收益大。</li>
+<li><strong>"同一个材质"= 同一个实体</strong>，不是同一种 Shader —— <strong><code>renderer.material</code> 一调就"脱钩"</strong>。</li>
+<li><strong>阴影是"看不见的 draw call 成本"</strong> —— <strong>平行光级联阴影默认 4 级 = 4 遍绘制</strong>。</li>
+<li><strong><code>clip</code> 破坏 early-z / HSR</strong> —— <strong>在 TBDR 上，"透明度测试"可能比"透明度混合"更差</strong>。</li>
+<li><strong>移动端的"三件套"</strong>：<strong>压纹理（带宽）、降 overdraw（片元）、少光源（Pass）</strong> —— <strong>而"顶点"通常排在最后。</strong></li>
+</ol>
+<h3>第 17 章预告：第 5 篇"扩展篇"开始</h3>
+<p><strong>翻过第 325 页，是"第 5 篇 扩展篇"的扉页。</strong> 它自己介绍得很清楚：</p>
+<blockquote>
+<p>扩展篇旨在<strong>进一步扩展读者的视野</strong>。本篇将会介绍 <strong>Unity 的表面着色器的实现机制</strong>，并介绍<strong>基于物理渲染</strong>的相关内容。最后，我们给出了<strong>更多的关于学习渲染的资料</strong>。</p>
+<p><strong>第 17 章 Unity 的表面着色器探秘</strong> —— 本章将会介绍<strong>这些表面着色器是如何实现的</strong>，以及我们<strong>如何使用这些表面着色器来实现渲染</strong>。<br>
+<strong>第 18 章 基于物理的渲染</strong> —— 这一章将介绍<strong>基于物理渲染的理论基础</strong>，并解释 <strong>Unity 是如何实现基于物理渲染的</strong>。<br>
+<strong>第 19 章 Unity 5 更新了什么</strong> —— 本章将给出 <strong>Unity 5 中一些重要的更新</strong>，来帮助读者<strong>解决在升级 Unity 5 时所面对的各种问题</strong>。<br>
+<strong>第 20 章 还有更多内容吗</strong> —— 在最后一章中，我们将给出<strong>许多非常有价值的学习资料</strong>，来帮助读者进行<strong>更深入的学习</strong>。</p>
+<p>🎯 <strong>第 17 章很有意思：它要"拆开 Unity 的表面着色器"，看它到底生成了什么。</strong></p>
+<p><strong>这是全书唯一"解剖 Unity 自己"的一章</strong> —— 前面 16 章都是"你写 Shader"，这一章是"Unity 写的 Shader 长什么样"。</p>
+<p><strong>而第 18 章 PBR，是"真实感渲染"的终点</strong>：第 6 章讲了 Blinn-Phong（经验模型），第 18 章要讲"物理上正确的模型"（能量守恒、微表面）。</p>
+<p><strong>第 19 章是"版本考古"</strong>（Unity 5 的变化），<strong>第 20 章是"书单"</strong>。<strong>后三章更像是"导读"，不是"技术"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong><code>Shader</code> 的 LOD 不是"自动降级"，是"筛选"</strong> —— <strong>LOD 值超过上限的 SubShader 被跳过；如果全超了，"物体将不会被渲染"（直接消失）。</strong></li>
+<li>📌 <strong>正确用法：一个 Shader 写多个 SubShader、各标不同 LOD</strong>，低端机设小 <code>maximumLOD</code> → <strong>自动用低配那个</strong>。<strong>这才是"多版本 + 阈值筛选"。</strong></li>
+<li>📌 <strong>两个 API 的区别</strong>：<strong><code>Shader.globalMaximumLOD</code> 是全局（按硬件档位一次性设）</strong>；<strong><code>Shader.maximumLOD</code> 是单个 Shader</strong>。⚠️ <strong>全局那个是静态的，中途乱改会"关卡 B 的所有高档 Shader 都不画"。</strong></li>
+<li>🔥 <strong>LOD 刻度表</strong>：<strong>100 <code>VertexLit</code> / 200 <code>Diffuse</code> / 300 <code>Bumped Diffuse</code> / 400 <code>Bumped Specular</code> / 500 <code>Parallax</code> / 600 <code>Parallax Specular</code></strong> —— <strong>它不是"性能分数"，是"功能复杂度档位"</strong>（300→400 就是"多了一个高光"）。<strong>自己写 Shader 就按"相当于内置哪一档"来标。</strong></li>
+<li>🎯🔥 <strong>"<code>对象数 &lt; 顶点数 &lt; 像素数</code>"是整章的性价比原理</strong>：<strong>几十~几千 / 几万~几十万 / 200 万（1080p）</strong>。<strong>计算每往前移一步，执行次数少一个数量级（片元→顶点省 10 倍以上）。</strong></li>
+<li>📌 <strong>这就是第 52 段（高斯模糊）、第 61 段（边缘检测）"采样坐标在顶点算"的官方依据</strong> —— <strong>我当时强调的"顶点算 + 插值比片元算便宜"，原来出处在这里。</strong></li>
+<li>⚠️🔥 <strong>但"移到顶点"有个边界：传递是"线性插值"</strong> —— <strong>只有"随位置线性变化"的量才能移</strong>：<strong>UV 偏移、位置、颜色（近似）✅</strong>；<strong>归一化方向、<code>pow</code>、高光 ❌</strong>（<code>pow</code> 插值 ≠ 插值后 <code>pow</code>）。<strong>把 <code>pow(dot, 50)</code> 挪到顶点，高光会直接消失。</strong></li>
+<li>⚠️ <strong>精度那段要打"时代补丁"</strong>：<strong>书里的"half 2 倍、fixed 4 倍"写于 2016 年</strong>；<strong>今天 <code>fixed</code> 基本被当 <code>half</code> 处理（"4 倍"不成立）</strong>，<strong>桌面卡 <code>half</code> 与 <code>float</code> 同速</strong>，<strong>只有移动端 <code>half</code> 真快。</strong></li>
+<li>🎯 <strong>所以今天"用 <code>half</code>"的价值主要在"省寄存器 + 省带宽 + 省电"，不是"算得快"</strong> —— <strong>而"省寄存器"在移动端特别重要</strong>（寄存器不够 → 占用变高 → 能跑的线程变少 → 延迟隐藏不了），<strong>表现为"整体帧率上去了"，而不是"这条指令快了"。</strong></li>
+<li>📌 <strong><code>color.xwxw</code> 为什么贵</strong>：<strong><code>float4</code> 内"顺序取分量"（<code>color.rgb</code>）免费，"乱序重组"不免费</strong>（要额外移动/打包指令），<strong>低精度下可能要走"高精度通道"中转。</strong></li>
+<li>📌 <strong>"避免精度转换"</strong>：<strong>转换本身要指令，而且"混进一个 <code>float</code> 常量"会让整个表达式被提升成 <code>float</code></strong> —— <strong>你写的 <code>half</code> 全白写。</strong></li>
+<li>🔥🔥 <strong>PowerVR 那个反例是全节最打脸"通用规则"的地方</strong>：<strong>通用规则是"把两个 UV 打包进 <code>float4</code> 省插值寄存器"</strong>；<strong>但 PowerVR 上"插值寄存器很廉价"，而 <code>tex2D(_MainTex, uv.zw)</code> 会让 GPU 认为"采样坐标依赖其他数据"，无法做纹理预取</strong> → <strong>反而更慢。</strong></li>
+<li>🎯 <strong>所以"打包"这件事在 PowerVR 上可能是"负优化"</strong> —— <strong>这不是书里前后矛盾，是"两种架构的最优解不同"。</strong> ⚠️ <strong>实践折中：不要把 UV 打包后用 <code>uv.zw</code> 采纹理，单独声明成 <code>float2</code></strong> —— <strong>在任何架构上都不吃亏。</strong></li>
+<li>🎯 <strong>三条"老生常谈"的"为什么"</strong>：<strong>① 分支发散（SIMD：<code>if</code> 不是跳过，是"两支都跑"）</strong>；<strong>② <code>pow</code> = <code>exp2(y*log2(x))</code> ≈ 3~10 条指令，<code>sin</code> 是多项式近似 ≈ 8~10 条</strong>；<strong>③ <code>discard</code> 破坏 early-z/HSR。</strong></li>
+<li>📌 <strong>"不要用分支"的正确理解是"不要让同一 warp 里的线程走不同分支"</strong> —— <strong><code>if</code> 条件是"整个物体一致"（宏、<code>#pragma</code>）就没问题</strong>（编译期展开）；<strong>真正该躲的是"逐像素随机的分支"。</strong></li>
+<li>🎯 <strong>"用 LUT 替代 <code>pow</code>"就是 16.6.3 那个思路</strong> —— <strong>把 <code>pow</code> 的结果"画成图"，一次采样代替十次运算</strong>；<strong>这也是 14.1 卡通渲染用 <code>_Ramp</code> 而不是实时算色阶的原因。</strong></li>
+<li>🎯🔥 <strong>16.8.3 "放缩"的方向很关键："由俭入奢"比"先高后降"安全</strong> —— <strong>先保证最低配能跑，再给好机器加</strong>；<strong>"降画质"玩家立刻发现，"升画质"只会惊喜。</strong> <strong>技术上"最低配是基线，高配是加分项"。</strong></li>
+<li>📌 <strong>16.6.2 和 16.8.3 讲了两次同一个思想</strong>（"先关特效，表现好再开" / "先保证最低配"）—— <strong>作者很看重它，说明这是"决策层面"的经验。</strong> <strong>今天形态：Quality Settings + 动态分辨率 + 设备白名单（思想没变，只是自动化了）。</strong></li>
+<li>🔥 <strong>16.9 里最值钱的是两个"可以下载的项目"</strong>：<strong>《ShadowGun》示例场景（2012 年放出，真实商业级移动优化项目）</strong>、<strong>《Angry Bots》（Unity 自带完整源码）</strong>。<strong>规则告诉你"该做什么"，示例告诉你"做成什么样"。</strong></li>
+<li>🎯🔥 <strong>第 16 章的全景：五类瓶颈、五套手段，但真正的主题是"预计算"</strong> —— <strong>静态批处理（搬合并）、遮挡剔除（搬可见性）、模型 LOD（搬低模）、lightmap（搬光照）、LUT（搬 BRDF）、mipmap（搬多级）、假光（搬光效）、Shader LOD（搬低配版本）</strong> —— <strong>八项技术全是"把运行时的活搬到'之前'去做"。</strong></li>
+<li>🎯 <strong>为什么？因为"运行时"最贵（要 60 帧、要在手机上跑），"之前"最便宜（编辑器里跑一小时、烘焙过夜）。</strong> <strong>所以一切优化，本质都是"把成本搬到便宜的时间段里去"。</strong></li>
+<li>📌 <strong>这条思想在图形学里处处成立</strong>：<strong>光照贴图、法线贴图、环境光遮蔽、LUT、烘焙动画、预计算可见性……</strong> <strong>全是"预计算"。</strong></li>
+<li>🎯 <strong>第 16 章第九次没有本章小结</strong>（第 8~16 章连续九次）—— <strong>"章末全景回望"已成本笔记的固定结构。</strong></li>
+<li><strong>下一段（第 17 章 Unity 的表面着色器探秘）预告</strong>：<strong>这是全书唯一"解剖 Unity 自己"的一章</strong> —— 前面 16 章都是"你写 Shader"，这一章是"<strong>Unity 写的 Shader 长什么样</strong>"；<strong>表面着色器（<code>#pragma surface surf Standard</code>）如何被编译成"顶点/片元着色器"、<code>Input</code>/<code>SurfaceOutput</code> 结构、以及"为什么它在新版 Unity 里被弃用"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_71.html" rel="noopener noreferrer">上一篇：纹理尺寸、Mipmap 与带宽</a>　·　<a href="posts-draft_unity_shader_73.html" rel="noopener noreferrer">下一篇：表面着色器的生成机制</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_73.html">‹ <!-- -->Unity Shader 入门精要 · 73｜表面着色器的生成机制</a><a href="posts-draft_unity_shader_71.html">Unity Shader 入门精要 · 71｜纹理尺寸、Mipmap 与带宽<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

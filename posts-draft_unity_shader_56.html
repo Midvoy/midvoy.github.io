@@ -1,0 +1,273 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 56｜深度纹理与深度值的含义 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_56"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 56｜深度纹理与深度值的含义</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 56 段 · 原书第 13 章《使用深度和法线纹理》</p>
+<h2>13.1 获取深度和法线纹理</h2>
+<blockquote>
+<p>虽然在 Unity 里获取深度和法线纹理的代码非常简单，<strong>但是我们有必要在这之前首先了解它们背后的实现原理。</strong></p>
+</blockquote>
+<p>📌 <strong>这句话是本书的一个"性格"</strong> —— <strong>它总是先把"为什么"讲透，再给你"怎么做"。</strong> <strong>因为这一类"我从纹理里读出一个数，然后用它算东西"的代码，如果你不知道那个数是什么，你永远不知道"为什么算出来是错的"。</strong></p>
+<h3>13.1.1 背后的原理</h3>
+<blockquote>
+<p><strong>深度纹理实际就是一张渲染纹理，只不过它里面存储的像素值不是颜色值，而是一个高精度的深度值。</strong><br>
+<strong>由于被存储在一张纹理中，深度纹理里的深度值范围是 [0, 1]，而且通常是非线性分布的。</strong></p>
+</blockquote>
+<p>🔥 <strong>"不是颜色值，而是深度值"——这句话是理解一切的起点，我先把它说得更具体</strong>：</p>
+<blockquote>
+<p><strong>一张普通渲染纹理</strong>：<strong>每个像素存"这个点是什么颜色"</strong>（<strong>RGB</strong>）。<br>
+<strong>一张深度纹理</strong>：<strong>每个像素存"这个点离摄像机多远"</strong>（<strong>一个 0~1 的数</strong>）。<br>
+📌 <strong>所以深度纹理看起来像"一张灰度的黑白照片"</strong> —— <strong>近处暗、远处亮</strong>（<strong>或反过来</strong>），<strong>没有颜色、没有花纹。</strong><br>
+🎯 <strong>而"非线性"这三个字，是它和"距离"之间最大的隔阂</strong> —— <strong>深度纹理里"0.5"不代表"一半的距离"</strong>，<strong>这一点是后面所有公式的根源。</strong></p>
+<p>那么，这些深度值是从哪里得到的呢？<strong>要回答这个问题，我们需要回顾在第 4 章学过的顶点变换的过程。</strong><br>
+<strong>总体来说，这些深度值来自于顶点变换后得到的归一化的设备坐标（Normalized Device Coordinates，NDC）。</strong><br>
+<strong>回顾一下，一个模型要想最终被绘制在屏幕上，需要把它的顶点从模型空间变换到齐次裁剪坐标系下，这是通过在顶点着色器中乘以 MVP 变换矩阵得到的。</strong><br>
+<strong>在变换的最后一步，我们需要使用一个投影矩阵来变换顶点，当我们使用的是透视投影类型的摄像机时，这个投影矩阵就是非线性的</strong>（具体过程可回顾 4.6.7 小节）。</p>
+<p>图 13.1 显示了 4.6.7 小节中给出的 Unity 中透视投影对顶点的变换过程。……<br>
+<strong>需要注意的是，这里的投影过程是建立在 Unity 对坐标系的假定的，也就是说，我们针对的是观察空间为右手坐标系，使用列矩阵在矩阵右侧进行相乘，且变换到 NDC 后 z 分量范围将在 [-1, 1] 之间的情况。</strong><br>
+<strong>而在类似 DirectX 这样的图形接口中，变换后 z 分量范围将在 [0, 1] 之间。</strong> 如果需要在其他图形接口下实现本章的类似效果，需要对一些计算参数做出相应变化。</p>
+<p>图 13.2 显示了在使用正交摄像机时投影变换的过程。同样，变换后会得到一个范围为 [-1, 1] 的立方体。<strong>正交投影使用的变换矩阵是线性的。</strong></p>
+</blockquote>
+<p>📌 <strong>"透视投影的矩阵是非线性的，正交投影的矩阵是线性的"——这一句对比，正好解释了"为什么深度会非线性"</strong>：</p>
+<blockquote>
+<p><strong>正交投影</strong>：<strong>你在屏幕上看到的"远近"，和"真实距离"是成正比的</strong> → <strong>所以 NDC 的 z 和视角空间的 z 是"线性"关系</strong>。<br>
+<strong>透视投影</strong>：<strong>近的东西"占的屏幕大"，远的东西"占的屏幕小"</strong> → <strong>为了保证"近处精度高、远处精度低"，投影矩阵里塞了一个 <code>1/z</code> 项</strong> → <strong>于是 NDC 的 z 和"真实距离"成了"倒数关系"。</strong><br>
+📌 <strong>所以"非线性"不是"Unity 的怪癖"，是"透视投影本身的性质"</strong> —— <strong>任何图形 API 的透视深度都是非线性的。</strong><br>
+🎯 <strong>而它的"好处"很实际</strong>：<strong>深度缓冲的精度有限（16/24 位），"把精度堆在近处"是对的</strong> —— <strong>因为"近处的 1 厘米"你分辨得出来，"远处的 1 厘米"你根本不在乎。</strong></p>
+<p><strong>在得到 NDC 后，深度纹理中的像素值就可以很方便地计算得到了，这些深度值就对应了 NDC 中顶点坐标的 z 分量的值。</strong><br>
+<strong>由于 NDC 中 z 分量的范围在 [-1, 1]，为了让这些值能够存储在一张图像中，我们需要使用下面的公式对其进行映射：</strong></p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>d</mi><mo>=</mo><mn>0.5</mn><mo>⋅</mo><msub><mi>z</mi><mrow><mi>n</mi><mi>d</mi><mi>c</mi></mrow></msub><mo>+</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">d = 0.5 \cdot z_{ndc} + 0.5</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>其中，<strong>d 对应了深度纹理中的像素值</strong>，<strong>z_ndc 对应了 NDC 坐标中的 z 分量的值。</strong></p>
+</blockquote>
+<p>📌 <strong>这个公式就是"把 <code>[-1,1]</code> 搬到 <code>[0,1]</code>"</strong>：</p>
+<blockquote>
+<p><strong><code>z_ndc = -1</code>（最近）</strong> → <strong><code>d = 0</code></strong><br>
+<strong><code>z_ndc = 0</code>（中间）</strong> → <strong><code>d = 0.5</code></strong><br>
+<strong><code>z_ndc = 1</code>（最远）</strong> → <strong><code>d = 1</code></strong><br>
+📌 <strong>就是"先加 1、再除以 2"</strong>（<strong><code>(z+1)/2</code></strong>），<strong>写成 <code>0.5*z + 0.5</code> 只是"乘法展开"。</strong><br>
+🎯 <strong>为什么要搬？</strong> 因为<strong>纹理只能存 <code>[0,1]</code> 的值</strong>（<strong>普通 8/16/24 位无符号格式</strong>），<strong>存不了负数。</strong></p>
+<p><strong>那么 Unity 是怎么得到这样一张深度纹理的呢？在 Unity 中，深度纹理可以直接来自于真正的深度缓存，也可以是由一个单独的 Pass 渲染而得，这取决于使用的渲染路径和硬件。</strong><br>
+<strong>通常来讲，当使用延迟渲染路径（包括遗留的延迟渲染路径）时，深度纹理理所当然可以访问到，因为延迟渲染会把这些信息渲染到 G-buffer 中。</strong><br>
+<strong>而当无法直接获取深度缓存时，深度和法线纹理是通过一个单独的 Pass 渲染而得的。</strong><br>
+<strong>具体实现是，Unity 会使用着色器替换（Shader Replacement）技术选择那些渲染类型（即 SubShader 的 RenderType 标签）为 Opaque 的物体，判断它们的渲染队列是否小于等于 2500（内置的 Background、Geometry 和 AlphaTest 渲染队列均在此范围内），如果满足条件，就把它渲染到深度和法线纹理中。</strong><br>
+<strong>因此，要想让物体能够出现在深度和法线纹理中，就必须在 Shader 中设置正确的 RenderType 标签。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>"必须设置正确的 RenderType 标签"——这句话让第 12 章那个"玻璃的矛盾标签"彻底闭环了</strong>：</p>
+<blockquote>
+<p><strong>第 41 段（镜子/玻璃）我们见过 <code>Tags { "Queue"="Transparent" "RenderType"="Opaque" }</code></strong> —— <strong>当时我说"<code>Queue</code> 管什么时候画（时间），<code>RenderType</code> 管我算什么身份"</strong>，<strong>并且提到"着色器替换时要能伪装成不透明物体，第 13 章取深度/法线用"。</strong><br>
+<strong>现在第 13 章来了，原话就是</strong>：<strong>"Unity 用着色器替换技术选择 RenderType 为 Opaque 的物体……因此必须设置正确的 RenderType 标签。"</strong><br>
+📌 <strong>闭环了</strong> —— <strong>那个"看似矛盾"的标签，就是为了"在深度/法线纹理里出现"。</strong><br>
+🎯 <strong>反过来说</strong>：<strong>如果你的 Shader 忘了写 <code>RenderType</code>，或者写成了别的</strong>（<strong>比如 <code>Transparent</code></strong>）→ <strong>它就不会出现在深度纹理里</strong> → <strong>你做的"基于深度的雾效/描边"会"漏掉这个物体"</strong>，<strong>而且你完全看不出为什么。</strong></p>
+<p><strong>在 Unity 中，我们可以选择让一个摄像机生成一张深度纹理或是一张深度+法线纹理。</strong><br>
+<strong>当选择前者，即只需要一张单独的深度纹理时，Unity 会直接获取深度缓存或是按之前讲到的着色器替换技术，选取需要的不透明物体，并使用它投射阴影时使用的 Pass（即 LightMode 被设置为 ShadowCaster 的 Pass，详见 9.4 节）来得到深度纹理。</strong><br>
+<strong>如果 Shader 中不包含这样一个 Pass，那么这个物体就不会出现在深度纹理中（当然，它也不能向其他物体投射阴影）。</strong><br>
+<strong>深度纹理的精度通常是 24 位或 16 位，这取决于使用的深度缓存的精度。</strong></p>
+</blockquote>
+<p>📌 <strong>"用投射阴影时使用的那个 <code>ShadowCaster</code> Pass"——第 35 段那个"借来的影子"，这里又借了一次</strong>：</p>
+<blockquote>
+<p><strong>第 35 段说</strong>：<strong><code>ShadowCaster</code> 就是"把深度写到一张纹理上"</strong>，<strong>只不过当时是"从光源视角"、写到 shadowmap。</strong><br>
+<strong>这里</strong>：<strong>同一个 Pass，换成"从摄像机视角"、写到深度纹理</strong> —— <strong>代码一字不改，因为它干的事本来就是"输出深度"。</strong><br>
+🎯 <strong>所以 <code>ShadowCaster</code> 是个"万能深度输出器"</strong>：<strong>光源要阴影？借它。摄像机要深度？也借它。</strong><br>
+⚠️ <strong>这也解释了那句"如果不包含这个 Pass，物体就不会出现在深度纹理中"</strong> —— <strong>因为"没人给它输出深度"。</strong> <strong>而"不能投影"和"不在深度图里"是</strong>同一个原因<strong>。</strong></p>
+<p><strong>如果选择生成一张深度+法线纹理，Unity 会创建一张和屏幕分辨率相同、精度为 32 位（每个通道为 8 位）的纹理，其中观察空间下的法线信息会被编码进纹理的 R 和 G 通道，而深度信息会被编码进 B 和 A 通道。</strong><br>
+<strong>法线信息的获取在延迟渲染中是可以非常容易得到的，Unity 只需要合并深度和法线缓存即可。</strong><br>
+<strong>而在前向渲染中，默认情况下是不会创建法线缓存的，因此 Unity 底层使用了一个单独的 Pass 把整个场景再次渲染一遍来完成。</strong><br>
+<strong>这个 Pass 被包含在 Unity 内置的一个 Unity Shader 中，可以在 <code>builtin_shaders-xxx/DefaultResources/Camera-DepthNormalTexture.shader</code> 文件中找到这个用于渲染深度和法线信息的 Pass。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>"R/G 存法线、B/A 存深度"——这个打包方式，和第 32 段那个 G-buffer 是同一套"压缩美学"</strong>：</p>
+<blockquote>
+<p><strong>为什么法线只用 2 个通道（RG）？</strong> 因为<strong>"法线是单位向量"</strong> → <strong><code>x² + y² + z² = 1</code></strong> → <strong>知道 <code>x, y</code> 就能算出 <code>z</code></strong>（<strong>开个方，或者干脆不要 z</strong>）→ <strong>2 个通道够了。</strong><br>
+<strong>为什么深度用 2 个通道（BA）？</strong> 因为<strong>深度要"高精度"</strong>（<strong>24 位深度如果只给 8 位，就没法区分远近</strong>）→ <strong>用 <code>EncodeFloatRG</code> 把一个大数拆成"高低两个字节"存进 B 和 A</strong> → <strong>拼起来 16 位精度。</strong><br>
+📌 <strong>32 位（4×8）被用得干干净净</strong>：<strong>RG 装法线、BA 装深度</strong> —— <strong>一个字节都不浪费。</strong><br>
+🎯 <strong>第 32 段那个"RT1 把光滑度塞 alpha、RT2 法线用 10 位"是同一个思路</strong> —— <strong>"反正通道空着，不如多塞点信息"。</strong><br>
+⚠️ <strong>代价是"精度有限"</strong>：<strong>16 位深度 + 8 位法线</strong> → <strong>做"精细的深度比较"时会有误差</strong>（<strong>所以"用深度做边缘检测"时，阈值要留够余量</strong>）。</p>
+</blockquote>
+<h3>13.1.2 如何获取</h3>
+<blockquote>
+<p>在 Unity 中，获取深度纹理是非常简单的，<strong>我们只需要告诉 Unity："嘿，把深度纹理给我！"然后再在 Shader 中直接访问特定的纹理属性即可。</strong><br>
+<strong>这个与 Unity 沟通的过程是通过在脚本中设置摄像机的 depthTextureMode 来完成的</strong>，例如我们可以通过下面的代码来获取深度纹理：</p>
+</blockquote>
+<pre><code class="language-csharp">camera.depthTextureMode = DepthTextureMode.Depth;
+</code></pre>
+<blockquote>
+<p><strong>一旦设置好了上面的摄像机模式后，我们就可以在 Shader 中通过声明 _CameraDepthTexture 变量来访问它。</strong><br>
+<strong>这个过程非常简单，但我们需要知道这两行代码的背后，Unity 为我们做了许多工作（见 13.1.1 节）。</strong></p>
+<p>同理，<strong>如果想要获取深度+法线纹理，我们只需要在代码中这样设置：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">camera.depthTextureMode = DepthTextureMode.DepthNormals;
+</code></pre>
+<blockquote>
+<p>然后在 Shader 中通过声明 <strong>_CameraDepthNormalsTexture</strong> 变量来访问它。<br>
+我们还可以组合这些模式，让一个摄像机同时产生一张深度和深度+法线纹理：</p>
+</blockquote>
+<pre><code class="language-csharp">camera.depthTextureMode |= DepthTextureMode.Depth;
+camera.depthTextureMode |= DepthTextureMode.DepthNormals;
+</code></pre>
+<p>📌 <strong><code>|=</code> 这个写法不能写成 <code>=</code></strong> —— <strong>因为 <code>depthTextureMode</code> 是一个"标志位（flags）"</strong>：</p>
+<blockquote>
+<p><strong>写 <code>=</code> 会"覆盖掉"原来开的模式</strong>（<strong>比如你之前开了 Depth，现在写 <code>= DepthNormals</code> 就把它关了</strong>）。<br>
+<strong>写 <code>|=</code> 才是"再开一个"</strong>。<br>
+🎯 <strong>这是"枚举标志位"的通用写法</strong> —— <strong>第 12 章那个 <code>HideFlags.DontSave</code> 也是同一类东西</strong>（<strong>可以用 <code>|</code> 组合多个标志</strong>）。</p>
+<p><strong>在 Unity 5 中，我们还可以在摄像机的 Camera 组件上看到当前摄像机是否需要渲染深度或深度+法线纹理。</strong></p>
+<p><strong>当在 Shader 中访问到深度纹理 _CameraDepthTexture 后，我们就可以使用当前像素的纹理坐标对它进行采样。</strong><br>
+<strong>绝大多数情况下，我们直接使用 tex2D 函数采样即可，但在某些平台（例如 PS3 和 PSP2）上，我们需要一些特殊处理。</strong><br>
+<strong>Unity 为我们提供了一个统一的宏 SAMPLE_DEPTH_TEXTURE，用来处理这些由于平台差异造成的问题。而我们只需要在 Shader 中使用 SAMPLE_DEPTH_TEXTURE 宏对深度纹理进行采样</strong>，例如：</p>
+</blockquote>
+<pre><code class="language-hlsl">float d = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv);
+</code></pre>
+<blockquote>
+<p>其中，<strong>i.uv 是一个 float2 类型的变量，对应了当前像素的纹理坐标。</strong><br>
+<strong>类似的宏还有 SAMPLE_DEPTH_TEXTURE_PROJ 和 SAMPLE_DEPTH_TEXTURE_LOD。</strong><br>
+<strong>SAMPLE_DEPTH_TEXTURE_PROJ 宏同样接受两个参数——深度纹理和一个 float3 或 float4 类型的纹理坐标</strong>，<strong>它的内部使用了 tex2Dproj 这样的函数进行投影纹理采样，纹理坐标的前两个分量首先会除以最后一个分量，再进行纹理采样。</strong><br>
+<strong>如果提供了第四个分量，还会进行一次比较，通常用于阴影的实现中。</strong><br>
+<strong>SAMPLE_DEPTH_TEXTURE_PROJ 的第二个参数通常是由顶点着色器输出插值而得的屏幕坐标</strong>，例如：</p>
+</blockquote>
+<pre><code class="language-hlsl">float d = SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.scrPos));
+</code></pre>
+<blockquote>
+<p>其中，<strong>i.scrPos 是在顶点着色器中通过调用 ComputeScreenPos(o.pos) 得到的屏幕坐标。</strong><br>
+上述这些宏，读者可以在 Unity 内置的 HLSLSupport.cginc 文件中找到。</p>
+</blockquote>
+<p>🔥 <strong><code>SAMPLE_DEPTH_TEXTURE_PROJ</code> 那个"第四个分量还会进行一次比较"——这就是第 35 段阴影采样的机制</strong>：</p>
+<blockquote>
+<p><strong><code>tex2Dproj</code> 会"前两个分量除以最后一个"（</strong>透视除法<strong>）</strong> → <strong>然后采样。</strong><br>
+<strong>但如果给了第四个分量</strong>，<strong>硬件会做 <code>depth compare</code></strong>（<strong>把采样到的深度和第四个分量比一比，返回 0 或 1</strong>）。<br>
+📌 <strong>这就是 <code>sampler2DShadow</code> + <code>shadow2DProj</code> 那套"硬件阴影比较"</strong> —— <strong>GPU 直接告诉你"这个点有没有被挡住"，不用你自己比。</strong><br>
+🎯 <strong>呼应第 35 段</strong>：<strong>"三剑客"里 <code>SHADOW_ATTENUATION</code> 在支持硬件比较的平台上，底层就是走这条路。</strong></p>
+</blockquote>
+<h3>那个"从深度反推距离"的推导</h3>
+<blockquote>
+<p><strong>当通过纹理采样得到深度值后，这些深度值往往是非线性的，这种非线性来自于透视投影使用的裁剪矩阵。</strong><br>
+<strong>然而，在我们的计算过程中通常需要线性的深度值，也就是说，我们需要把投影后的深度值变换到线性空间下，例如视角空间下的深度值。</strong><br>
+<strong>那么，我们应该如何进行这个转换呢？实际上，我们只需要倒推顶点变换的过程即可。</strong></p>
+<p>由 4.6.7 节可知，当我们使用透视投影的裁剪矩阵 P_clip 对视角空间下的一个顶点进行变换后，裁剪空间下顶点的 z 和 w 分量为：</p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>z</mi><mrow><mi>c</mi><mi>l</mi><mi>i</mi><mi>p</mi></mrow></msub><mo>=</mo><mo>−</mo><msub><mi>z</mi><mrow><mi>v</mi><mi>i</mi><mi>e</mi><mi>w</mi></mrow></msub><mfrac><mrow><mi>F</mi><mi>a</mi><mi>r</mi><mo>+</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow><mrow><mi>F</mi><mi>a</mi><mi>r</mi><mo>−</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow></mfrac><mo>−</mo><mfrac><mrow><mn>2</mn><mo>⋅</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi><mo>⋅</mo><mi>F</mi><mi>a</mi><mi>r</mi></mrow><mrow><mi>F</mi><mi>a</mi><mi>r</mi><mo>−</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">z_{clip} = -z_{view}\frac{Far + Near}{Far - Near} - \frac{2 \cdot Near \cdot Far}{Far - Near}</annotation></semantics></math></span></span></p>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>w</mi><mrow><mi>c</mi><mi>l</mi><mi>i</mi><mi>p</mi></mrow></msub><mo>=</mo><mo>−</mo><msub><mi>z</mi><mrow><mi>v</mi><mi>i</mi><mi>e</mi><mi>w</mi></mrow></msub></mrow><annotation encoding="application/x-tex">w_{clip} = -z_{view}</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>其中，Far 和 Near 分别是远近裁剪平面的距离。<strong>然后，我们通过齐次除法就可以得到 NDC 下的 z 分量</strong>：</p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>z</mi><mrow><mi>n</mi><mi>d</mi><mi>c</mi></mrow></msub><mo>=</mo><mfrac><msub><mi>z</mi><mrow><mi>c</mi><mi>l</mi><mi>i</mi><mi>p</mi></mrow></msub><msub><mi>w</mi><mrow><mi>c</mi><mi>l</mi><mi>i</mi><mi>p</mi></mrow></msub></mfrac><mo>=</mo><mfrac><mrow><mi>F</mi><mi>a</mi><mi>r</mi><mo>+</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow><mrow><mi>F</mi><mi>a</mi><mi>r</mi><mo>−</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow></mfrac><mo>+</mo><mfrac><mrow><mn>2</mn><mo>⋅</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi><mo>⋅</mo><mi>F</mi><mi>a</mi><mi>r</mi></mrow><mrow><mo stretchy="false">(</mo><mi>F</mi><mi>a</mi><mi>r</mi><mo>−</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi><mo stretchy="false">)</mo><mo>⋅</mo><msub><mi>z</mi><mrow><mi>v</mi><mi>i</mi><mi>e</mi><mi>w</mi></mrow></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">z_{ndc} = \frac{z_{clip}}{w_{clip}} = \frac{Far + Near}{Far - Near} + \frac{2 \cdot Near \cdot Far}{(Far - Near) \cdot z_{view}}</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>在 13.1.1 节中我们知道，<strong>深度纹理中的深度值是通过下面的公式由 NDC 计算而得的</strong>：</p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>d</mi><mo>=</mo><mn>0.5</mn><mo>⋅</mo><msub><mi>z</mi><mrow><mi>n</mi><mi>d</mi><mi>c</mi></mrow></msub><mo>+</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">d = 0.5 \cdot z_{ndc} + 0.5</annotation></semantics></math></span></span></p>
+<blockquote>
+<p>由上面的这些式子，我们可以推导出用 d 表示而得的 z_view 的表达式：</p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>z</mi><mrow><mi>v</mi><mi>i</mi><mi>e</mi><mi>w</mi></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mfrac><mrow><mi>F</mi><mi>a</mi><mi>r</mi><mo>−</mo><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi><mo>⋅</mo><mi>F</mi><mi>a</mi><mi>r</mi></mrow></mfrac><mi>d</mi><mo>−</mo><mfrac><mn>1</mn><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow></mfrac></mrow></mfrac></mrow><annotation encoding="application/x-tex">z_{view} = \frac{1}{\frac{Far - Near}{Near \cdot Far} d - \frac{1}{Near}}</annotation></semantics></math></span></span></p>
+<blockquote>
+<p><strong>由于在 Unity 使用的视角空间中，摄像机正向对应的 z 值均为负值，因此为了得到深度值的正数表示，我们需要对上面的结果取反</strong>，最后得到的结果如下：</p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mi>z</mi><mrow><mi>v</mi><mi>i</mi><mi>e</mi><mi>w</mi></mrow><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msubsup><mo>=</mo><mfrac><mn>1</mn><mrow><mfrac><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi><mo>−</mo><mi>F</mi><mi>a</mi><mi>r</mi></mrow><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi><mo>⋅</mo><mi>F</mi><mi>a</mi><mi>r</mi></mrow></mfrac><mi>d</mi><mo>+</mo><mfrac><mn>1</mn><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow></mfrac></mrow></mfrac></mrow><annotation encoding="application/x-tex">z&#x27;_{view} = \frac{1}{\frac{Near - Far}{Near \cdot Far} d + \frac{1}{Near}}</annotation></semantics></math></span></span></p>
+<blockquote>
+<p><strong>它的取值范围就是视锥体深度范围，即 [Near, Far]。</strong><br>
+<strong>如果我们想得到范围在 [0, 1] 之间的深度值，只需要把上面得到的结果除以 Far 即可。</strong> 这样，0 就表示该点与摄像机位于同一位置，1 表示该点位于视锥体的远裁剪平面上。结果如下：</p>
+</blockquote>
+<p><span class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>z</mi><mn>01</mn></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mfrac><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi><mo>−</mo><mi>F</mi><mi>a</mi><mi>r</mi></mrow><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow></mfrac><mi>d</mi><mo>+</mo><mfrac><mrow><mi>F</mi><mi>a</mi><mi>r</mi></mrow><mrow><mi>N</mi><mi>e</mi><mi>a</mi><mi>r</mi></mrow></mfrac></mrow></mfrac></mrow><annotation encoding="application/x-tex">z_{01} = \frac{1}{\frac{Near - Far}{Near} d + \frac{Far}{Near}}</annotation></semantics></math></span></span></p>
+<blockquote>
+<p><strong>幸运的是，Unity 提供了两个辅助函数来为我们进行上述的计算过程——LinearEyeDepth 和 Linear01Depth。</strong><br>
+<strong>LinearEyeDepth 负责把深度纹理的采样结果转换到视角空间下的深度值</strong>，也就是我们上面得到的 z'_view。<br>
+<strong>而 Linear01Depth 则会返回一个范围在 [0, 1] 的线性深度值</strong>，也就是我们上面得到的 z_01。<br>
+<strong>这两个函数内部使用了内置的 _ZBufferParams 变量来得到远近裁剪平面的距离。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>这一大段推导，你不用会推，但必须知道"结论是什么、什么时候用哪个"，我给你压缩成三句话</strong>：</p>
+<blockquote>
+<p><strong>① <code>d</code>（纹理里读到的值）→ <code>LinearEyeDepth(d)</code> → "这个点离摄像机</strong>多少米<strong>"</strong>（<strong>单位是世界单位，范围 [Near, Far]</strong>）。<br>
+<strong>② <code>d</code> → <code>Linear01Depth(d)</code> → "这个点</strong>在视锥里走了多远（0~1）<strong>"</strong>（<strong>0 = 摄像机，1 = 远裁剪面</strong>）。<br>
+<strong>③ <code>d</code> 本身 → 只能用来</strong>比较大小<strong>（</strong>越近越小<strong>），</strong>不能直接当"距离"用<strong>。</strong></p>
+</blockquote>
+<p>📌 <strong>什么时候用哪个？我给三个典型场景</strong>：</p>
+<blockquote>
+<p><strong>做雾效</strong>：<strong>需要"真实距离"</strong> → <strong><code>LinearEyeDepth</code></strong>（<strong>"离我 20 米开始起雾"</strong>）。<br>
+<strong>做深度边缘检测</strong>：<strong>需要"归一化的差值"</strong> → <strong><code>Linear01Depth</code></strong>（<strong>"深度差超过 0.01 就是边缘"</strong>，<strong>这个阈值跟场景尺度无关</strong>）。<br>
+<strong>做深度比较/遮挡判断</strong>：<strong>直接用 <code>d</code></strong>（<strong>反正单调，比大小就行</strong>）。<br>
+🎯 <strong>记不住就用这个判据</strong>：<strong>"我要不要它的</strong>绝对值<strong>？"</strong> —— <strong>要"米"就 Eye，要"比例"就 01，只要"谁远谁近"就直接用 d。</strong></p>
+</blockquote>
+<p>⚠️ <strong>顺便说 <code>_ZBufferParams</code> 是什么</strong>：<strong>它是 Unity 内置的一个 <code>float4</code></strong>，<strong>里面装着"由 Near/Far 算出来的几个系数"</strong>，<strong>所以 <code>LinearEyeDepth</code> 内部"不用你传 Near/Far"</strong> —— <strong>这些值被 Unity 提前算好塞进去了。</strong></p>
+<blockquote>
+<p>📌 <strong>这也是为什么"你改摄像机的 Near/Far，<code>LinearEyeDepth</code> 的结果会自动跟着变"</strong> —— <strong>因为参数是"运行时"的，不是"写死"的。</strong></p>
+</blockquote>
+<h3>深度+法线纹理的解码</h3>
+<blockquote>
+<p><strong>如果我们需要获取深度+法线纹理，可以直接使用 tex2D 函数对 _CameraDepthNormalsTexture 进行采样，得到里面存储的深度和法线信息。</strong><br>
+<strong>Unity 提供了辅助函数来为我们对这个采样结果进行解码，从而得到深度值和法线方向。这个函数是 DecodeDepthNormal，它在 UnityCG.cginc 里被定义：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">inline void DecodeDepthNormal( float4 enc, out float depth, out float3 normal )
+{
+    depth = DecodeFloatRG (enc.zw);
+    normal = DecodeViewNormalStereo (enc);
+}
+</code></pre>
+<blockquote>
+<p><strong>DecodeDepthNormal 的第一个参数是对深度+法线纹理的采样结果，这个采样结果是 Unity 对深度和法线信息编码后的结果，它的 xy 分量存储的是视角空间下的法线信息，而深度信息被编码进了 zw 分量。</strong><br>
+<strong>通过调用 DecodeDepthNormal 函数对采样结果解码后，我们就可以得到解码后的深度值和法线。</strong><br>
+<strong>这个深度值是范围在 [0, 1] 的线性深度值（这与单独的深度纹理中存储的深度值不同），而得到的法线则是视角空间下的法线方向。</strong><br>
+<strong>同样，我们也可以通过调用 DecodeFloatRG 和 DecodeViewNormalStereo 来解码深度+法线纹理中的深度和法线信息。</strong></p>
+</blockquote>
+<p>⚠️ <strong>这里有个"特别容易混"的点，我必须标出来</strong>：</p>
+<blockquote>
+<p><strong>单独的深度纹理（<code>_CameraDepthTexture</code>）</strong> → <strong>存的是"非线性"深度</strong> → <strong>要用 <code>Linear01Depth</code> / <code>LinearEyeDepth</code> 转换。</strong><br>
+<strong>深度+法线纹理（<code>_CameraDepthNormalsTexture</code>）</strong> → <strong><code>DecodeDepthNormal</code> 解出来的 depth <strong>已经是线性 [0,1]</strong> 了</strong> → <strong>不需要再线性化！</strong><br>
+📌 <strong>如果你"习惯性地"又套一个 <code>Linear01Depth</code></strong> → <strong>结果全错</strong>（<strong>把一个 0~1 的线性值，当成非线性值又转了一次</strong>）→ <strong>雾效会"糊成一团"或者"完全不起作用"。</strong><br>
+🎯 <strong>这是个"两套 API、两套约定"的典型坑</strong> —— <strong>记牢：<code>_CameraDepthTexture</code> 要转换，<code>_CameraDepthNormalsTexture</code> 不要。</strong></p>
+</blockquote>
+<hr>
+<h2>13.1.3 查看深度和法线纹理</h2>
+<blockquote>
+<p><strong>很多时候，我们希望可以查看生成的深度和法线纹理，以便对 Shader 进行调试。</strong><br>
+Unity 5 提供了一个方便的方法来查看摄像机生成的深度和法线纹理，<strong>这个方法就是利用帧调试器（Frame Debugger）。</strong></p>
+<p>使用帧调试器查看到的深度纹理是非线性空间的深度值，<strong>而深度+法线纹理都是由 Unity 编码后的结果。</strong><br>
+<strong>有时，显示出线性空间下的深度信息或解码后的法线方向会更加有用。</strong><br>
+<strong>此时，我们可以自行在片元着色器中输出转换或解码后的深度和法线值</strong>，如图 13.4 所示。输出代码非常简单，我们可以使用类似下面的代码来输出线性深度值：</p>
+</blockquote>
+<pre><code class="language-hlsl">float depth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv);
+float linearDepth = Linear01Depth(depth);
+return fixed4(linearDepth, linearDepth, linearDepth, 1.0);
+</code></pre>
+<blockquote>
+<p>或是输出法线方向：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed3 normal = DecodeViewNormalStereo(tex2D(_CameraDepthNormalsTexture, i.uv).xy);
+return fixed4(normal * 0.5 + 0.5, 1.0);
+</code></pre>
+<blockquote>
+<p><strong>在查看深度纹理时，读者得到的画面有可能几乎是全黑或全白的。</strong><br>
+<strong>这时候读者可以把摄像机的远裁剪平面的距离（Unity 默认为 1000）调小，使视锥体的范围刚好覆盖场景的所在区域。</strong><br>
+<strong>这是因为，由于投影变换时需要覆盖从近裁剪平面到远裁剪平面的所有深度区域，当远裁剪平面的……</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>"画面几乎全黑或全白"——这个调试现象，正好把"非线性"的后果演给你看，我必须解释清楚</strong>：</p>
+<blockquote>
+<p><strong>Unity 默认 <code>Far = 1000</code>，<code>Near = 0.3</code>。</strong><br>
+<strong>你的场景可能只有"1 米到 20 米"的物体</strong> —— <strong>它们只占了 <code>[0.3, 1000]</code> 这一整段里的"最前面 2%"</strong>。<br>
+<strong>而非线性深度会把"绝大多数数值"分给"远处"</strong>（<strong>这是精度分配的设计</strong>） → <strong>所以"1~20 米"这些点的 <code>d</code> 值都挤在 <code>0.99~0.9999</code> 之间</strong> → <strong>画出来就是"一片全白"</strong>（<strong>肉眼分不出差别</strong>）。<br>
+📌 <strong>把 <code>Far</code> 从 1000 调到 30</strong> → <strong>"1~20 米"立刻占据了 <code>d</code> 的大半个范围</strong> → <strong>画面"有层次了"。</strong><br>
+🎯 <strong>所以这不是 Bug，是"精度分配"的必然结果</strong> —— <strong>而且它提醒你</strong>：<strong>做"基于深度的效果"时，<code>Near/Far</code> 要"贴着场景调"，否则你的阈值根本没法用。</strong><br>
+⚠️ <strong>这也是"实际项目里 Far 不要无脑设 1000"的原因</strong> —— <strong>它不只是"性能"问题，还会"毁掉深度精度"。</strong></p>
+</blockquote>
+<p>📌 <strong><code>normal * 0.5 + 0.5</code> 这个写法，是"把 [-1,1] 的法线映射成 [0,1] 的颜色"</strong>：</p>
+<blockquote>
+<p><strong>法线分量可能是负数</strong>（<strong>比如"朝左下"是 <code>(-0.7, -0.7, 0)</code></strong>），<strong>但颜色不能是负数</strong> → <strong>所以 <code>*0.5 + 0.5</code> 把它压进 <code>[0,1]</code>。</strong><br>
+<strong>反过来，读的时候要 <code>*2 - 1</code> 还原。</strong><br>
+🎯 <strong>这就是"法线贴图为什么是那种淡蓝色"的原因</strong> —— <strong><code>(0,0,1)</code> 的法线 → <code>(0.5,0.5,1)</code> → 淡蓝。</strong><br>
+📌 <strong>这也是"法线贴图"和"普通贴图"看起来不一样的原因</strong> —— <strong>它存的是"方向"，不是"颜色"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>深度纹理 = 一张"存距离"的渲染纹理</strong>（<strong>每个像素一个 0~1 的数</strong>）——<strong>看起来像灰度图，没有颜色没有花纹</strong>；<strong>"非线性"是它和"真实距离"之间最大的隔阂。</strong></li>
+<li>🔥 <strong>深度值来自 NDC 的 z 分量</strong>，<strong>再经 <code>d = 0.5·z_ndc + 0.5</code> 映射到 [0,1]</strong>（<strong>就是 <code>(z+1)/2</code>，"先加 1 再除 2"</strong>），<strong>因为纹理存不了负数。</strong></li>
+<li>🔥 <strong>"透视投影的矩阵是非线性的，正交投影的矩阵是线性的"</strong> —— <strong>透视投影为了"近处精度高、远处精度低"塞了 <code>1/z</code> 项</strong>，<strong>所以深度成了倒数关系</strong>；<strong>这不是 Unity 的怪癖，任何 API 的透视深度都这样</strong>，<strong>而且"把精度堆在近处"是对的（近处的 1 厘米你分辨得出，远处的你不在乎）。</strong></li>
+<li>⚠️ <strong>Unity 假定观察空间是右手系、列矩阵右乘、NDC 的 z 在 [-1,1]</strong>；<strong>DirectX 系是 [0,1]</strong> —— <strong>换 API 就要改参数。</strong></li>
+<li>🔥🔥 <strong>"必须设置正确的 RenderType 标签"让第 12 章那个"玻璃的矛盾标签"彻底闭环了</strong>：<strong>Unity 用"着色器替换"选择 <code>RenderType = Opaque</code> 且队列 ≤2500 的物体来渲深度/法线</strong> —— <strong>所以 <code>Queue=Transparent</code> + <code>RenderType=Opaque</code> 那个组合，就是为了"在深度/法线纹理里出现"。</strong> <strong>忘了写 RenderType → 物体不出现在深度纹理里 → 你的雾效/描边会漏掉它，而且看不出原因。</strong></li>
+<li>🔥 <strong>"用投射阴影时那个 <code>ShadowCaster</code> Pass 来得到深度"</strong> —— <strong>第 35 段说它是"从光源视角写深度"，这里换成"从摄像机视角写深度"，代码一字不改</strong>；<strong>所以它是"万能深度输出器"</strong>，<strong>而"不能投影"和"不在深度图里"是同一个原因（没人给它输出深度）。</strong></li>
+<li>🔥🔥 <strong>深度+法线纹理的打包（R/G 法线、B/A 深度）是"压缩美学"</strong>：<strong>法线只需 2 通道（<code>x²+y²+z²=1</code>，知道 xy 就能算 z）</strong>；<strong>深度用 <code>EncodeFloatRG</code> 拆高低字节存 2 个通道（16 位精度）</strong>；<strong>32 位用得干干净净，和第 32 段 G-buffer 一个思路。</strong> ⚠️<strong>代价是精度有限，做深度比较时阈值要留余量。</strong></li>
+<li>⚠️ <strong><code>camera.depthTextureMode</code> 要用 <code>|=</code> 而不是 <code>=</code></strong> —— <strong>它是"标志位"，写 <code>=</code> 会覆盖掉已开的模式</strong>（<strong>同 <code>HideFlags.DontSave</code> 那类用法</strong>）。</li>
+<li><strong><code>SAMPLE_DEPTH_TEXTURE</code> 宏是为了"屏蔽平台差异"</strong>（<strong>PS3/PSP2 上不能直接 tex2D</strong>）；<strong><code>_PROJ</code> 版本内部用 <code>tex2Dproj</code>（先透视除法再采样），而且"给了第四个分量还会做一次深度比较"</strong> —— <strong>这就是第 35 段"硬件阴影比较"的底层机制。</strong></li>
+<li>🔥🔥 <strong>那一大段推导，你只需记住三句话</strong>：<strong><code>LinearEyeDepth(d)</code> → 离摄像机多少米（[Near, Far]）</strong>；<strong><code>Linear01Depth(d)</code> → 在视锥里走了多远（[0,1]）</strong>；<strong><code>d</code> 本身 → 只能比大小，不能当距离。</strong></li>
+<li>🎯 <strong>选型判据一句话</strong>：<strong>要"米"用 Eye（雾效）、要"比例"用 01（深度边缘检测，阈值与场景尺度无关）、只要"谁远谁近"直接用 d（遮挡比较）。</strong></li>
+<li><strong><code>_ZBufferParams</code> 装的是"由 Near/Far 算出的系数"</strong>，<strong>所以 <code>LinearEyeDepth</code> 不用你传 Near/Far</strong>，<strong>而你改摄像机的 Near/Far，结果会自动跟着变。</strong></li>
+<li>⚠️🔥 <strong>最容易混的坑：<code>_CameraDepthTexture</code> 要线性化，<code>_CameraDepthNormalsTexture</code> 不要</strong> —— <strong><code>DecodeDepthNormal</code> 解出来的 depth 已经是线性 [0,1]</strong>；<strong>再套一个 <code>Linear01Depth</code> 就"转两次"，雾效会糊成一团或完全不起作用。</strong></li>
+<li>🔥🔥 <strong>"画面全黑/全白"的调试现象，正好演出了"非线性"的后果</strong>：<strong>默认 <code>Far=1000</code>，你的场景只占 0.3~20 米（最前面 2%）→ 这些点的 <code>d</code> 都挤在 0.99x 到 0.9999 → 一片全白</strong>；<strong>把 <code>Far</code> 调到 30，"有层次了"。</strong> <strong>所以"Far 不要无脑设 1000"不只是性能问题，还会毁掉深度精度。</strong></li>
+<li>📌 <strong><code>normal * 0.5 + 0.5</code> 是"把 [-1,1] 法线映射成 [0,1] 颜色"</strong>，<strong>这也解释了"法线贴图为什么是淡蓝色"</strong>（<strong><code>(0,0,1)</code> → <code>(0.5,0.5,1)</code></strong>）——<strong>法线贴图存的是"方向"，不是"颜色"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_55.html" rel="noopener noreferrer">上一篇：运动模糊与屏幕后处理回顾</a>　·　<a href="posts-draft_unity_shader_57.html" rel="noopener noreferrer">下一篇：从深度重建像素速度，实现运动模糊</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_57.html">‹ <!-- -->Unity Shader 入门精要 · 57｜从深度重建像素速度，实现运动模糊</a><a href="posts-draft_unity_shader_55.html">Unity Shader 入门精要 · 55｜运动模糊与屏幕后处理回顾<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,199 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 13｜从投影到屏幕空间 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_13"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 13｜从投影到屏幕空间</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 13 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<h2>4.6.8 屏幕空间</h2>
+<blockquote>
+<p>经过投影矩阵的变换后，我们可以进行裁剪操作。<strong>当完成了所有的裁剪工作后，就需要进行真正的投影了</strong>，也就是说，<strong>我们需要把视锥体投影到屏幕空间（screen space）中</strong>。<br>
+<strong>经过这一步变换，我们会得到真正的像素位置，而不是虚拟的三维坐标。</strong></p>
+<p><strong>屏幕空间是一个二维空间</strong>，因此，<strong>我们必须把顶点从裁剪空间投影到屏幕空间中，来生成对应的 2D 坐标。这个过程可以理解成有两个步骤。</strong></p>
+</blockquote>
+<h3>第一步：齐次除法（全书的"魔法一步"）</h3>
+<blockquote>
+<p>首先，<strong>我们需要进行标准齐次除法（homogeneous division），也被称为透视除法（perspective division）</strong>。<br>
+<strong>虽然这个步骤听起来很陌生，但是它实际上非常简单，就是用齐次坐标系的 w 分量去除以 x、y、z 分量。</strong><br>
+<strong>在 OpenGL 中，我们把这一步得到的坐标叫做归一化的设备坐标（Normalized Device Coordinates，NDC）。</strong></p>
+</blockquote>
+<p>🔥 <strong>这一步干了什么？（这是本节的核心）</strong></p>
+<blockquote>
+<p><strong>经过透视投影变换后的裁剪空间，经过齐次除法后会变换到一个立方体内。</strong><br>
+<strong>按照 OpenGL 的传统，这个立方体的 x、y、z 分量的范围都是 [-1, 1]。但在 DirectX 这样的 API 中，z 分量的范围会是 [0, 1]。而 Unity 选择了 OpenGL 这样的齐次裁剪空间。</strong></p>
+</blockquote>
+<p><strong>为什么要除以 w？我用大白话解释一遍</strong>：<br>
+裁剪空间里那个"金字塔"其实<strong>仍然是个金字塔</strong>（因为透视投影后 x、y 会随距离变化而缩放）。而 w 恰好是"距离"（前面算出来是 27.31 = -z）。<br>
+<strong>除掉 w，就等于除以距离</strong> → 远的缩小、近的放大 → <strong>金字塔被"压"成了一个立方体</strong>。<br>
+这就是为什么<strong>近大远小</strong>能自动出现——它不是一个额外步骤，是<strong>除法自带的副作用</strong>。</p>
+<p><strong>正交投影为什么没变化？</strong></p>
+<blockquote>
+<p>而对于正交投影来说，<strong>它的裁剪空间实际已经是一个立方体了</strong>，而且<strong>由于经过正交投影矩阵变换后的顶点的 w 分量是 1，因此齐次除法并不会对顶点的 x、y、z 坐标产生影响</strong>。</p>
+<p><strong>经过齐次除法后，透视投影和正交投影的视锥体都变换到一个相同的立方体内。</strong><br>
+<strong>现在，我们可以根据变换后的 x 和 y 坐标来映射输出窗口的对应像素坐标。</strong></p>
+</blockquote>
+<h3>第二步：屏幕映射</h3>
+<blockquote>
+<p><strong>在 Unity 中，屏幕空间左下角的像素坐标是 (0,0)，右上角的像素坐标是 (pixelWidth, pixelHeight)。</strong><br>
+<strong>由于当前 x 和 y 坐标都是 [-1,1]，因此这个映射的过程就是一个缩放的过程。</strong></p>
+<p><strong>齐次除法和屏幕映射的过程可以使用下面的公式来总结</strong>：</p>
+</blockquote>
+<pre><code>screen_x = (clip_x × pixelWidth) / (2 × clip_w) + pixelWidth / 2
+screen_y = (clip_y × pixelHeight) / (2 × clip_w) + pixelHeight / 2
+</code></pre>
+<p>（拆开看就很好懂：<code>clip_x / clip_w</code> 是 NDC（-1~1），乘 <code>pixelWidth/2</code> 把它拉到"一半屏幕宽"的尺度，再加上 <code>pixelWidth/2</code> 把原点从左下角/中心对齐过去。）</p>
+<p><strong>那 z 分量怎么办？</strong></p>
+<blockquote>
+<p>上面的式子对 x 和 y 分量都进行了处理，<strong>那么 z 分量呢？通常，z 分量会被用于深度缓冲</strong>。<br>
+<strong>一个传统的方式是把 clip_z / clip_w 的值直接存进深度缓冲中，但这并不是必须的。通常驱动生产商会根据硬件来选择最好的存储格式。</strong><br>
+<strong>此时 clip_w 也并不会被抛弃，虽然它已经完成了它的主要工作——在齐次除法中作为分母来得到 NDC，但它仍然会在后续的一些工作中起到重要的作用，例如进行透视校正插值。</strong></p>
+</blockquote>
+<p>（"透视校正插值"这个词第 2 章埋过伏笔——纹理坐标插值要用 <code>1/w</code> 来修正，否则斜着看的地面纹理会扭曲。）</p>
+<h3>一件让人安心的事</h3>
+<blockquote>
+<p><strong>在 Unity 中，从裁剪空间到屏幕空间的转换是由 Unity 帮我们完成的。我们的顶点着色器只需要把顶点转换到裁剪空间即可。</strong></p>
+</blockquote>
+<p>（也就是说：<strong>齐次除法和屏幕映射你都不用写</strong>，那是光栅化阶段硬件/引擎干的活。你在顶点着色器里只需要交出"裁剪空间坐标"。）</p>
+<h3>农场例子：姐姐的鼻子终于上屏了</h3>
+<blockquote>
+<p>在上一步中，我们已经知道了裁剪空间中姐姐鼻子的位置——<strong>(11.691, 15.311, 23.692, 27.31)</strong>。<br>
+现在，我们终于可以确定姐姐的鼻子在屏幕上的像素位置。假设，<strong>当前屏幕的像素宽度为 400，高度为 300</strong>。<br>
+首先，我们需要进行齐次除法，把裁剪空间的坐标投影到 NDC 中。然后，再映射到屏幕空间中。这个过程如下：</p>
+</blockquote>
+<pre><code>screen_x = (11.691 × 400) / (2 × 27.31) + 400 / 2
+         = 85.617 + 200
+         = 285.617
+
+screen_y = (15.311 × 300) / (2 × 27.31) + 300 / 2
+         = 84.096 + 150
+         = 234.096
+</code></pre>
+<blockquote>
+<p>由此，我们知道了<strong>姐姐鼻子在屏幕上的位置——(285.617, 234.096)</strong>。</p>
+</blockquote>
+<p>（对照一下：1920×1080 屏幕下大概在右侧偏上——<strong>这个"鼻子"从模型空间一路跑到屏幕像素的完整旅程，就是本章所有公式的总和</strong>。）</p>
+<hr>
+<h2>4.6.9 总结</h2>
+<blockquote>
+<p><strong>以上就是一个顶点如何从模型空间变换到屏幕坐标的过程。</strong> 图 4.45 总结了这些空间和用于变换的矩阵。</p>
+</blockquote>
+<p>作者给的这张图（图 4.45）是全书最该打印出来贴在墙上的一张：</p>
+<table>
+<thead>
+<tr>
+<th>空间</th>
+<th>变换</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>模型空间</strong>（对象空间）</td>
+<td>—</td>
+<td>顶点在模型自己坐标里的位置</td>
+</tr>
+<tr>
+<td>↓</td>
+<td><strong>模型变换</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>世界空间</strong></td>
+<td>—</td>
+<td>顶点在游戏世界中的位置</td>
+</tr>
+<tr>
+<td>↓</td>
+<td><strong>观察变换</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>观察空间</strong>（以摄像机为原点）</td>
+<td>—</td>
+<td>顶点相对于摄像机的位置</td>
+</tr>
+<tr>
+<td>↓</td>
+<td><strong>投影变换</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>裁剪空间</strong></td>
+<td>裁剪图元，并为投影做准备</td>
+<td>方便判断"在不在视野内"</td>
+</tr>
+<tr>
+<td>↓</td>
+<td><strong>屏幕映射</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>屏幕空间</strong></td>
+<td>xy 坐标对应屏幕上的 2D 像素坐标</td>
+<td>最终像素位置</td>
+</tr>
+</tbody>
+</table>
+<p><strong>图旁边那个大括号写着一句极关键的话：</strong></p>
+<blockquote>
+<p><strong>在顶点着色器中通常串联成一个矩阵，即 MVP 矩阵，用于将顶点从模型空间转换到裁剪空间中。</strong></p>
+</blockquote>
+<p>🔥 <strong>这就是 <code>MVP</code> 的由来</strong>：<br>
+- <strong>M</strong> = Model（模型变换，模型空间 → 世界空间）<br>
+- <strong>V</strong> = View（观察变换，世界空间 → 观察空间）<br>
+- <strong>P</strong> = Projection（投影变换，观察空间 → 裁剪空间）</p>
+<p><strong>三个矩阵一乘，一个函数搞定</strong>，于是你在 Shader 里看到的就是那一行：</p>
+<pre><code class="language-hlsl">o.pos = mul(UNITY_MVP, v.position);   // 书里 Unity 5 时代的写法
+</code></pre>
+<blockquote>
+<p><strong>顶点着色器的最基本的任务就是把顶点坐标从模型空间转换到裁剪空间中。这对应了图 4.45 中的前三个顶点变换过程。</strong><br>
+<strong>而在片元着色器中，我们通常也可以得到该片元在屏幕空间的像素位置。</strong> 我们会在 4.9.3 节中看到如何得到这些像素位置。</p>
+</blockquote>
+<p>📌 补充一句我的实践提醒：<strong>Unity 5.6 之后 <code>UNITY_MVP</code> 被弃用</strong>，现在推荐 <code>UnityObjectToClipPos(v.vertex)</code>（URP 里也用这个）。<strong>但 <code>mul(MVP, v)</code> 这个"一条龙"的思路完全没变</strong>——你只要记住"顶点着色器交出的必须是裁剪空间坐标"。</p>
+<p><strong>最后，旋向性的总结（图 4.46）：</strong></p>
+<blockquote>
+<p>在 Unity 中，<strong>坐标系的旋向性也随着变换发生了改变</strong>。图 4.46 总结了 Unity 中各个空间使用的坐标系旋向性。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>空间</th>
+<th>Unity 用的坐标系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型空间</td>
+<td><strong>左手系</strong></td>
+</tr>
+<tr>
+<td>世界空间</td>
+<td><strong>左手系</strong></td>
+</tr>
+<tr>
+<td>观察空间</td>
+<td><strong>右手系</strong> ⚠️</td>
+</tr>
+<tr>
+<td>裁剪空间</td>
+<td><strong>左手系</strong></td>
+</tr>
+<tr>
+<td>屏幕空间</td>
+<td><strong>左手系</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>从图 4.46 中可以发现，<strong>只有在观察空间中 Unity 使用了右手坐标系。</strong></p>
+</blockquote>
+<p>⚠️ <strong>一句话记住</strong>：<strong>整条链路里，"唯一的右手系"就是观察空间</strong>——它像个反骨仔，进去一次、出来就变回左手系了。<strong>这也是为什么"摄像机前方是 -z"和"裁剪空间里 z 越大越远"看起来矛盾，其实是两次翻转的结果。</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>这里仅仅给出的是些最重要的坐标空间。还有一些空间在实际开发中也会遇到，例如切线空间（tangent space）。切线空间通常用于法线映射，在后面的 4.7 节中我们会讲。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>屏幕空间的两步</strong>：<strong>① 齐次除法</strong>（xyz 全除以 w）→ 得到 <strong>NDC（-1~1 的立方体）</strong>；<strong>② 屏幕映射</strong>（把 -1~1 缩放到 <code>0~pixelWidth/Height</code>）。</li>
+<li>🔥 <strong>齐次除法的本质是"除以距离"</strong>——所以金字塔被压成立方体，<strong>近大远小是这一步自带的</strong>；<strong>正交投影 w=1，除法无效，所以它本来就是立方体</strong>。</li>
+<li><strong>公式</strong>：<code>screen_x = clip_x × pixelWidth / (2 × clip_w) + pixelWidth / 2</code>（y 同理）。<strong>z 通常进深度缓冲</strong>；<strong>w 还要留着做透视校正插值</strong>。</li>
+<li><strong>在 Unity 里这两步不用你写</strong>：<strong>顶点着色器只需交出"裁剪空间坐标"</strong>，剩下交给光栅化。</li>
+<li>🔥 <strong>MVP = Model × View × Projection</strong>：模型空间 →（M）→ 世界空间 →（V）→ 观察空间 →（P）→ 裁剪空间。<strong>字符串写成 <code>mul(MVP, v)</code>，新版写 <code>UnityObjectToClipPos(v)</code>，思路一样。</strong></li>
+<li><strong>整条链路只有观察空间是右手系</strong>，其余都是左手系——记住这一点，就不会被 z 的正负搞晕。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_12.html" rel="noopener noreferrer">上一篇：观察空间、投影与裁剪空间</a>　·　<a href="posts-draft_unity_shader_14.html" rel="noopener noreferrer">下一篇：法线变换与 Unity 的内置变量</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_14.html">‹ <!-- -->Unity Shader 入门精要 · 14｜法线变换与 Unity 的内置变量</a><a href="posts-draft_unity_shader_12.html">Unity Shader 入门精要 · 12｜观察空间、投影与裁剪空间<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

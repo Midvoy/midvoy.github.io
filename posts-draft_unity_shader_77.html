@@ -1,0 +1,395 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 77｜PBR 的起点：辐射度量与 BRDF · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_77"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 77｜PBR 的起点：辐射度量与 BRDF</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 77 段 · 原书第 18 章《基于物理的渲染》</p>
+<p><strong>第 5 篇（扩展篇）的第二章，也是全书"真实感"的终点。</strong></p>
+<hr>
+<h2>一、章首先说清"为什么要 PBR"</h2>
+<blockquote>
+<p>在之前的章节中，我们学习了 <strong><code>Lambert</code> 光照模型、<code>Phong</code> 光照模型和 <code>Blinn-Phong</code> 光照模型</strong>。但这些光照模型的<strong>缺点在于，它们都是经验模型</strong>。如果我们需要<strong>渲染更高质量的画面，这些经验模型就显得不再能满足我们的要求了。</strong></p>
+</blockquote>
+<p><strong>"经验模型"四个字，是全章的起点。</strong></p>
+<p><strong>什么叫"经验"？</strong> <strong>就是"看着像、调参数、不管物理"。</strong></p>
+<p><strong>举个具体的：第 19 段（6.1）那个 <code>pow(dot(halfDir, normal), _Gloss)</code></strong> ——<br>
+- <strong><code>_Gloss</code> 调到 8 是什么？不知道，反正好看；</strong><br>
+- <strong>它"能量守恒"吗？不守恒</strong>（你调大 <code>_Gloss</code>，高光变"紧"，但总能量变了）；<br>
+- <strong>它"粗糙度"有物理意义吗？没有</strong>（只是一个"指数"）；<br>
+- <strong>它"越光滑越亮"吗？不一定</strong>（要你手动调）。</p>
+<blockquote>
+<p>🎯 <strong>PBR 要做的，就是"给这些参数补上物理意义"</strong> —— <strong>让你调的每一个数，都对应"真实世界的一个可测量"。</strong></p>
+<p><strong>"粗糙度" = 微表面的法线分布；"金属度" = 有没有自由电子；"F0" = 垂直入射的反射率。</strong> <strong>这些是"能测出来的"，不是"调出来的"。</strong></p>
+<p>📌 <strong>所以 PBR 的收益不是"更好看"（好看是主观的），是"更省事 + 更一致"</strong> —— <strong>同一个材质，换个光照环境、换个引擎，看起来都差不多。</strong> <strong>而"经验模型"换个环境就崩。</strong></p>
+</blockquote>
+<p><strong>然后是一段"历史"：</strong></p>
+<blockquote>
+<p>近年来，<strong>基于物理的渲染技术（Physically Based Shading，PBS）</strong> 被逐渐应用于实时渲染中。总体来说，<strong>PBS 是为了对光和材质之间的行为进行更加真实的建模。</strong></p>
+<p>PBS 早已被<strong>广泛应用到电影行业</strong>中，但<strong>游戏中的 PBS 是近年来才逐渐流行起来的</strong>。<strong>Unity 最早在 2012 年的《蝴蝶效应》（英文名：Butterfly Effect）的 demo 中大量使用了 PBS</strong>，并在 <strong>Unity 5 中正式将 PBS 引入到引擎渲染中。</strong> Unity 5 引入了<strong>一个名为 <code>Standard Shader</code> 的可在不同材质之间通用的着色器</strong>，而该着色器就是<strong>使用了基于物理的光照模型。</strong></p>
+</blockquote>
+<p><strong>注意"可在不同材质之间通用"—— 这是 <code>Standard Shader</code> 最大的卖点。</strong> <strong>以前你要为"金属"、"塑料"、"木头"各写一个 Shader；现在一个 <code>Standard</code>，改三个滑条就行。</strong></p>
+<p><strong>然后是一句"反鸡汤"，我很喜欢：</strong></p>
+<blockquote>
+<p>需要<strong>注意</strong>的是，<strong>PBS 并不意味着渲染出来的画面一定是像照片一样真实的</strong>，例如，<strong>Pixar 和 Disney 尽管长期使用 PBS 渲染电影画面，但它们得到的风格是非常有特色的艺术风格。</strong></p>
+<p>🎯🔥 <strong>"PBS 不等于'照片级真实'" —— 这句话必须划下来。</strong></p>
+<p><strong>因为"物理正确"和"看起来真实"是两个维度：</strong><br>
+- <strong>PBS 保证"能量守恒、光路可逆、材质参数有物理意义"</strong>；<br>
+- <strong>但"风格"（颜色、构图、夸张）是"艺术选择"</strong>。</p>
+<p><strong>《海底总动员》的水是 PBS 渲的，但你不会说它"像照片"</strong> —— <strong>它"像动画"。</strong> <strong>因为它的"材质参数"（饱和度、次表面散射强度）被美术"往好看调"了。</strong></p>
+<p>📌 <strong>这也是"为什么 PBR 能同时服务写实和卡通"</strong> —— <strong>URP 的 <code>Lit</code> 是 PBR，但你可以用"卡通化的法线/色阶"去驱动它。</strong> <strong>PBR 是"底层物理"，风格是"上层选择"。</strong></p>
+<p><strong>这和第 14 章（NPR）那个"像真的不是唯一答案"完全呼应</strong> —— <strong>第 14 章说"故意不像"，第 18 章说"物理正确也不等于像"。</strong> <strong>两头夹住，"真实感"这个目标的边界就清楚了。</strong></p>
+</blockquote>
+<p><strong>作者还很坦诚地"交底"：</strong></p>
+<blockquote>
+<p>现在，我们有一个<strong>好消息</strong>和一个<strong>坏消息</strong>要告诉大家。先说<strong>好消息</strong>，<strong>Unity 5 引入的基于物理的渲染不需要我们过多地了解 PBS 是如何实现的，就能利用各种内置工具来实现一个不错的渲染效果。</strong></p>
+<p>然而<strong>坏消息</strong>是，我们<strong>很难通过短短几万文字来非常详细地告诉读者这些渲染到底是如何实现的</strong>，因为<strong>这其中需要牵扯许多复杂的光照模型</strong>，如果<strong>要完全理解每一种模型的话，大概还要讲很多论文和其他参考文献。</strong></p>
+<p>不过还有<strong>一个好消息</strong>是，我们相信<strong>读者在学完本章后可以了解一些 PBS 的原理</strong>，如果<strong>你对 PBS 有着浓厚的兴趣，想要尝试自己构建一个 PBS 的渲染框架，可以在本章的扩展阅读部分找到许多非常有价值的参考资料。</strong></p>
+<p>📌 <strong>"好消息-坏消息-好消息"这个结构，说明作者很清楚"PBR 有多深"。</strong><br>
+<strong>一章（二三十页）讲不完 PBR 的全部数学</strong>（那要一本书），<strong>所以他的目标是"讲清原理、给出入口"。</strong><br>
+<strong>这是"负责任"的写法</strong> —— <strong>不假装"一章就能精通"，而是"告诉你该往哪走"。</strong></p>
+</blockquote>
+<hr>
+<h2>二、18.1.1 光和材质只有三件事：吸收、散射、自发光</h2>
+<blockquote>
+<p>尽管我们之前一直讲光照模型，但<strong>要问读者，光到底是什么，可能没有多少人可以解释清楚。在物理学中，光是一种电磁波。</strong></p>
+<p>首先，<strong>光由太阳或其他光源中被发射出来，然后与场景中的对象相交，一些光线被吸收（<code>absorption</code>），而另一些则被散射（<code>scattering</code>），最后光线被一个感应器（例如我们的眼睛）吸收成像。</strong></p>
+</blockquote>
+<p><strong>然后是本节最重要的一段"分类"：</strong></p>
+<blockquote>
+<p>通过上面的过程，我们知道<strong>材质和光线相交会发生两种物理现象：散射和吸收（其实还有自发光现象）。</strong></p>
+<ul>
+<li><strong>光线会被吸收是由于光被转化成了其他能量，但吸收并不会改变光的传播方向。</strong></li>
+<li><strong>相反，散射则不会改变光的能量，但会改变它的传播方向。</strong></li>
+</ul>
+</blockquote>
+<p><strong>我把这三件事列成表，你会发现它们"各管一件事"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>能量</th>
+<th>方向</th>
+<th>在 PBR 里对应什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>吸收（absorption）</strong></td>
+<td><strong>减少</strong>（光 → 热能）</td>
+<td><strong>不变</strong></td>
+<td><strong>决定"材质颜色"</strong>（哪个波长被吃掉）</td>
+</tr>
+<tr>
+<td><strong>散射（scattering）</strong></td>
+<td><strong>不变</strong>（总能量）</td>
+<td><strong>改变</strong></td>
+<td><strong>决定"BRDF"</strong>（光往哪散）</td>
+</tr>
+<tr>
+<td><strong>自发光（emission）</strong></td>
+<td><strong>增加</strong>（无中生有）</td>
+<td>—</td>
+<td><strong><code>Emission</code> 项</strong>（第 74 段那个 <code>c.rgb += o.Emission</code>）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🔥🔥 <strong>"光和材质交互只有这三件事" —— 这是 PBR 的"世界观"，也是它的"边界"。</strong></p>
+<p><strong>你的 Shader 能做的事，全部落在这三格里：</strong><br>
+- <strong>想改颜色</strong> → 改"吸收"（<code>albedo</code> 就是"没被吸收的部分"）；<br>
+- <strong>想改高光</strong> → 改"散射"（BRDF）；<br>
+- <strong>想发光</strong> → 加"自发光"。</p>
+<p>📌 <strong>而"吸收决定颜色"这件事，很多人没想透：</strong> <strong><code>albedo = 1</code> 是"全反射"（白），<code>albedo = 0</code> 是"全吸收"（黑）。</strong> <strong>所以"红色物体"是"吸收绿蓝、反射红"。</strong> <strong>这就是第 19 段（6.1）那个 <code>albedo</code> 的物理含义</strong> —— <strong>它不是一个"颜色参数"，是"吸收谱的补集"。</strong></p>
+<p><strong>而"金属为什么没有漫反射"？</strong> <strong>因为金属的"吸收"太强，光一进去就被吃光了，没有"散射出来"的部分</strong>（下面讲）。</p>
+</blockquote>
+<p><strong>关于"折射率"：</strong></p>
+<blockquote>
+<p>在光的传播过程中，<strong>影响光的一个重要特性是材质的折射率（<code>refractive index</code>）</strong>。我们知道，<strong>在均匀的介质中，光是沿直线传播的。但如果光在传播时介质的折射率发生了变化，光的传播方向就会发生变化。特别是，如果折射率是突变的，就会发生光的散射现象。</strong></p>
+<p>📌 <strong>"均匀介质中直线传播、折射率变化则方向变化"</strong> —— <strong>这是"折射"的物理定义</strong>（斯涅尔定律）。</p>
+<p>⚠️ <strong>但"折射率突变 → 散射"这个说法，术语上要小心</strong> —— <strong>严格说，界面处发生的是"反射 + 折射"（不是"散射"）。</strong> <strong>"散射"在 PBR 里特指"次表面散射"（光进入介质内部、多次反弹、再从别处射出）。</strong></p>
+<p>🎯 <strong>而 PBR 的两大项，正好对应"两种散射"：</strong><br>
+- <strong><code>specular</code>（高光）= 界面散射</strong>（在表面就反射走了）；<br>
+- <strong><code>diffuse</code>（漫反射）= 次表面散射</strong>（进到内部、散出来）。</p>
+<p><strong>所以"漫反射"本质上是"次表面散射的宏观近似"</strong> —— <strong>这句话能解释很多事：为什么"漫反射"没有方向性（因为光在内部散乱了）、为什么"粗糙的金属没有漫反射"（光被吸收了）。</strong></p>
+</blockquote>
+<hr>
+<h2>三、"光学平滑 + 无限大"：局部着色的前提</h2>
+<blockquote>
+<p>实际上，在现实生活中，<strong>光和物体之间的交互过程是非常复杂的，大多数情况下并不存在一种可分析的解决方法。</strong> 但<strong>为了在渲染中对光照进行建模，我们往往只考虑一种特殊情况，即只考虑两个介质的边界是无限大并且是光学平滑（<code>optically flat</code>）的。</strong></p>
+<p>尽管<strong>真实物体的表面并不是无限延伸的，也不是绝对光滑的</strong>，但<strong>和光的波长相比，它们的大小可以被近似认为是无限大以及光学平滑的。</strong></p>
+<p>在这样的前提下，<strong>光在不同介质的边界会被分割成两个方向：反射方向和折射方向。</strong> 而<strong>有多少百分比的光会被反射（另一部分就是被折射了）则是由菲涅耳等式（<code>Fresnel equations</code>）来描述的</strong>，如图 18.1 所示。</p>
+</blockquote>
+<p><strong>"光学平滑（optically flat）"这个术语值得解释：</strong></p>
+<p><strong>它的意思是"表面起伏远小于光的波长"</strong> —— <strong>所以"宏观上粗糙的物体（比如砂纸），在'波长尺度'上也是平滑的"。</strong></p>
+<p><strong>这个假设极端重要，因为它带来一个结果：</strong></p>
+<blockquote>
+<p><strong>每个点只关心"自己"（local），不用管"别处的光"（global）。</strong></p>
+<p>🎯🔥 <strong>这就是"局部着色（local shading）"的假设，也是 PBR "便宜"的根本原因。</strong></p>
+<p><strong>对比一下：</strong><br>
+- <strong>局部着色</strong>：<strong>算这个像素，只需要"法线、粗糙度、F0、入射光"</strong> → <strong>每像素独立、可并行、GPU 最爱</strong>；<br>
+- <strong>全局光照（GI）</strong>：<strong>还要算"周围反射过来的光"</strong> → <strong>要迭代/预计算/光线追踪</strong> → <strong>贵</strong>。</p>
+<p>📌 <strong>PBR 的标准模型是"局部"的</strong> —— <strong>所以它"便宜"，也所以它"不够真"</strong>（没有 GI、没有 SSS、没有焦散）。</p>
+<p><strong>而第 16 章的"烘焙 lightmap"就是"把 global 部分预计算"</strong> —— <strong>和这个 local 假设是一对</strong>：<strong>local 实时算，global 提前烘。</strong> <strong>两者加起来，才是"看起来完整"的光照。</strong></p>
+</blockquote>
+<p><strong>图 18.1</strong>（书页 343）是一张很经典的示意图：<strong>入射光线打在"介质交界面"上，分出"反射光线"和"折射光线"，中间标着"菲涅耳等式 → ? %"。</strong></p>
+<hr>
+<h2>四、菲涅耳：第 39 段那个公式的"物理版"</h2>
+<blockquote>
+<p>而<strong>有多少百分比的光会被反射（另一部分就是被折射了）则是由菲涅耳等式（<code>Fresnel equations</code>）来描述的</strong>。</p>
+<p>🔥🔥 <strong>这就是第 39 段（10.1.5）那个公式的"物理出处"：</strong><br>
+<code>hlsl
+// 第 39 段我们手写的"菲涅耳"
+fixed fresnel = pow(1 - saturate(dot(viewDir, bump)), 4);</code></p>
+<p><strong>书里用的是 <code>pow(..., 4)</code>（4 次方），这是"简化版"。</strong></p>
+<p><strong>真正的物理（Schlick 近似）是：</strong><br>
+<code>F(θ) = F0 + (1 - F0) × (1 - cosθ)^5</code><br>
+<strong>—— 5 次方，而且有一个 <code>F0</code>（"垂直入射时的反射率"）。</strong></p>
+<p>📌 <strong>对比一下，你就看出"简化"省了什么：</strong><br>
+| | 书里（10.1.5） | Schlick 近似 | 真正的菲涅耳等式 |<br>
+|---|---|---|---|<br>
+| <strong>公式</strong> | <code>pow(1 - cosθ, 4)</code> | <code>F0 + (1-F0)(1-cosθ)^5</code> | 含"偏振、复数折射率" |<br>
+| <strong><code>F0</code></strong> | <strong>没有</strong>（等价于 <code>F0 = 0</code>） | <strong>有</strong> | <strong>有</strong> |<br>
+| <strong>用途</strong> | <strong>混合"反射/折射"的权重</strong> | <strong>PBR 的 <code>F</code> 项</strong> | 离线渲染 |</p>
+<p>🎯 <strong><code>F0</code> 是 PBR 的"灵魂参数"</strong> —— <strong>它决定"这个材质有多'反光'"：</strong><br>
+- <strong>电介质（塑料、木头、皮肤）</strong>：<strong><code>F0 ≈ 0.04</code></strong>（只有 4% 的光被反射）→ <strong>所以"非金属的高光是白色的、很弱"</strong>；<br>
+- <strong>金属（铁、金、铜）</strong>：<strong><code>F0</code> 大（0.5~0.95）且"带颜色"</strong> → <strong>所以"金属的高光是彩色的、很强"</strong>。</p>
+<p><strong>这就是 17.3 那个"金属工作流 vs 高光工作流"的物理来源</strong> —— <strong>两条工作流只是"用不同方式描述 <code>F0</code>"</strong>（金属工作流用"<code>Metallic</code> + <code>Albedo</code> 反推"，高光工作流直接给 <code>Specular</code> 颜色）。</p>
+<p>📌 <strong>而 <code>F0 = 0.04</code> 这个数字（约 4%），是所有"电介质"的通用近似</strong> —— <strong>这就是为什么"塑料、木头、皮肤、石头"在 PBR 里都长得"差不多反光"</strong>（只有 <code>albedo</code> 不同）。<strong>美术调参时，<code>Metallic</code> 只有 0 和 1 两个"有物理意义"的值</strong>（中间值是"脏了/氧化了"的过渡）。</p>
+</blockquote>
+<hr>
+<h2>五、微表面：粗糙度的物理意义</h2>
+<blockquote>
+<p>但是，<strong>这些与光线的交界处真的是像镜子一样平坦吗？</strong> 尽管在上面我们已经说过，<strong>相对于光的波长来说，它们的确可以被认为是光学平坦的。</strong> 但是，<strong>如果想象我们有一个高倍放大镜，去放大这些被照亮的物体表面，就会发现有很多之前肉眼不可见的凹凸不平的平面。</strong></p>
+<p>在这种情况下，<strong>物体的表面和光照发生的各种行为，更像是一系列微小的光学平滑平面和光交互的结果，其中每个小平面会把光分割成不同的方向。</strong></p>
+<p>这种<strong>建立在微表面的模型更容易解释为什么有些物体看起来粗糙，而有些看起来就平滑</strong>，如图 18.2 所示。<strong>想象我们用一个放大镜去观察一个光滑物体的表面，尽管它的表面仍然由许多凹凸不平的微表面构成，但这些微表面的法线方向变化角度小，因此，由这些表面反射的光线方向变化也比较小</strong>，如图 18.2 左图所示，<strong>这使得物体的高光反射更加清晰。</strong> 而<strong>图 18.2 右图所示的粗糙表面则相反，由此得到的高光反射效果更模糊。</strong></p>
+<p><strong>图 18.2</strong>（书页 343）并排两张示意图：<strong>左边（光滑）的微表面法线"集中"、反射光线"集中"；右边（粗糙）的法线"分散"、反射光线"分散"。</strong></p>
+<p>🔥🔥 <strong>这是 PBR 最核心的一张图，我把它讲透：</strong></p>
+<p><strong>"粗糙度"是什么？</strong> <strong>不是"表面多凸"，是"微表面的法线分布有多散"。</strong></p>
+<ul>
+<li><strong>光滑（roughness → 0）</strong>：<strong>所有微表面法线都朝同一个方向</strong> → <strong>反射光也朝同一个方向</strong> → <strong>你只有"在特定角度"才看到高光</strong> → <strong>高光是一个"锐利的点"</strong>；</li>
+<li><strong>粗糙（roughness → 1）</strong>：<strong>微表面法线"乱指"</strong> → <strong>反射光"散开"</strong> → <strong>你在任何角度都能看到一点高光</strong> → <strong>高光是一个"模糊的大斑"</strong>。</li>
+</ul>
+<p>🎯 <strong>所以"粗糙度"的物理意义 = "微表面法线的方差"（统计学）。</strong> <strong>这就是 PBR 里那个"法线分布函数（NDF，Normal Distribution Function）"。</strong></p>
+<p>📌 <strong>而 PBR 的"三大项"（Cook-Torrance 模型）全部来自微表面：</strong><br>
+| 项 | 名称 | 物理意义 |<br>
+|---|---|---|<br>
+| <strong>D</strong> | <strong>法线分布函数（NDF）</strong> | <strong>有多少微表面的法线朝这个方向</strong>（GGX / Beckmann） |<br>
+| <strong>G</strong> | <strong>几何遮蔽函数（Geometry / Shadowing）</strong> | <strong>微表面互相遮挡</strong>（Smith 模型） |<br>
+| <strong>F</strong> | <strong>菲涅耳（Fresnel）</strong> | <strong>反射比例</strong>（Schlick 近似） |</p>
+<p><strong><code>BRDF = D × G × F / (4 × NdotL × NdotV)</code></strong> —— <strong>这就是 Cook-Torrance 公式。</strong> <strong>书里后面（18.2 节）应该会讲。</strong></p>
+<p><strong>而"为什么要除以 <code>4 × NdotL × NdotV</code>"？</strong> <strong>因为要把"微表面的立体角"换算成"宏观表面的立体角"，而且保证"能量守恒"</strong>（D/G/F 各自会"放大"，除这个因子"归一化"）。</p>
+<p>🎯 <strong>"能量守恒"就是 PBR 和"经验模型"最根本的分界</strong> —— <strong><code>Blinn-Phong</code> 的 <code>pow</code> 是"不守恒"的</strong>（你加 <code>_Gloss</code> 就凭空多出能量），<strong>所以它"越调越亮"、在强光下"过曝"</strong>。<strong>而 PBR 的 BRDF 保证"出射 ≤ 入射"，所以"怎么调都不会爆"。</strong></p>
+<p>📌 <strong>这一条能解释"为什么 PBR 在 HDR 环境下更稳"</strong> —— <strong>因为能量守恒，所以"强光 + 高粗糙度"不会产生"白色爆炸"，只会"变亮"。</strong> <strong>而经验模型在 HDR 下经常"一片死白"。</strong></p>
+</blockquote>
+<hr>
+<h2>六、金属 vs 电介质：17.3 那个 <code>Metallic</code> 的物理来源</h2>
+<blockquote>
+<p>在上面的内容中，我们<strong>并没有讨论那些被微表面折射的光。这些光被折射到物体的内部，一部分被介质吸收，一部分又被散射到外部。</strong></p>
+<ul>
+<li><strong>金属材质具有很高的吸收系数，因此，所有被折射的光往往会被立刻吸收，被金属内部的自由电子转化成其他形式的能量。</strong></li>
+<li><strong>而非金属材质则会同时表现出吸收和散射两种现象，这些被散射出去的光又被称为次表面散射光（<code>subsurface-scattered light</code>）。</strong> 在图 18.3 中，我们给出了一条由微表面折射的光的传播路径。</li>
+</ul>
+</blockquote>
+<p><strong>图 18.3</strong>（书页 344）是一张"微表面 + 内部点"的示意图：<strong>光线在表面发生折射、进入内部、在里面弹几次（点）、然后从别处射出。</strong></p>
+<blockquote>
+<p>🔥🔥 <strong>这一段是 PBR 里"最反直觉、但最重要"的物理，我拆开讲：</strong></p>
+<p><strong>光打到表面，分两路：</strong><br>
+1. <strong>反射（<code>specular</code>）</strong>：<strong>在表面就弹走了</strong>；<br>
+2. <strong>折射（进到内部）</strong>：<strong>然后有两种命运 ——</strong><br>
+   - <strong>被吸收</strong>（变成热）；<br>
+   - <strong>在里面散一阵、再从别处出来</strong>（<code>diffuse</code>）。</p>
+<p><strong>而"金属 vs 电介质"的差别，就在"折射进去之后"：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>折射进内部后</th>
+<th><code>specular</code></th>
+<th><code>diffuse</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>金属</strong></td>
+<td><strong>被自由电子"立刻吸收"</strong></td>
+<td><strong>有，且"带颜色"</strong>（<code>F0</code> = 材质色）</td>
+<td><strong>没有</strong>（光被吃光了）</td>
+</tr>
+<tr>
+<td><strong>电介质</strong>（塑料/木头/皮肤）</td>
+<td><strong>在里面散一阵，从别处出来</strong></td>
+<td><strong>有，白色</strong>（<code>F0 ≈ 0.04</code>）</td>
+<td><strong>有</strong>（颜色来自"没被吸收的部分"）</td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>所以 17.3 那个 <code>Metallic</code> 参数，物理意义就是"有没有自由电子"：</strong><br>
+- <strong><code>Metallic = 1</code></strong> → <strong>自由电子多</strong> → <strong>折射光全被吸收</strong> → <strong><code>diffuse = 0</code>、<code>specular</code> 带 <code>albedo</code> 颜色</strong>；<br>
+- <strong><code>Metallic = 0</code></strong> → <strong>没有自由电子</strong> → <strong>折射光散出来</strong> → <strong><code>diffuse = albedo</code>、<code>specular</code> 是白色 <code>0.04</code></strong>。</p>
+<p><strong>Unity 的 <code>Standard</code> 就是这么插值的</strong>（<code>Metallic</code> 在 0~1 之间"混"）。<strong>而"金属的高光是彩色的、塑料的高光是白的" —— 这个你天天看到的常识，就是 <code>F0</code> 的差异。</strong></p>
+<p>📌 <strong>而"金属没有漫反射"这一条，能解释一个"美术常见错误"：</strong> <strong>"我想做一个红色金属门把手" → 调 <code>Albedo</code> 为红、<code>Metallic</code> 为 1 → 结果发现"门把手变得又红又暗、像塑料"</strong> —— <strong>因为"红色"在金属里应该体现在 <code>specular</code> 的颜色上（<code>F0</code>），而不是 <code>albedo</code>（<code>albedo</code> 在 <code>Metallic=1</code> 时几乎没用了）。</strong> <strong>这就是"金属的 <code>albedo</code> 应该接近白色/材质色"的原因。</strong></p>
+</blockquote>
+<p><strong>关于"次表面散射"：</strong></p>
+<blockquote>
+<p>现在，我们把放大镜从物体表面拿开，继续从<strong>渲染的层级大小</strong>上考虑光与表面一点的交互行为。那么，<br>
+- <strong>由微表面反射的光</strong>可以被认为是<strong>该点上一些方向变化不大的反射光</strong>，如图 18.4 中的黄线所示。<br>
+- 而<strong>折射光线（蓝线）则需要更多的考虑。那些次表面散射光会从不同于入射点的位置从物体内部再次射出</strong>，如图 18.4 左图所示。而<strong>这些离入射点的距离值和像素大小之间的关系会产生两种建模结果</strong>：<br>
+  - <strong>如果像素要大于这些散射距离的话</strong>，意味着<strong>这些次表面散射产生的距离可以被忽略，那我们的渲染就可以在局部进行</strong>，如图 18.4 右图所示。<br>
+  - <strong>如果像素要小于这些散射距离，我们就不可以选择忽略它们了</strong>，要实现更真实的次表面散射效果，我们<strong>需要使用特殊的渲染模型，也就是所谓的次表面散射渲染技术。</strong></p>
+</blockquote>
+<p><strong>图 18.4</strong>（书页 344）左边是"光从入射点进、从别处出（几个点分散开）"、右边是"一个点（局部着色）"。</p>
+<blockquote>
+<p>🎯🔥 <strong>"像素大小 vs 散射距离"这个判据，是本节最妙的一个"工程判断"：</strong></p>
+<p><strong>它说明"要不要用 SSS"不是"效果好坏"，是"尺度是否可见"。</strong></p>
+<ul>
+<li><strong>像素 &gt; 散射距离</strong>（"远处看"）→ <strong>散射的那点距离"看不出来"</strong> → <strong>可以忽略</strong> → <strong>普通 PBR 就行</strong>；</li>
+<li><strong>像素 &lt; 散射距离</strong>（"近景特写"）→ <strong>散射距离"跨了好几个像素"</strong> → <strong>不能忽略</strong> → <strong>需要 SSS</strong>（皮肤、蜡、牛奶、玉石、大理石）。</li>
+</ul>
+<p><strong>举个例子：</strong> <strong>一块玉，在手机屏幕上"远处的小玉佩"（像素大于散射距离）→ 不需要 SSS，普通 PBR 就够；</strong> <strong>在 4K 大屏上"玉镯特写"（像素小于散射距离）→ 需要 SSS，否则"看起来像塑料"。</strong></p>
+<p>📌 <strong>所以"SSS 是'近距离特写'才需要的技术"</strong> —— <strong>这解释了"为什么 SSS 主要在 3A 的过场/特写里用"</strong>（《最后生还者》的皮肤、《战神》的雪），<strong>而"远景的树/石头"根本不用。</strong></p>
+<p>🎯 <strong>这也印证了第 16 章那条"优化 = 看场景"</strong> —— <strong>同样一个 Shader，远看和近看"该不该用"完全不同。</strong> <strong>"按尺度选择技术"，是性能优化的第一性原理。</strong></p>
+</blockquote>
+<hr>
+<h2>七、那个"免责声明"：为什么 PBR 不等于真实</h2>
+<blockquote>
+<p><strong>我们下面的内容均建立在"不考虑次表面散射的距离，而完全使用局部着色渲染"的前提下。</strong></p>
+<p>🔥 <strong>这是全章的"免责声明"，也是"为什么 PBR 不等于物理正确"的具体表现。</strong></p>
+<p><strong>PBR 的"标准模型"是三大近似：</strong><br>
+| 假设 | 忽略了什么 | 后果 |<br>
+|---|---|---|<br>
+| <strong>局部着色（local）</strong> | <strong>周围反射的光（GI）</strong> | <strong>阴影里死黑</strong>（没有"环境反弹光"） |<br>
+| <strong>微表面（microfacet）</strong> | <strong>真实表面的"多层结构"</strong>（清漆、布料、绒毛） | <strong>只能做"单层"材质</strong>（多层要用 <code>Clear Coat</code> 等扩展） |<br>
+| <strong>不考虑 SSS</strong> | <strong>光在内部的传播</strong> | <strong>皮肤像塑料、玉像石头</strong> |</p>
+<p><strong>还有"衍射"（彩虹、光盘）、"偏振"（某些晶体）、"荧光"（黑光灯照的颜料）</strong> —— <strong>全都没模拟。</strong></p>
+<p>🎯 <strong>所以"PBR"这个名字有点"名不副实"</strong> —— <strong>它是"基于物理的</strong>近似<strong>"，不是"物理模拟"。</strong></p>
+<p>📌 <strong>这也解释了"为什么 PBR 之后还有 PBR++"</strong> —— <strong>后来的"多层材质（<code>Clear Coat</code>）"、"布料（<code>Cloth</code>）"、"头发（<code>Hair</code>）"、"SSS"、"毛发/绒毛（<code>Fuzz</code>）"、"虹彩（<code>Iridescence</code>）"</strong> —— <strong>每一个都是"补上一条被忽略的物理"。</strong></p>
+<p><strong>Unity 的 <code>Standard</code> 只支持"单层 + 无 SSS"；URP 的 <code>Lit</code> 加了 <code>Clear Coat</code> / <code>SSS</code> / <code>Anisotropy</code> / <code>Iridescence</code></strong> —— <strong>这就是"PBR 十年演进"的清单。</strong></p>
+</blockquote>
+<hr>
+<h2>八、18.1.2 辐射率：PBR 的"度量单位"</h2>
+<blockquote>
+<p>在了解了上面的理论基础上，我们现在来学习<strong>如何用数学表达式来表示上面的光照模型</strong>。这意味着，我们<strong>要对光这个看似抽象的概念进行量化。</strong></p>
+<p>我们可以用<strong>辐射率（<code>radiance</code>）来量化光</strong>。<strong>辐射率是单位面积、单位方向上光源的辐射通量，通常用 <code>L</code> 来表示，被认为是对单一光线的亮度和颜色评估。</strong></p>
+<p>在渲染中，<strong>我们通常会基于表面的入射光线的入射辐射率 <code>Li</code> 来计算出射辐射率 <code>Lo</code>，这个过程也往往被称为是着色（<code>shading</code>）过程。</strong></p>
+</blockquote>
+<p><strong>这段话里藏着一个"单位"，值得展开：</strong></p>
+<p><strong>辐射率（radiance）的单位是 <code>W / (m² · sr)</code></strong> —— <strong>瓦特每平方米每球面度</strong>。</p>
+<p><strong>为什么是"每平方米每球面度"？</strong> 因为<strong>它要描述"一条光线"的强度</strong>：</p>
+<ul>
+<li><strong>每平方米</strong>：<strong>"多大的面积上"发出/接收</strong>（面积越大，总能量越多，所以要除）；</li>
+<li><strong>每球面度</strong>：<strong>"朝哪个方向"</strong>（立体角越小，光越"集中"，所以要除）。</li>
+</ul>
+<blockquote>
+<p>🎯 <strong>所以"辐射率"是"跟面积和方向都无关"的"本征量"</strong> —— <strong>它只跟"这条光线"有关。</strong></p>
+<p><strong>这就是为什么"PBR 用 <code>L</code> 来衡量颜色"</strong> —— <strong>因为"屏幕上的每个像素"对应的就是"一条光线"，而"这条光线的亮度"就是 <code>L</code>。</strong></p>
+<p>📌 <strong>着色（shading）的本质，就是"算 <code>Lo</code>"：</strong><br>
+<code>Lo(v) = ∫ Li(l) × f(l, v) × (n·l) dl
+         ↑        ↑          ↑
+      入射光    BRDF      几何因子</code><br>
+<strong>这个积分式就是"渲染方程"（Rendering Equation）的核心</strong> —— <strong>对"所有入射方向"积分，加权"BRDF"和"<code>cos</code> 因子"。</strong></p>
+<p>🎯 <strong>而"实时渲染"就是在"近似这个积分"：</strong><br>
+- <strong>点光源</strong> → <strong>积分退化成"求和"</strong>（几个方向）；<br>
+- <strong>环境光（IBL）</strong> → <strong>用预计算的"辐照度贴图/球谐"代替积分</strong>；<br>
+- <strong><code>n·l</code> 那一项</strong> → <strong>就是"第 19 段那个 <code>dot(normal, lightDir)</code>"。</strong></p>
+<p><strong>所以"第 6 章那个 <code>dot</code>"的物理来源，就是"<code>cos</code> 因子（兰伯特余弦定律）"。</strong> <strong>而"为什么要乘它"</strong> —— <strong>因为"斜着照"的单位面积接收的能量少</strong>（面积被"投影"了）。</p>
+</blockquote>
+<hr>
+<h2>九、BRDF 的两种理解，和"互易性"</h2>
+<blockquote>
+<p>而<strong>要想得到出射辐射率 <code>Lo</code>，我们需要知道物体表面一点是如何和光进行交互的。</strong> 而<strong>这个过程就可以使用 BRDF（<code>Bidirectional Reflectance Distribution Function</code>，中文名称为</strong>双向反射分布函数<strong>）来定量分析。</strong></p>
+<p>大多数情况下，<strong>BRDF 可以用 <code>f(l, v)</code> 来表示</strong>，其中 <strong><code>l</code> 为入射方向和 <code>v</code> 为观察方向（双向的含义）</strong>。这种情况下，<strong>绕着表面法线旋转入射方向或观察方向并不会影响 BRDF 的结果，这种 BRDF 被称为是各向同性（<code>isotropic</code>）的 BRDF。与之对应的则是各向异性（<code>anisotropic</code>）的 BRDF。</strong></p>
+<p>那么，<strong>BRDF 到底表示的含义是什么呢？BRDF 有两种理解方式</strong> ——<br>
+<strong>第一种理解是，当给定入射角度后，BRDF 可以给出所有出射方向上的反射和散射光线的相对分布情况；</strong><br>
+<strong>第二种理解是，当给定观察方向（即出射方向）后，BRDF 可以给出从所有入射方向到该出射方向的光线分布。</strong></p>
+</blockquote>
+<p><strong>BRDF 是 PBR 的"主角"，值得多说几句。</strong></p>
+<h3>名字拆开看</h3>
+<p><strong><code>Bidirectional</code>（双向）+ <code>Reflectance</code>（反射率）+ <code>Distribution</code>（分布）+ <code>Function</code>（函数）</strong></p>
+<p><strong>"双向" = 两个方向（<code>l</code> 和 <code>v</code>）；"反射率分布" = "多少光从 <code>l</code> 反到 <code>v</code>"。</strong></p>
+<p><strong>所以 <code>f(l, v)</code> 回答的是："我从 <code>l</code> 打一束光，往 <code>v</code> 方向看，有多亮？"</strong></p>
+<h3>两种理解，对应两种"渲染路径"</h3>
+<blockquote>
+<p>🔥 <strong>书里给了两种理解，但没点出"它们对应两种渲染路径" —— 我补上：</strong></p>
+<table>
+<thead>
+<tr>
+<th>理解</th>
+<th>视角</th>
+<th>对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 给定入射 → 所有出射的分布</strong></td>
+<td><strong>"光打上去，往哪散"</strong></td>
+<td><strong>前向渲染</strong>（从光源出发）</td>
+</tr>
+<tr>
+<td><strong>② 给定出射 → 所有入射的分布</strong></td>
+<td><strong>"这个方向的光，从哪来"</strong></td>
+<td><strong>光线追踪 / 延迟渲染</strong>（从相机出发）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>这就是"前向 vs 后向"的本质</strong> —— <strong><code>f(l,v)</code> 是"对称"的，所以两个方向都能算。</strong></p>
+<p>🎯 <strong>而这个"对称"，就是"互易性（reciprocity）"</strong> —— <strong>Helmholtz 互易原理：<code>f(l, v) = f(v, l)</code>。</strong></p>
+<p><strong>物理意义："光路可逆"</strong> —— <strong>你把"光源"和"相机"对调，亮度不变。</strong></p>
+<p>📌 <strong>互易性是 PBR 的一条"硬约束"</strong> —— <strong>你的 BRDF 不满足它，物理上就是错的</strong>（虽然"美术上可能好看"）。<br>
+<strong>这条约束很实用：</strong> <strong>写自定义 BRDF 时，如果"光从左边照、从右边看"和"从右边照、从左边看"不一样，就说明写错了。</strong></p>
+</blockquote>
+<h3>各向同性 vs 各向异性</h3>
+<blockquote>
+<p><strong>"绕着表面法线旋转，不改变结果" = 各向同性（isotropic）。</strong></p>
+</blockquote>
+<p><strong>举几个"各向异性"的例子（这些物体的高光是"一条线"，不是"一个点"）：</strong></p>
+<ul>
+<li><strong>拉丝金属</strong>（锅底、拉丝面板）；</li>
+<li><strong>头发</strong>（"天使环"那圈高光）；</li>
+<li><strong>丝绸/天鹅绒</strong>；</li>
+<li><strong>CD 盘</strong>（彩虹色的那一圈）；</li>
+<li><strong>拉丝木地板</strong>。</li>
+</ul>
+<blockquote>
+<p>📌 <strong>各向异性的"数学"是"BRDF 不只依赖 <code>l</code> 和 <code>v</code> 的夹角，还依赖"它们相对于'切线方向'的角度"</strong> —— <strong>所以它需要"切线"这个额外输入。</strong></p>
+<p><strong>Unity 的内置 <code>Standard</code> 不支持各向异性</strong>（要用单独的 <code>Anisotropic Standard</code>，或者 URP 的 <code>Anisotropy</code> 选项）。<strong>书里只提了定义，没实现</strong> —— <strong>因为"各向异性 BRDF"要多一个"切线方向"的采样，成本翻倍。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>第 18 章是"真实感"的终点</strong> —— <strong><code>Lambert</code>/<code>Phong</code>/<code>Blinn-Phong</code> 都是"经验模型"（看着像、调参数、不管物理）</strong>，<strong>PBR 要"给参数补上物理意义"。</strong></li>
+<li>📌 <strong>PBR 的收益不是"更好看"（好看是主观的），是"更省事 + 更一致"</strong>：<strong>同一个材质，换光照、换引擎，看起来都差不多</strong>（经验模型换个环境就崩）。</li>
+<li>📌 <strong><code>Standard Shader</code> 的卖点是"可在不同材质之间通用"</strong> —— <strong>以前"金属/塑料/木头"各写一个，现在一个 <code>Standard</code> + 三个滑条。</strong></li>
+<li>🎯🔥 <strong>"PBS 不等于照片级真实"</strong> —— <strong>Pixar/Disney 长期用 PBS，但风格非常有特色。</strong> <strong>"物理正确"和"风格"是两个维度</strong> —— <strong>PBR 是底层物理，风格是上层选择</strong>（和 14 章 NPR 完全呼应）。</li>
+<li>📌 <strong>作者"好消息-坏消息-好消息"的交底</strong>，说明他很清楚"PBR 一章讲不完" —— <strong>目标是"讲清原理、给出入口"，不假装"一章精通"。</strong></li>
+<li>🎯🔥 <strong>光和材质只有三件事：吸收、散射、自发光。</strong></li>
+<li><strong>吸收</strong>：<strong>能量减少、方向不变</strong> → <strong>决定"材质颜色"</strong>（<code>albedo</code> = 没被吸收的部分）；</li>
+<li><strong>散射</strong>：<strong>总能量不变、方向改变</strong> → <strong>决定"BRDF"</strong>；</li>
+<li><strong>自发光</strong>：<strong>无中生有</strong> → <strong><code>Emission</code> 项</strong>。</li>
+<li>🎯 <strong>"<code>albedo = 1</code> 是全反射（白）、<code>albedo = 0</code> 是全吸收（黑）"</strong> —— <strong>"红色物体"是"吸收绿蓝、反射红"</strong>。<strong><code>albedo</code> 不是"颜色参数"，是"吸收谱的补集"。</strong></li>
+<li>📌 <strong>术语澄清</strong>：<strong>"折射率突变 → 散射"这个说法在 PBR 里要小心</strong> —— <strong>界面处是"反射 + 折射"，"散射"特指"次表面散射"。</strong></li>
+<li>🎯 <strong>而 PBR 两大项正好对应两种散射</strong>：<strong><code>specular</code> = 界面散射（表面弹走）</strong>；<strong><code>diffuse</code> = 次表面散射（进内部散出来）</strong>。<strong>所以"漫反射本质上是次表面散射的宏观近似"</strong> —— 这解释了"为什么漫反射没方向性"、"为什么粗糙金属没漫反射"。</li>
+<li>🔥🔥 <strong>"光学平滑（optically flat）"= "表面起伏远小于波长"</strong> —— <strong>这个假设带来"局部着色（local shading）"</strong>：<strong>每个点只关心自己，不用管别处的光。</strong></li>
+<li>🎯 <strong>local 是 PBR "便宜"的根本原因</strong>（每像素独立、可并行、GPU 最爱）；<strong>但也"不够真"</strong>（没 GI、没 SSS、没焦散）。</li>
+<li>📌 <strong>第 16 章的"烘焙 lightmap"就是"把 global 部分预计算"</strong> —— <strong>local 实时算，global 提前烘，两者加起来才"看起来完整"。</strong></li>
+<li>🔥 <strong>菲涅耳：第 39 段那个 <code>pow(1 - dot(v,n), 4)</code> 是"简化版"</strong> —— <strong>真正的 Schlick 近似是 <code>F0 + (1-F0)(1-cosθ)^5</code>（5 次方 + <code>F0</code>）。</strong></li>
+<li>🎯🔥 <strong><code>F0</code> 是 PBR 的"灵魂参数"</strong>：<strong>电介质 <code>F0 ≈ 0.04</code>（高光弱、白色）</strong>；<strong>金属 <code>F0</code> 大且带颜色（高光强、彩色）</strong>。<strong>这就是 17.3 那个"金属工作流 vs 高光工作流"的物理来源</strong>（两条工作流只是"用不同方式描述 <code>F0</code>"）。</li>
+<li>📌 <strong><code>F0 = 0.04</code> 是所有电介质的通用近似</strong> —— <strong>所以"塑料/木头/皮肤/石头"在 PBR 里都"差不多反光"</strong>（只有 <code>albedo</code> 不同）；<strong>而 <code>Metallic</code> 只有 0 和 1 两个"有物理意义"的值</strong>（中间值是"脏了/氧化了"）。</li>
+<li>🔥🔥 <strong>微表面：粗糙度 = "微表面法线的方差"（统计学）</strong> —— <strong>光滑 → 法线集中 → 反射集中 → 高光锐利</strong>；<strong>粗糙 → 法线分散 → 反射散开 → 高光模糊。</strong> <strong>图 18.2 是 PBR 最核心的一张图。</strong></li>
+<li>🎯 <strong>PBR 的"三大项"（Cook-Torrance）全部来自微表面</strong>：<strong><code>D</code> 法线分布（GGX/Beckmann）、<code>G</code> 几何遮蔽（Smith）、<code>F</code> 菲涅耳（Schlick）</strong>；<strong><code>BRDF = D×G×F / (4×NdotL×NdotV)</code></strong>。</li>
+<li>🎯🔥 <strong>"能量守恒"是 PBR 和经验模型最根本的分界</strong>：<strong><code>Blinn-Phong</code> 的 <code>pow</code> 不守恒（加 <code>_Gloss</code> 就凭空多出能量，所以"越调越亮、HDR 下过曝"）</strong>；<strong>PBR 保证"出射 ≤ 入射"，所以"怎么调都不会爆"。</strong></li>
+<li>📌 <strong>这一条能解释"为什么 PBR 在 HDR 环境下更稳"</strong> —— <strong>强光 + 高粗糙度不会"白色爆炸"，只会"变亮"</strong>；<strong>而经验模型在 HDR 下经常"一片死白"。</strong></li>
+<li>🔥🔥 <strong>金属 vs 电介质的物理</strong>：<strong>折射进内部后 —— 金属被自由电子"立刻吸收"（<code>diffuse = 0</code>、<code>specular</code> 带色）；电介质"散一阵再出来"（<code>diffuse = albedo</code>、<code>specular</code> 白色 <code>0.04</code>）。</strong></li>
+<li>🎯 <strong><code>Metallic</code> 的物理意义就是"有没有自由电子"</strong> —— <strong>Unity 的 <code>Standard</code> 就是在 0~1 之间"混"这两套。</strong></li>
+<li>📌 <strong>"金属没有漫反射"能解释一个"美术常见错误"</strong>：<strong>"红色金属门把手"应该把红色放在 <code>specular</code>（<code>F0</code>）上，而不是 <code>albedo</code></strong> —— <strong>因为 <code>Metallic=1</code> 时 <code>albedo</code> 几乎没用了</strong>（这解释了"金属的 <code>albedo</code> 应该接近白/材质色"）。</li>
+<li>🎯🔥 <strong>"像素大小 vs 散射距离"是本节最妙的工程判断</strong> —— <strong>"要不要 SSS"不是"效果好坏"，是"尺度是否可见"</strong>：<strong>远处看（像素 &gt; 散射距离）→ 忽略；近景特写（像素 &lt; 散射距离）→ 需要 SSS。</strong></li>
+<li>📌 <strong>这解释了"为什么 SSS 主要在 3A 过场/特写里用"</strong>（《最后生还者》的皮肤、《战神》的雪），<strong>而"远景的树/石头"根本不用</strong> —— <strong>"按尺度选择技术"是性能优化的第一性原理</strong>（呼应第 16 章"优化 = 看场景"）。</li>
+<li>🎯 <strong>PBR 的"三大近似"= 局部着色、微表面、不考虑 SSS</strong> —— <strong>所以"PBR"其实是"基于物理的</strong>近似<strong>"，不是"物理模拟"。</strong></li>
+<li>📌 <strong>"PBR 之后还有 PBR++"</strong> —— <strong>多层材质（<code>Clear Coat</code>）、布料（<code>Cloth</code>）、头发（<code>Hair</code>）、SSS、绒毛（<code>Fuzz</code>）、虹彩（<code>Iridescence</code>）</strong> —— <strong>每一个都是"补上一条被忽略的物理"。</strong> <strong>Unity <code>Standard</code> 只支持"单层 + 无 SSS"；URP <code>Lit</code> 加了后四个</strong> —— <strong>这就是"PBR 十年演进"的清单。</strong></li>
+<li>🎯🔥 <strong>辐射率（radiance）的单位 <code>W/(m²·sr)</code> 值得理解</strong>：<strong>"每平方米"（多大面积）+ "每球面度"（朝哪个方向）</strong> —— <strong>所以它是"跟面积和方向都无关的本征量"，只跟"这条光线"有关。</strong></li>
+<li>📌 <strong>这就是"PBR 用 <code>L</code> 衡量颜色"的原因</strong> —— <strong>"屏幕每个像素"对应"一条光线"，而"这条光线的亮度"就是 <code>L</code>。</strong></li>
+<li>🎯 <strong>着色 = 算 <code>Lo</code></strong>：<strong><code>Lo(v) = ∫ Li(l) × f(l,v) × (n·l) dl</code></strong> —— <strong>这就是"渲染方程"的核心</strong>（对"所有入射方向"积分，加权 BRDF 和 <code>cos</code> 因子）。</li>
+<li>📌 <strong>实时渲染就是在"近似这个积分"</strong>：<strong>点光源 → 求和；IBL → 预计算辐照度/球谐；<code>n·l</code> → 就是第 19 段那个 <code>dot(normal, lightDir)</code>。</strong> <strong>所以"第 6 章那个 <code>dot</code>"的物理来源是"兰伯特余弦定律"</strong>（斜着照，单位面积接收的能量少）。</li>
+<li>🎯 <strong>BRDF 名字拆开</strong>：<strong><code>Bidirectional</code>（两方向）+ <code>Reflectance</code>（反射率）+ <code>Distribution</code>（分布）+ <code>Function</code></strong> —— <strong>回答"我从 <code>l</code> 打光、往 <code>v</code> 看有多亮"。</strong></li>
+<li>🎯🔥 <strong>两种理解对应两种"渲染路径"</strong>：<strong>① 给定入射 → 所有出射（前向渲染，从光源出发）</strong>；<strong>② 给定出射 → 所有入射（光追/延迟，从相机出发）。</strong></li>
+<li>🎯 <strong>而"两个方向都能算"就是"互易性（reciprocity）"</strong> —— <strong><code>f(l,v) = f(v,l)</code>，"光路可逆"</strong>。<strong>这是 PBR 的硬约束</strong>（不满足就是错的）。<strong>实用判据：自定义 BRDF 时，"左照右看"和"右照左看"必须一样。</strong></li>
+<li>📌 <strong>各向同性的定义："绕表面法线旋转，不改变结果"</strong>；<strong>反例：拉丝金属、头发、丝绸、CD 盘、拉丝木地板</strong>（高光是"一条线"不是"一个点"）。</li>
+<li>📌 <strong>各向异性需要"切线"这个额外输入</strong>（BRDF 不只依赖 <code>l</code>/<code>v</code> 的夹角，还依赖它们相对切线的角度）—— <strong>所以成本翻倍</strong>。<strong>Unity 内置 <code>Standard</code> 不支持</strong>（要 <code>Anisotropic Standard</code> 或 URP 的 <code>Anisotropy</code> 选项）。</li>
+<li><strong>下一段（18.2 节）预告</strong>：<strong>Unity 的 <code>Standard Shader</code> 是怎么实现这些的</strong> —— <strong><code>BRDF1_Unity_PBS</code> / <code>BRDF2_Unity_PBS</code> 两个版本（低配/高配）、<code>D_GGX</code> / <code>Vis_SmithJointApprox</code> / <code>FresnelTerm</code> 三个函数、以及"为什么 Unity 用'可见性（<code>V</code>）+ <code>D</code>'代替 <code>G</code>/<code>(4NdotL·NdotV)</code>"（省一次除法、防除零）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_76.html" rel="noopener noreferrer">上一篇：逐行读生成代码与表面着色器的局限</a>　·　<a href="posts-draft_unity_shader_78.html" rel="noopener noreferrer">下一篇：反射方程、微表面与能量守恒</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_78.html">‹ <!-- -->Unity Shader 入门精要 · 78｜反射方程、微表面与能量守恒</a><a href="posts-draft_unity_shader_76.html">Unity Shader 入门精要 · 76｜逐行读生成代码与表面着色器的局限<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

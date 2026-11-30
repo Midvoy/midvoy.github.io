@@ -1,0 +1,262 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 14｜法线变换与 Unity 的内置变量 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_14"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 14｜法线变换与 Unity 的内置变量</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 14 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<h2>4.7 法线变换</h2>
+<blockquote>
+<p>在本章的最后，我们来看一种特殊的变换：<strong>法线变换</strong>。</p>
+<p><strong>法线（normal），也被称为法矢量（normal vector）。</strong> 在上面我们已经看到如何使用变换矩阵来变换一个顶点或一个方向矢量，<strong>但法线是需要我们特殊处理的一种方向矢量</strong>。<br>
+在游戏中，<strong>模型的一个顶点往往会携带额外的信息，而顶点法线就是其中一种信息</strong>。<strong>当我们变换一个模型的时候，不仅需要变换它的顶点，还需要变换顶点法线，以便在后续处理（如片元着色器）中计算光照等。</strong></p>
+</blockquote>
+<h3>问题来了：为什么法线不能和顶点用同一个矩阵？</h3>
+<blockquote>
+<p>一般来说，<strong>点和绝大部分方向矢量都可以使用同一个 4×4 或 3×3 的变换矩阵 MA→B 把其从坐标空间 A 变换到坐标空间 B 中</strong>。<br>
+<strong>但在变换法线的时候，如果使用同一个变换矩阵，可能就无法确保维持法线的垂直性。下面就来了解一下为什么会出现这样的问题。</strong></p>
+</blockquote>
+<h3>先认识"切线"</h3>
+<blockquote>
+<p>我们先来了解一下另一种方向矢量——<strong>切线（tangent），也被称为切矢量（tangent vector）</strong>。<br>
+与法线类似，<strong>切线往往也是模型顶点携带的一种信息</strong>。<strong>它通常与纹理空间对齐，而且与法线方向垂直。</strong></p>
+</blockquote>
+<p><strong>关键区别（这段是理解一切的关键）：</strong></p>
+<blockquote>
+<p><strong>由于切线是由两个顶点之间的差值计算得到的，因此我们可以直接使用用于变换顶点的变换矩阵来变换切线。</strong><br>
+假设，我们使用 3×3 的变换矩阵 MA→B 来变换顶点（<strong>注意，这里涉及的变换矩阵都是 3×3 的矩阵，不考虑平移变换。这是因为切线和法线都是方向矢量，不会受平移的影响</strong>），可以由下面的式子直接得到变换后的切线：</p>
+</blockquote>
+<pre><code>TB = MA→B · TA
+</code></pre>
+<blockquote>
+<p>其中 TA 和 TB 分别表示在坐标空间 A 下和坐标空间 B 下的切线方向。<br>
+<strong>但如果直接使用 MA→B 来变换法线，得到的新的法线方向可能就不会与表面垂直了。</strong></p>
+</blockquote>
+<p><strong>书里用一张图演示了这个错误（图 4.48）</strong>：</p>
+<blockquote>
+<p><strong>进行非统一缩放时，如果使用和变换顶点相同的变换矩阵来变换法线，就会得到错误的结果，即变换后的法线方向与平面不再垂直。</strong></p>
+</blockquote>
+<p>我用大白话再解释一遍这个坑：<strong>切线是"表面上两点相减"得到的，所以它跟着表面一起走，用同一个矩阵变换是对的；但法线是"垂直于表面"的，一旦你把物体横向拉长，表面的倾角变了，法线需要"往回收"一点才对——用同一个矩阵，法线就会歪掉，光照就错了。</strong></p>
+<h3>那该用哪个矩阵？作者用数学硬推</h3>
+<blockquote>
+<p>那么，<strong>应该使用哪个矩阵来变换法线呢？我们可以由数学约束条件来推出这个矩阵。</strong><br>
+我们知道<strong>同一个顶点的切线 TA 和法线 NA 必须满足垂直条件</strong>，即 <strong>TA · NA = 0</strong>。<br>
+给定变换矩阵 MA→B，我们已经知道 <strong>TB = MA→B · TA</strong>。<strong>我们现在想要找到一个矩阵 G 来变换法线 NA，使得变换后的法线仍然与切线垂直。</strong></p>
+</blockquote>
+<pre><code>TB · NB = (MA→B · TA) · (G · NA) = 0
+</code></pre>
+<blockquote>
+<p>对上式进行一些推导后可得：</p>
+</blockquote>
+<pre><code>(MA→B TA)·(G NA) = (MA→B TA)ᵀ (G NA)
+                 = TAᵀ MA→Bᵀ G NA
+                 = TAᵀ (MA→Bᵀ G) NA
+                 = 0
+</code></pre>
+<blockquote>
+<p>由于 <strong>TA · NA = 0</strong>，因此<strong>如果 MA→Bᵀ G = I，那么上式即可成立</strong>。<br>
+也就是说，<strong>如果 G = (MA→Bᵀ)⁻¹ = (MA→B⁻¹)ᵀ，即使用原变换矩阵的逆转置矩阵来变换法线就可以得到正确的结果。</strong></p>
+</blockquote>
+<p>🔥 <strong>记住这个结论（一句话版）</strong>：</p>
+<blockquote>
+<p><strong>顶点 / 普通方向矢量 → 用 M</strong><br>
+<strong>法线 → 用 (M⁻¹)ᵀ（原变换矩阵的逆转置矩阵）</strong></p>
+</blockquote>
+<p><strong>三种特殊情况（能省很多计算）：</strong></p>
+<blockquote>
+<p>值得注意的是，<strong>如果变换矩阵 MA→B 是正交矩阵，那么 MA→B⁻¹ = MA→Bᵀ，因此 (MA→B⁻¹)ᵀ = MA→B，也就是说我们可以使用用于变换顶点的变换矩阵来直接变换法线。</strong><br>
+<strong>如果变换只包括旋转</strong>，那么这个变换矩阵就是正交矩阵。（也就是说：<strong>纯旋转时，法线可以用和顶点一样的矩阵</strong>。）</p>
+<p><strong>如果变换只包含旋转和统一缩放，而不包含非统一缩放，我们可以利用统一缩放系数 k 来得到矩阵 MA→B 的逆转置矩阵</strong>：</p>
+</blockquote>
+<pre><code>(MA→Bᵀ)⁻¹ = (1/k) · MA→B
+</code></pre>
+<blockquote>
+<p><strong>这样就可以避免计算逆矩阵的过程。</strong></p>
+<p><strong>如果变换中包含了非统一缩放，那么我们就必须要求解逆矩阵来得到变换法线的矩阵。</strong></p>
+</blockquote>
+<p>📌 <strong>三句话总结</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>情况</th>
+<th>法线用什么矩阵</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>只有旋转</strong></td>
+<td>直接用 M（正交矩阵，逆=转置）</td>
+</tr>
+<tr>
+<td><strong>旋转 + 统一缩放</strong></td>
+<td>用 <code>(1/k)·M</code>，不用求逆</td>
+</tr>
+<tr>
+<td><strong>含非统一缩放</strong></td>
+<td><strong>必须用 <code>(M⁻¹)ᵀ</code></strong></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>4.8 Unity Shader 的内置变量（数学篇）</h2>
+<blockquote>
+<p><strong>使用 Unity 写 Shader 的一个好处在于，它提供了很多内置的参数，这使得我们不再需要自己手动计算一些值。</strong><br>
+本节将给出 Unity 内置的用于空间变换和摄像机以及屏幕参数的内置变量。<strong>这些内置变量可以在 UnityShaderVariables.cginc 文件中找到定义和说明。</strong></p>
+</blockquote>
+<h3>4.8.1 变换矩阵</h3>
+<blockquote>
+<p>首先是用于坐标空间变换的矩阵。<strong>表 4.2 给出了 Unity 5.2 版本提供的所有内置变换矩阵。下面所有的矩阵都是 float4x4 类型的。</strong></p>
+</blockquote>
+<p>作者先回答了一个常见困惑：</p>
+<blockquote>
+<p>读者：<strong>为什么在我的 Unity 中，有些变量不存在呢？</strong><br>
+我们：<strong>可能是由于你使用的 Unity 版本和本书使用的版本不同。在写本书时，我们使用的 Unity 版本是最新的 5.2。而在 4.x 版本中，一些内置变量可能会与之不同。</strong></p>
+</blockquote>
+<p><strong>表 4.2 Unity 内置的变换矩阵</strong></p>
+<table>
+<thead>
+<tr>
+<th>变量名</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>UNITY_MATRIX_MVP</strong></td>
+<td>当前的模型·观察·投影矩阵，用于将顶点/方向矢量从<strong>模型空间</strong>变换到<strong>裁剪空间</strong></td>
+</tr>
+<tr>
+<td><strong>UNITY_MATRIX_MV</strong></td>
+<td>当前的模型·观察矩阵，用于将顶点/方向矢量从<strong>模型空间</strong>变换到<strong>观察空间</strong></td>
+</tr>
+<tr>
+<td><strong>UNITY_MATRIX_V</strong></td>
+<td>当前的观察矩阵，用于将顶点/方向矢量从<strong>世界空间</strong>变换到<strong>观察空间</strong></td>
+</tr>
+<tr>
+<td><strong>UNITY_MATRIX_P</strong></td>
+<td>当前的投影矩阵，用于将顶点/方向矢量从<strong>观察空间</strong>变换到<strong>裁剪空间</strong></td>
+</tr>
+<tr>
+<td><strong>UNITY_MATRIX_VP</strong></td>
+<td>当前的观察·投影矩阵，用于将顶点/方向矢量从<strong>世界空间</strong>变换到<strong>裁剪空间</strong></td>
+</tr>
+<tr>
+<td><strong>UNITY_MATRIX_T_MV</strong></td>
+<td>UNITY_MATRIX_MV 的<strong>转置矩阵</strong></td>
+</tr>
+<tr>
+<td><strong>UNITY_MATRIX_IT_MV</strong></td>
+<td>UNITY_MATRIX_MV 的<strong>逆转置矩阵</strong>，用于将法线从模型空间变换到观察空间，也可用于得到 UNITY_MATRIX_MV 的逆矩阵</td>
+</tr>
+<tr>
+<td><strong>_Object2World</strong></td>
+<td>当前的模型矩阵，用于将顶点/方向矢量从<strong>模型空间</strong>变换到<strong>世界空间</strong></td>
+</tr>
+<tr>
+<td><strong>_World2Object</strong></td>
+<td>_Object2World 的<strong>逆矩阵</strong>，用于将顶点/方向矢量从<strong>世界空间</strong>变换到<strong>模型空间</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>表 4.2 给出了这些矩阵的常见用法。但读者可以根据需求来达到不同的目的，<strong>例如我们可以提取坐标空间的坐标轴</strong>，方法可回顾 4.6.2 节。</p>
+</blockquote>
+<h4>为什么要有个"转置矩阵"？</h4>
+<blockquote>
+<p>其中有一个矩阵比较特殊，即 <strong>UNITY_MATRIX_T_MV</strong> 矩阵。<strong>很多对数学不了解的读者不理解这个矩阵有什么用处。</strong><br>
+如果读者认真看过矩阵的一节，应该还会记得一种非常吸引人的矩阵类型——<strong>正交矩阵</strong>。<strong>对于正交矩阵来说，它的逆矩阵就是转置矩阵。</strong><br>
+因此，<strong>如果 UNITY_MATRIX_MV 是一个正交矩阵的话，那么 UNITY_MATRIX_T_MV 就是它的逆矩阵</strong>，也就是说，<strong>我们可以使用 UNITY_MATRIX_T_MV 把顶点和方向矢量从观察空间变换到模型空间。</strong></p>
+</blockquote>
+<p><strong>那什么时候 MV 是正交矩阵？</strong></p>
+<blockquote>
+<p>那么问题是，<strong>UNITY_MATRIX_MV 什么时候是一个正交矩阵呢？</strong> 读者可以从 4.5 节找到答案。总结一下，<strong>如果我们只考虑旋转、平移和缩放这 3 种变换的话，如果一个模型的变换只包括旋转，那么 UNITY_MATRIX_MV 就是一个正交矩阵。</strong><br>
+<strong>这个条件似乎有些苛刻，我们可以把条件再放宽一些，如果只包括旋转和统一缩放（假设缩放系数是 k），那么 UNITY_MATRIX_MV 就几乎是一个正交矩阵了。</strong><br>
+<strong>为什么是几乎呢？因为统一缩放可能会导致每一行（或每一列）的矢量长度不为 1，而是 k，这不符合正交矩阵的特性，但我们可以通过除以这个统一缩放系数，来把它变成正交矩阵。</strong><br>
+<strong>在这种情况下，UNITY_MATRIX_MV 的逆矩阵就是 (1/k)·UNITY_MATRIX_T_MV。</strong></p>
+<p>而且，<strong>如果我们只是对方向矢量进行变换的话，条件可以放得更宽</strong>，即<strong>不用考虑有没有平移变换，因为平移对方向矢量没有影响</strong>。<br>
+因此，<strong>我们可以截取 UNITY_MATRIX_T_MV 的前 3 行前 3 列来把方向矢量从观察空间变换到模型空间（前提是只存在旋转变换和统一缩放）</strong>。<br>
+<strong>对于方向矢量，我们可以在使用前对它们进行归一化处理，来消除统一缩放的影响。</strong></p>
+</blockquote>
+<h4>IT_MV 的两种用法（这个技巧很实用）</h4>
+<blockquote>
+<p>还有一个矩阵需要说明一下，那就是 <strong>UNITY_MATRIX_IT_MV</strong> 矩阵。<strong>我们在 4.7 节已经知道，法线的变换需要使用原变换矩阵的逆转置矩阵。因此 UNITY_MATRIX_IT_MV 可以把法线从模型空间变换到观察空间。</strong><br>
+但<strong>只要我们做一点手脚，它也可以用于直接得到 UNITY_MATRIX_MV 的逆矩阵——我们只需要对它进行转置就可以了</strong>。<br>
+因此，<strong>为了把顶点或方向矢量从观察空间变换到模型空间，我们可以使用类似下面的代码</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">// 方法一：使用 transpose 函数对 UNITY_MATRIX_IT_MV 进行转置，
+// 得到 UNITY_MATRIX_MV 的逆矩阵，然后进行列矩阵乘法，
+// 把观察空间中的点或方向矢量变换到模型空间中
+float4 modelPos = mul(transpose(UNITY_MATRIX_IT_MV), viewPos);
+
+// 方法二：不直接使用转置函数 transpose，而是交换 mul 参数的位置，使用行矩阵乘法
+// 本质和方法一是完全一样的
+float4 modelPos = mul(viewPos, UNITY_MATRIX_IT_MV);
+</code></pre>
+<blockquote>
+<p>关于 mul 函数参数位置导致的不同，在 4.9.2 节中我们会继续讲到。</p>
+</blockquote>
+<p>（这段其实在告诉你一件事：<strong><code>mul(A, v)</code> 和 <code>mul(v, A)</code> 不是同一个运算</strong>，一个当列矩阵用、一个当行矩阵用，恰好差一次转置。所以"交换参数位置"= "偷偷转置了一次"。）</p>
+<h3>4.8.2 摄像机和屏幕参数</h3>
+<blockquote>
+<p>Unity 提供了一些内置变量来让我们访问当前正在渲染的摄像机的参数信息。<strong>这些参数对应了摄像机上 Camera 组件中的属性值。表 4.3 给出了 Unity 5.2 版本提供的这些变量。</strong></p>
+</blockquote>
+<p><strong>表 4.3 Unity 内置的摄像机与屏幕参数</strong></p>
+<table>
+<thead>
+<tr>
+<th>变量名</th>
+<th>类型</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>_WorldSpaceCameraPos</strong></td>
+<td>float3</td>
+<td>该摄像机在世界空间中的位置</td>
+</tr>
+<tr>
+<td><strong>_ProjectionParams</strong></td>
+<td>float4</td>
+<td>x = 1.0（或 -1.0，如果正在使用一个翻转的投影矩阵进行渲染），y = Near，z = Far，w = 1.0 + 1.0/Far，其中 Near 和 Far 分别是近裁剪平面和远裁剪平面与摄像机的距离</td>
+</tr>
+<tr>
+<td><strong>_ScreenParams</strong></td>
+<td>float4</td>
+<td>x = width，y = height，z = 1.0 + 1.0/width，w = 1.0 + 1.0/height，其中 width 和 height 分别是该摄像机的渲染目标（render target）的像素宽度和高度</td>
+</tr>
+<tr>
+<td><strong>_ZBufferParams</strong></td>
+<td>float4</td>
+<td>x = 1 - Far/Near，y = Far/Near，z = x/Far，w = y/Far，该变量用于线性化 Z 缓存中的深度值（可参考 13.1 节）</td>
+</tr>
+<tr>
+<td><strong>unity_OrthoParams</strong></td>
+<td>float4</td>
+<td>x = width，y = height，z 没有定义，w = 1.0（该摄像机是正交摄像机）或 w = 0.0（该摄像机是透视摄像机），其中 width 和 height 是正交投影摄像机的宽度和高度</td>
+</tr>
+<tr>
+<td><strong>unity_CameraProjection</strong></td>
+<td>float4x4</td>
+<td>该摄像机的投影矩阵</td>
+</tr>
+<tr>
+<td><strong>unity_CameraInvProjection</strong></td>
+<td>float4x4</td>
+<td>该摄像机的投影矩阵的逆矩阵</td>
+</tr>
+<tr>
+<td><strong>unity_CameraWorldClipPlanes[6]</strong></td>
+<td>float4</td>
+<td>该摄像机的 6 个裁剪平面在世界空间下的等式，按如下顺序：左、右、下、上、近、远裁剪平面</td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>给小白的使用提示</strong>：这张表现在看不懂没关系。<strong>等第 6 章写光照、第 12 章写屏幕后处理、第 13 章做深度效果时，你会反复回来查它</strong>——尤其是 <code>_WorldSpaceCameraPos</code>（算视线方向）、<code>_ScreenParams</code>（做屏幕分辨率相关效果）、<code>_ProjectionParams</code>（算深度）。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>法线是"需要特殊处理的方向矢量"</strong>：<strong>切线能直接用顶点矩阵变换</strong>（因为它由两个顶点相减得来），<strong>法线不行</strong>——非统一缩放后法线会歪掉，光照就错。</li>
+<li>🔥 <strong>法线变换用"逆转置矩阵" <code>(M⁻¹)ᵀ</code></strong>。推导的起点是<strong>"变换后切线与法线仍然垂直"（T·N = 0）</strong>。</li>
+<li><strong>三种情况可以省计算</strong>：<strong>纯旋转 → 直接用 M</strong>（正交矩阵逆=转置）；<strong>旋转 + 统一缩放 → 用 (1/k)·M</strong>；<strong>含非统一缩放 → 老实求逆再转置</strong>。</li>
+<li><strong>内置矩阵一张表</strong>：<code>UNITY_MATRIX_MVP / MV / V / P / VP</code>、<code>_Object2World / _World2Object</code>、<code>UNITY_MATRIX_T_MV</code>（转置）、<code>UNITY_MATRIX_IT_MV</code>（逆转置，专门给法线用）。</li>
+<li><strong><code>mul(A, v)</code> ≠ <code>mul(v, A)</code></strong>：后者相当于偷偷做了一次转置，所以"交换参数位置"经常用来省掉 <code>transpose()</code>。</li>
+<li><strong>摄像机/屏幕参数</strong>：<code>_WorldSpaceCameraPos</code>、<code>_ProjectionParams</code>（Near/Far）、<code>_ScreenParams</code>（宽高）、<code>_ZBufferParams</code>（线性化深度）、<code>unity_OrthoParams</code>（判断正交/透视）。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_13.html" rel="noopener noreferrer">上一篇：从投影到屏幕空间</a>　·　<a href="posts-draft_unity_shader_15.html" rel="noopener noreferrer">下一篇：坐标系答疑与数学练习题</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_15.html">‹ <!-- -->Unity Shader 入门精要 · 15｜坐标系答疑与数学练习题</a><a href="posts-draft_unity_shader_13.html">Unity Shader 入门精要 · 13｜从投影到屏幕空间<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

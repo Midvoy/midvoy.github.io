@@ -1,0 +1,350 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 81｜Standard Shader 的渲染模式与场景照明 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_81"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 81｜Standard Shader 的渲染模式与场景照明</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 81 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>18.2.2 还剩三段（二级贴图、渲染模式、属性剪裁），然后进 18.3 的"综合场景"。</p>
+<hr>
+<h2>一、Secondary Maps：二级贴图</h2>
+<blockquote>
+<p>分的下面还有一个 <strong><code>Secondary Maps</code></strong> 的属性部分，<strong>这个部分的属性是用来定义额外的细节信息</strong>，这些细节<strong>通常会直接绘制在 <code>Main Maps</code> 的上面</strong>，来为材质<strong>提供更多的微表面或细节表现</strong>。</p>
+</blockquote>
+<p><strong>"Main Maps" vs "Secondary Maps" 的分工：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>Main Maps</code></th>
+<th><code>Secondary Maps</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>管什么</strong></td>
+<td><strong>材质的主体</strong>（<code>Albedo</code>、<code>Normal</code>、<code>Metallic</code>、<code>Smoothness</code>、<code>Occlusion</code>、<code>Emission</code>）</td>
+<td><strong>额外的细节</strong>（"第二套"<code>Albedo</code> / <code>Normal</code>）</td>
+</tr>
+<tr>
+<td><strong>平铺</strong></td>
+<td><strong>1 次</strong>（或"物体尺度"）</td>
+<td><strong>多次</strong>（"贴近看才有的细节"）</td>
+</tr>
+<tr>
+<td><strong>用途</strong></td>
+<td><strong>"远看"的外观</strong></td>
+<td><strong>"近看"的细节</strong>（皮肤毛孔、布料织纹、墙面颗粒）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>这是"LOD 思想"在"贴图"上的应用</strong>（第 16 章 16.5.2）：</p>
+<p><strong>"远看"用 <code>Main Maps</code>（低分辨率、低频），"近看"叠 <code>Secondary Maps</code>（高分辨率、高频）。</strong></p>
+<p><strong>为什么要分两套？</strong> <strong>因为"一套贴图"没法同时满足"远看"和"近看"：</strong><br>
+- <strong>只用 <code>Main Maps</code>（低分辨率）</strong> → <strong>"近看糊"</strong>；<br>
+- <strong>只用高分辨率</strong> → <strong>"远看有摩尔纹/闪烁"</strong>（第 71 段那个"mipmap 失效"）。</p>
+<p>📌 <strong>而"二级贴图的平铺" = "近看时的细节密度"</strong> —— <strong>调 Tiling 就能"控制细节粒度"。</strong></p>
+<p><strong>它还能配 <code>Detail Mask</code></strong> —— <strong>"只在某些区域叠细节"</strong>（比如"衣服的缝线处"才叠纹理）。<strong>这是"遮罩纹理"（第 26 段 7.4）在 PBR 里的应用。</strong></p>
+</blockquote>
+<hr>
+<h2>二、Render Mode 的 4 种，正好对应第 8 章的 4 种透明</h2>
+<blockquote>
+<p>除了上述属性，我们还可以为 <code>Standard Shader</code> 选择它使用的渲染模式，即材质面板上的 <strong><code>Render Mode</code></strong> 选项。<strong><code>Standard Shader</code> 支持 4 种渲染模式</strong>，分别是 <strong><code>Opaque</code>、<code>Cutout</code>、<code>Fade</code> 和 <code>Transparent</code>。</strong></p>
+</blockquote>
+<p><strong>我做成一张对照表（和"第 8 章的透明"对应）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>Standard 的 Render Mode</th>
+<th>第 8 章对应的</th>
+<th>渲染队列</th>
+<th>关键参数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Opaque</code></strong></td>
+<td><strong>不透明</strong></td>
+<td><strong><code>Geometry</code>（2000）</strong></td>
+<td>—</td>
+<td><strong>默认</strong>（最常见）</td>
+</tr>
+<tr>
+<td><strong><code>Cutout</code></strong></td>
+<td><strong>透明度测试（8.2）</strong></td>
+<td><strong><code>AlphaTest</code>（2450）</strong></td>
+<td><strong><code>Alpha Cutoff</code></strong>（<code>clip</code> 的阈值）</td>
+<td><strong>"要么全有、要么全无"</strong></td>
+</tr>
+<tr>
+<td><strong><code>Transparent</code></strong></td>
+<td><strong>透明度混合（8.3）</strong></td>
+<td><strong><code>Transparent</code>（3000）</strong></td>
+<td><strong><code>Albedo</code> 的 <code>A</code> 通道</strong></td>
+<td><strong>"保留反射"</strong></td>
+</tr>
+<tr>
+<td><strong><code>Fade</code></strong></td>
+<td><strong>透明度混合的"变体"</strong></td>
+<td><strong><code>Transparent</code>（3000）</strong></td>
+<td><strong>同上</strong></td>
+<td><strong>"整体淡出"</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>书里对 <code>Cutout</code> 的说明：</strong></p>
+<blockquote>
+<p>而在 <code>Cutout</code> 渲染模式下，<strong><code>Albedo</code> 属性中纹理的 <code>A</code> 通道会成为一个掩码纹理</strong>，而它的子属性 <strong><code>Alpha Cutoff</code> 则是透明度测试时使用的阈值。</strong></p>
+<p>📌 <strong>"<code>A</code> 通道是掩码、<code>Alpha Cutoff</code> 是阈值"</strong> —— <strong>这就是第 27 段（8.2）那个 <code>clip(texColor.a - _Cutoff)</code> 的"参数化"。</strong></p>
+<p><strong><code>Cutout</code> 的"代价"就是第 70 段讲的"破 HSR/early-z"</strong> —— <strong>因为它 <code>clip</code></strong>。<strong>所以"<code>Cutout</code> 比 <code>Opaque</code> 贵"，而且"在 TBDR 上更明显"。</strong></p>
+</blockquote>
+<hr>
+<h2>三、<code>Transparent</code> vs <code>Fade</code>：为什么"玻璃"要保留倒影</h2>
+<p><strong>书里这段说得非常准，值得逐字读：</strong></p>
+<blockquote>
+<p><strong><code>Fade</code> 模式和 <code>Transparent</code> 模式是类似的</strong>，不同的是，<strong>在 <code>Transparent</code> 模式下，当材质的透明值不断降低时，它的反射仍然能被保留</strong>，而<strong>在 <code>Fade</code> 模式下，该材质的所有渲染效果都会逐渐从屏幕上淡出。</strong></p>
+</blockquote>
+<p><strong>翻译成"人话"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>调低 alpha 时，什么变了</th>
+<th>什么没变</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Transparent</code></strong></td>
+<td><strong>"漫反射 + 高光"变透明</strong></td>
+<td><strong>"反射（环境/镜面）"仍然是满的</strong></td>
+</tr>
+<tr>
+<td><strong><code>Fade</code></strong></td>
+<td><strong>所有东西（包括反射）一起淡出</strong></td>
+<td>——</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么？</strong> 因为<strong>两者的"alpha 作用范围"不同：</strong></p>
+<pre><code>// Transparent（简化）
+color.rgb = diffuse * albedo + specular;          // 这两个受 alpha 影响
+color.rgb += indirectSpecular;                     // 反射"单独加"，不受 alpha 影响
+color.a = albedo.a;
+
+// Fade（简化）
+color.rgb = (diffuse * albedo + specular + indirectSpecular);  // 全部
+color.a = albedo.a;                                 // 最后统一乘 alpha
+</code></pre>
+<blockquote>
+<p>🎯🔥 <strong>这个差异决定了"什么时候用哪个"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>你想要</th>
+<th>用</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>玻璃</strong></td>
+<td><strong><code>Transparent</code></strong></td>
+<td><strong>"玻璃变透明了，但倒影还在"</strong>（真实玻璃就是这样）</td>
+</tr>
+<tr>
+<td><strong>幽灵/鬼魂</strong></td>
+<td><strong><code>Fade</code></strong></td>
+<td><strong>"整体变淡、连倒影都没有"</strong>（要"飘走"的感觉）</td>
+</tr>
+<tr>
+<td><strong>消散（Dissolve）</strong></td>
+<td><strong><code>Cutout</code></strong></td>
+<td><strong>"挖洞"</strong>（要"烧掉"的感觉）</td>
+</tr>
+<tr>
+<td><strong>普通物体</strong></td>
+<td><strong><code>Opaque</code></strong></td>
+<td><strong>最快</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>"玻璃用 <code>Transparent</code>"这条，能解释一个"常见困惑"：</strong> <strong>"为什么我的玻璃'变透明'之后'倒影还在'？"</strong> —— <strong>因为"玻璃的'实体'是透明的，但'表面反射'是真实的"</strong>（真实玻璃"越透明，倒影越明显"，因为"没有漫反射遮挡"）。</p>
+<p><strong>而"幽灵用 <code>Fade</code>"</strong> —— <strong>因为"幽灵'不该有倒影'"</strong>（它"不是实体"）。</p>
+<p>🎯 <strong>所以"<code>Transparent</code> vs <code>Fade</code>"的选择，本质是"这个物体'有没有实体感'"</strong> —— <strong>有实体（玻璃/水）→ <code>Transparent</code>；没实体（幽灵/全息）→ <code>Fade</code>。</strong></p>
+</blockquote>
+<hr>
+<h2>四、"不用担心没用到的属性"：属性剪裁与 keyword 变体</h2>
+<blockquote>
+<p>需要注意的是，<strong>尽管 <code>Standard Shader</code> 的材质面板有许多可供调节的属性，但我们不用担心由于没有使用一些属性而对性能有所影响。</strong> <strong>Unity 在背后已经进行了高度优化，在我们生成可执行程序时，Unity 会检查哪些属性没有被使用到，同时也会针对目标平台进行相应的优化。</strong></p>
+<p>🎯🔥 <strong>这句话是"安慰"，但它的"机制"值得讲清 —— 因为它和第 75 段那个"没用到的变量不生成"是同一套：</strong></p>
+<p><strong>Unity 用"shader 变体（keyword）"来实现"属性剪裁"：</strong><br>
+- <strong>没连 <code>_NormalMap</code></strong> → <strong>不定义 <code>_NORMALMAP</code></strong> → <strong><code>tex2D(_NormalMap, ...)</code> 那一行"根本不存在"</strong>；<br>
+- <strong>没连 <code>_MetallicGlossMap</code></strong> → <strong>不定义 <code>_METALLICGLOSSMAP</code></strong> → <strong>不采样</strong>；<br>
+- <strong>没连 <code>_OcclusionMap</code></strong> → <strong>不定义 <code>_OCCLUSIONMAP</code></strong> → <strong>不采样</strong>；<br>
+- <strong>没连 <code>_EmissionMap</code></strong> → <strong>不定义 <code>_EMISSION</code></strong> → <strong>不加自发光</strong>；<br>
+- <strong>没连 <code>_DetailMask</code></strong> → <strong>不定义 <code>_DETAIL_MULX2</code></strong> → <strong>不叠细节</strong>。</p>
+<p><strong>所以"没连贴图 = 那段代码不存在 = 零开销"。</strong></p>
+<p>📌 <strong>但这带来一个"副作用"（第 71、79 段都提过）：</strong> <strong>"每个 optional 贴图都对应一个 keyword" → "keyword 组合 = 变体爆炸"</strong>。</p>
+<p><strong>"<code>Standard</code> 有多少变体？"</strong> <strong><code>_NORMALMAP</code>（2）× <code>_METALLICGLOSSMAP</code>（2）× <code>_OCCLUSIONMAP</code>（2）× <code>_EMISSION</code>（2）× <code>_DETAIL_MULX2</code>（2）× <code>_ALPHATEST_ON</code>（2）× <code>_ALPHABLEND_ON</code>（2）× <code>SHADOWS_SCREEN</code>（2）× <code>LIGHTMAP_ON</code>（2）× <code>DYNAMICLIGHTMAP_ON</code>（2）× ...</strong> —— <strong>理论上是"几百上千个"。</strong></p>
+<p>🎯 <strong>而"Unity 的变体剪裁（<code>Shader Stripping</code>）就是'事后砍掉没用的'"</strong> —— <strong>"你的项目里没人用 <code>_DetailMask</code>？那把 <code>_DETAIL</code> 的变体全砍了。"</strong></p>
+<p><strong>这解释了"为什么'打包时间'那么长、'包体'那么大"</strong> —— <strong>因为"变体太多"。</strong> <strong>也解释了"为什么'换个贴图'会让'编译变慢'"</strong> —— <strong>因为"要多编一套变体"。</strong></p>
+<p>📌 <strong>实用：</strong> <strong>"项目上线前，一定要跑'变体剪裁'"</strong>（<code>Project Settings → Graphics → Shader Stripping</code>，或者用 <code>IPreprocessShaders</code> 写脚本）。<br>
+<strong>"一个中等的 Unity 项目，光 <code>Standard</code> 的变体就占几十 MB。"</strong></p>
+</blockquote>
+<hr>
+<h2>五、"PBR 不只是材质"：完整链路的五环</h2>
+<p><strong>18.2.2 最后一段，是本节最"重要"的提醒，我要重点讲：</strong></p>
+<blockquote>
+<p>从上面的内容可以看出，<strong>要想得到可信度更高的渲染结果，我们需要对不同材质使用合适的属性值，尤其是一些重要的属性值，例如 <code>Albedo</code>、<code>Metallic</code> 和 <code>Specular</code>。</strong></p>
+<p>当然，<strong>要想让整个场景的渲染结果令人满意，尤其包含了复杂光照的场景，仅仅有这些使用了 PBS 的材质是不够的，我们需要使用 Unity 提供的其他一些重要的技术</strong>，例如 <strong><code>HDR</code> 格式的 <code>Skybox</code>、全局光照、反射探针、光照探针、<code>HDR</code> 和屏幕后处理等。</strong></p>
+</blockquote>
+<p><strong>我把这"五环"列出来，它们各自解决"PBR 的一个缺失"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>解决什么</th>
+<th>我们前面在哪学过</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>HDR</code> 格式的 <code>Skybox</code></strong></td>
+<td><strong>"环境光"要有"高动态范围"</strong>（太阳可以比天空亮几百倍）</td>
+<td><strong>第 38 段（10.1 天空盒）</strong></td>
+</tr>
+<tr>
+<td><strong>全局光照（GI）</strong></td>
+<td><strong>"间接光"</strong>（墙反弹的光、地板的反光）</td>
+<td><strong>第 16 章 16.6.3（烘焙 lightmap）</strong></td>
+</tr>
+<tr>
+<td><strong>反射探针（Reflection Probe）</strong></td>
+<td><strong>"局部反射"</strong>（Cubemap 的"场景化"）</td>
+<td><strong>第 38 段（10.1 Cubemap）</strong></td>
+</tr>
+<tr>
+<td><strong>光照探针（Light Probe）</strong></td>
+<td><strong>"动态物体的间接光"</strong>（角色在场景里"被环境照亮"）</td>
+<td><strong>第 16 章 16.6.3</strong></td>
+</tr>
+<tr>
+<td><strong><code>HDR</code> + 屏幕后处理</strong></td>
+<td><strong>"让 HDR 显示在 LDR 屏幕上"</strong>（Bloom + 色调映射）</td>
+<td><strong>第 54 段（12.5 Bloom）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>"仅仅有 PBS 材质是不够的" —— 这句话是"PBR 的真相"。</strong></p>
+<p><strong>因为"PBR 材质"只解决"</strong>这个表面怎么反光<strong>"，但"</strong>它反的是什么光<strong>"取决于"环境"：</strong><br>
+- <strong>没有 HDR 天空盒</strong> → <strong>"环境光"是"纯色/低动态"</strong> → <strong>"反射一片死灰"</strong>；<br>
+- <strong>没有 GI</strong> → <strong>"阴影里死黑"</strong>（没有"墙反弹的光"）→ <strong>"像贴纸"</strong>；<br>
+- <strong>没有反射探针</strong> → <strong>"所有金属都反射'同一个天空盒'"</strong> → <strong>"室内金属反射室外天空"</strong>（穿帮）；<br>
+- <strong>没有光照探针</strong> → <strong>"角色比场景亮/暗"</strong> → <strong>"像刚贴上去的"</strong>；<br>
+- <strong>没有 Bloom + 色调映射</strong> → <strong>"高光一片死白"</strong>（没有"光晕"）→ <strong>"不像相机拍的"</strong>。</p>
+<p>📌 <strong>所以"PBR 迁移"的正确顺序是：</strong> <strong>先换环境（HDR 天空盒 + 探针 + GI），再换材质。</strong></p>
+<p><strong>反了的话（先换材质），你会觉得"PBR 也就这样"</strong> —— <strong>因为你"没有给它正确的光"。</strong></p>
+<p>🎯 <strong>这条也能解释"为什么'游戏截图'和'引擎截图'差那么多"</strong> —— <strong>因为"游戏里有完整的光照链路"，而"引擎里只开了材质预览"。</strong></p>
+<p><strong>"PBR 是'一整套'，不是'一个 Shader'。"</strong></p>
+</blockquote>
+<hr>
+<h2>六、18.3 Viking Village：PBR 时代的样板</h2>
+<blockquote>
+<p>在本章最后，我们将以一个<strong>更加复杂的、基于物理渲染的场景</strong>结束，该场景对应了本书资源中的 <strong><code>Scene_18_3</code></strong>。<strong>本场景使用的元素大多来源于 Unity 官方的示例项目 <code>Viking Village</code></strong>，读者<strong>可以下载完整的项目来更加深入地学习 Unity 中的 PBS。</strong></p>
+</blockquote>
+<p><strong>图 18.10</strong>（书页 352）并排两张，同一个"维京村庄"场景的<strong>不同光照条件</strong>（一张偏暖的黄昏、一张偏冷的阴天）。</p>
+<blockquote>
+<p>这张图展示了<strong>在不同光照条件下本例实现的效果</strong>。需要注意的是，<strong>读者需要在 <code>Edit → Project Settings → Player → Color Space</code> 中选择 <code>Linear</code> 才可以得到和图 18.9 中相同的效果</strong>，这是因为<strong>基于物理的渲染需要使用线性空间（详见 18.3.4 节）来进行相关计算。</strong></p>
+<p>🎯 <strong><code>Viking Village</code> 是 Unity 官方的"PBR 示例项目"</strong>（2015 年，免费）—— <strong>一个完整的、商业级的、用 Unity 5 PBR 做的场景。</strong></p>
+<p><strong>它的价值：</strong> <strong>"打开看"它的光照、探针、材质、后处理怎么配</strong> —— <strong>这比读十条"参数建议"有用。</strong></p>
+<p><strong>而它和第 72 段那个"<code>ShadowGun</code> 示例场景"是同一类"学习资源"</strong> —— <strong>"规则告诉你该做什么，示例告诉你做成什么样"。</strong></p>
+<p>📌 <strong>区别：</strong> <strong><code>ShadowGun</code> 是"移动端优化时代的样板"</strong>（2011，前向渲染 + 批处理），<strong><code>Viking Village</code> 是"PBR 时代的样板"</strong>（2015，HDR + GI + 探针）。<strong>两个时代的两份"标准答案"。</strong></p>
+<p><strong>而"不同光照条件"那两张图，正好演示了"PBR 的'环境敏感'"</strong> —— <strong>同一个场景，换成"黄昏"和"阴天"，"材质看起来"完全不同</strong>（金属反暖光、石头偏冷）。<strong>这是"经验模型做不到"的</strong>（经验模型的"高光"不随环境变）。</p>
+</blockquote>
+<hr>
+<h2>七、18.3.1 HDR Skybox 与 10.1 节的区别</h2>
+<blockquote>
+<p>我们首先需要为场景设置光照环境。在默认情况下，<strong>Unity 5 中一个新创建的场景会包含一个默认的 <code>Skybox</code>。</strong> 在本例中，我们<strong>使用一个自定义的 <code>Skybox</code> 来代替默认值。</strong> 做法是，打开 <strong><code>Window → Lighting</code></strong>，在 <strong><code>Scene</code> 标签页</strong>下把本例使用的 <strong><code>SunsetSkyboxHDR</code></strong> 拖曳到 <strong><code>Skybox</code></strong> 选项中，如图 18.11 所示。</p>
+<p>本例中的 <code>Skybox</code> 使用了<strong>一个 <code>HDR</code> 格式的 <code>Cubemap</code></strong>，<strong>这与我们之前在 10.1 节中制作 <code>Skybox</code> 时使用的纹理不同。</strong> 这需要解释 <strong><code>HDR</code>（<code>High Dynamic Range</code>）</strong>的相关知识，我们将在 <strong>18.4.3 节</strong>更加详细地介绍 <code>HDR</code> 的原理和应用。</p>
+</blockquote>
+<p><strong>"<code>HDR</code> Cubemap 和 10.1 节的 Cubemap 有什么不同？" —— 这是本节的关键问题，我提前回答（18.4.3 会细讲）：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>10.1 节的 Cubemap</strong></th>
+<th><strong><code>HDR</code> Cubemap</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>存储格式</strong></td>
+<td><strong><code>RGB8</code> / <code>RGBM</code></strong>（8 位）</td>
+<td><strong><code>RGB9e5</code> / <code>RGBE</code> / <code>EXR</code></strong>（浮点）</td>
+</tr>
+<tr>
+<td><strong>值域</strong></td>
+<td><strong><code>[0, 1]</code></strong>（"最亮 = 1"）</td>
+<td><strong><code>[0, 很大]</code></strong>（"太阳可以是 1000"）</td>
+</tr>
+<tr>
+<td><strong>太阳</strong></td>
+<td><strong>"白色（1.0）"</strong></td>
+<td><strong>"刺眼的白色（100+）"</strong></td>
+</tr>
+<tr>
+<td><strong>反射时</strong></td>
+<td><strong>"一片白"（看不出'刺眼'）</strong></td>
+<td><strong>"一片白 + Bloom 光晕"</strong>（像真的）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>"<code>HDR</code> 为什么必须？" —— 因为"真实世界的光照范围"远超 <code>[0,1]</code>：</strong><br>
+- <strong>太阳</strong>：<strong>约 <code>10⁵</code> lux</strong>；<br>
+- <strong>阴天</strong>：<strong>约 <code>10³</code> lux</strong>；<br>
+- <strong>室内</strong>：<strong>约 <code>10²</code> lux</strong>。</p>
+<p><strong>如果"用 <code>[0,1]</code> 存"，那"太阳"和"阴天"都是"1"</strong> → <strong>"分不出'刺眼'和'柔和'"</strong> → <strong>"所有东西都'暗暗的、平平和和的'。"</strong></p>
+<p><strong>而 <code>HDR</code>（浮点）能存"太阳 = 1000、阴天 = 1"</strong> → <strong>"反射太阳时'过曝 + Bloom'"</strong> → <strong>"眼睛被晃到"</strong> → <strong>"真实"。</strong></p>
+<p>📌 <strong>而"怎么存 <code>HDR</code>？" —— 三种：</strong><br>
+| 格式 | 位数 | 优点 | 缺点 |<br>
+|---|---|---|---|<br>
+| <strong><code>RGBM</code></strong> | <strong><code>8 + 8</code></strong>（RGB + 乘数） | <strong>移动端首选</strong>（小、兼容好） | <strong>暗部有断层</strong> |<br>
+| <strong><code>RGBE</code></strong> | <strong><code>8 + 8</code></strong>（共享指数） | 小 | 精度低 |<br>
+| <strong><code>EXR</code></strong> | <strong><code>16</code> 位/通道</strong> | <strong>精度最高</strong> | <strong>大 4 倍</strong>（桌面用） |</p>
+<p>🎯 <strong>"移动端用 <code>RGBM</code>、桌面用 <code>EXR</code>"</strong> —— <strong>这又是第 71 段那个"按平台选格式"的"HDR 版"。</strong></p>
+<p><strong>而"为什么 <code>RGBM</code> 暗部有断层"</strong> —— <strong>因为"乘数"是 8 位，<code>0.01 × 0.01</code> 会"精度丢失"</strong> → <strong>"暗部'一块一块'"</strong>。<strong>所以"暗部多的场景"（夜景）用 <code>RGBM</code> 会"看见色阶"。</strong></p>
+<p>📌 <strong>这就是"为什么'夜景'最难做"</strong> —— <strong>"HDR + 暗部"是"精度"的双重考验。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong><code>Secondary Maps</code> 是"LOD 思想在贴图上的应用"</strong>：<strong><code>Main Maps</code> 管"远看"（低频、1 次平铺）、<code>Secondary Maps</code> 管"近看"（高频、多次平铺）。</strong></li>
+<li>🎯 <strong>"为什么要两套？"—— "一套贴图没法同时满足远看和近看"</strong>：<strong>低分辨率近看糊、高分辨率远看有摩尔纹/闪烁</strong>（mipmap 失效）。</li>
+<li>📌 <strong>"二级贴图的平铺 = 近看时的细节密度"</strong>（调 Tiling 控粒度），<strong>还能配 <code>Detail Mask</code> 只在某些区域叠</strong>（遮罩纹理在 PBR 里的应用）。</li>
+<li>🎯🔥 <strong>4 种 <code>Render Mode</code> 正好对应第 8 章的 4 种透明</strong>：<strong><code>Opaque</code>（不透明，<code>Geometry</code> 2000）/ <code>Cutout</code>（透明度测试，<code>AlphaTest</code> 2450，<code>Alpha Cutoff</code> 是 <code>clip</code> 阈值）/ <code>Transparent</code>（透明度混合，3000，保留反射）/ <code>Fade</code>（混合变体，3000，整体淡出）。</strong></li>
+<li>📌 <strong><code>Cutout</code> 的代价就是第 70 段那个"破 HSR/early-z"</strong>（因为 <code>clip</code>）—— <strong>所以"<code>Cutout</code> 比 <code>Opaque</code> 贵"，TBDR 上更明显。</strong></li>
+<li>🎯🔥 <strong><code>Transparent</code> vs <code>Fade</code> 的差异（书里说得准）</strong>：<strong><code>Transparent</code> 只让"漫反射 + 高光"变透明，"反射"仍然满的</strong>；<strong><code>Fade</code> 让"所有东西（含反射）"一起淡出。</strong></li>
+<li>🎯 <strong>为什么？</strong> <strong><code>Transparent</code> 的 alpha 只乘在"漫反射 + 高光"上，"反射（<code>IndirectSpecular</code>）"是单独加的；<code>Fade</code> 是"最后统一乘 alpha"。</strong></li>
+<li>🎯 <strong>选择判据："这个物体有没有实体感"</strong>：<strong>玻璃/水（有实体）→ <code>Transparent</code></strong>（"透明了但倒影还在"，真实玻璃就是这样）；<strong>幽灵/全息（没实体）→ <code>Fade</code></strong>（"整体淡出、连倒影都没有"）；<strong>消散 → <code>Cutout</code></strong>（挖洞）；<strong>普通 → <code>Opaque</code></strong>（最快）。</li>
+<li>📌 <strong>"玻璃用 <code>Transparent</code>"能解释一个常见困惑</strong>：<strong>"为什么玻璃变透明后倒影还在？"—— 因为"玻璃的实体是透明的，但表面反射是真实的"</strong>（越透明，倒影越明显，因为"没有漫反射遮挡"）。</li>
+<li>🎯🔥 <strong>"不用担心没用到的属性"的机制 = "shader 变体（keyword）"</strong>：<strong>没连 <code>_NormalMap</code> → 不定义 <code>_NORMALMAP</code> → <code>tex2D</code> 那一行根本不存在。</strong> <strong>"没连贴图 = 那段代码不存在 = 零开销"。</strong></li>
+<li>📌 <strong>副作用是"变体爆炸"</strong>：<strong><code>_NORMALMAP</code> × <code>_METALLICGLOSSMAP</code> × <code>_OCCLUSIONMAP</code> × <code>_EMISSION</code> × <code>_DETAIL_MULX2</code> × <code>_ALPHATEST_ON</code> × <code>_ALPHABLEND_ON</code> × <code>SHADOWS_SCREEN</code> × <code>LIGHTMAP_ON</code> × <code>DYNAMICLIGHTMAP_ON</code> × ... = 几百上千个变体。</strong></li>
+<li>🎯 <strong>"变体剪裁（<code>Shader Stripping</code>）就是'事后砍掉没用的'"</strong> —— <strong>这解释了"为什么打包时间长、包体大、换贴图编译慢"</strong>（都要"多编一套变体"）。</li>
+<li>📌 <strong>实用：项目上线前一定要跑变体剪裁</strong>（<code>Project Settings → Graphics → Shader Stripping</code>，或 <code>IPreprocessShaders</code> 脚本）—— <strong>"一个中等项目，光 <code>Standard</code> 的变体就占几十 MB"。</strong></li>
+<li>🎯🔥 <strong>18.2.2 最后那句"仅仅有 PBS 材质是不够的"是"PBR 的真相"</strong> —— <strong>PBR 材质只解决"这个表面怎么反光"，"它反的是什么光"取决于"环境"。</strong></li>
+<li>🎯 <strong>"五环"各解决一个缺失</strong>：<strong><code>HDR</code> 天空盒（高动态范围环境光）</strong>、<strong>GI（间接光/墙反弹）</strong>、<strong>反射探针（局部反射）</strong>、<strong>光照探针（动态物体的间接光）</strong>、<strong><code>HDR</code> + 屏幕后处理（Bloom + 色调映射，让 HDR 显示在 LDR 屏上）。</strong></li>
+<li>📌 <strong>"没有它们会怎样"</strong>：<strong>没 HDR 天空盒 → 反射一片死灰</strong>；<strong>没 GI → 阴影死黑、像贴纸</strong>；<strong>没反射探针 → 室内金属反射室外天空（穿帮）</strong>；<strong>没光照探针 → 角色比场景亮/暗（像刚贴上去）</strong>；<strong>没 Bloom + 色调映射 → 高光死白（不像相机拍的）。</strong></li>
+<li>🎯 <strong>所以"PBR 迁移"的正确顺序是：先换环境（HDR 天空盒 + 探针 + GI），再换材质</strong> —— <strong>反了会觉得"PBR 也就这样"</strong>（因为你没给它正确的光）。</li>
+<li>📌 <strong>"PBR 是'一整套'，不是'一个 Shader'"</strong> —— 这也解释了"游戏截图和引擎截图差那么多"（游戏有完整光照链路，引擎只开材质预览）。</li>
+<li>🎯 <strong><code>Viking Village</code> 是 Unity 官方的"PBR 示例项目"</strong>（2015，免费）—— <strong>一个完整的商业级场景，"打开看"它的光照/探针/材质/后处理怎么配，比读十条参数建议有用。</strong></li>
+<li>📌 <strong>它和第 72 段的 <code>ShadowGun</code> 是同一类"学习资源"（两个时代的"标准答案"）</strong>：<strong><code>ShadowGun</code> 是"移动端优化时代的样板"（前向 + 批处理），<code>Viking Village</code> 是"PBR 时代的样板"（HDR + GI + 探针）。</strong></li>
+<li>🎯 <strong>"不同光照条件"那两张图，正好演示"PBR 的环境敏感"</strong> —— <strong>同一个场景换"黄昏/阴天"，材质看起来完全不同</strong>（金属反暖光、石头偏冷）—— <strong>这是"经验模型做不到"的</strong>（经验模型的高光不随环境变）。</li>
+<li>🎯🔥 <strong><code>HDR</code> Cubemap vs 10.1 节的 Cubemap 的区别</strong>：<strong><code>RGB8</code>/<code>RGBM</code>（8 位、<code>[0,1]</code>）vs <code>RGB9e5</code>/<code>RGBE</code>/<code>EXR</code>（浮点、<code>[0, 很大]</code>）。</strong></li>
+<li>📌 <strong>"为什么必须 HDR"—— 真实世界光照范围远超 <code>[0,1]</code></strong>：<strong>太阳 <code>10⁵</code> lux、阴天 <code>10³</code>、室内 <code>10²</code></strong>；<strong>用 <code>[0,1]</code> 存，"太阳"和"阴天"都是 1 → 分不出"刺眼"和"柔和" → 所有东西都"暗暗的、平平和和的"。</strong></li>
+<li>🎯 <strong>而 <code>HDR</code> 能存"太阳 = 1000、阴天 = 1" → 反射太阳时"过曝 + Bloom" → "眼睛被晃到" → 真实。</strong></li>
+<li>📌 <strong>三种 HDR 格式</strong>：<strong><code>RGBM</code>（8+8，移动端首选，小但暗部有断层）</strong>、<strong><code>RGBE</code>（8+8，共享指数，小但精度低）</strong>、<strong><code>EXR</code>（16 位/通道，精度最高但大 4 倍，桌面用）。</strong></li>
+<li>🎯 <strong>"移动端 <code>RGBM</code>、桌面 <code>EXR</code>"又是"按平台选格式"的 HDR 版</strong>；<strong>而"暗部有断层"是因为"乘数是 8 位，<code>0.01 × 0.01</code> 精度丢失"</strong> → <strong>"夜景能看见色阶"。</strong></li>
+<li>📌 <strong>"这就是为什么'夜景'最难做"</strong> —— <strong>"HDR + 暗部"是"精度"的双重考验。</strong></li>
+<li><strong>下一段（18.3.2 / 18.3.3 / 18.3.4 + 18.4 扩展阅读 + 第 18 章回望）预告</strong>：<strong>光照探针/反射探针怎么摆、<code>HDR</code> 与色调映射的完整数学（<code>sRGB</code> ↔ <code>Linear</code>、<code>ACES</code>/<code>Neutral</code> 曲线）、以及"PBR 的经典参考资料"（Frostbite 的 PBR 白皮书、Unreal 的 PBR 文档、Google Filament 的文档）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_80.html" rel="noopener noreferrer">上一篇：配置标准材质与线性颜色空间</a>　·　<a href="posts-draft_unity_shader_82.html" rel="noopener noreferrer">下一篇：环境光、全局光照与三种烘焙模式</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_82.html">‹ <!-- -->Unity Shader 入门精要 · 82｜环境光、全局光照与三种烘焙模式</a><a href="posts-draft_unity_shader_80.html">Unity Shader 入门精要 · 80｜配置标准材质与线性颜色空间<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

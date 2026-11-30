@@ -1,0 +1,209 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 29｜透明度混合与深度写入 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_29"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 29｜透明度混合与深度写入</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 29 段 · 原书第 8 章《透明效果》</p>
+<h2>8.4 透明度混合</h2>
+<blockquote>
+<p>从图 8.6 和图 8.7 可以看出，<strong>透明度测试得到的透明效果很"极端"——要么完全透明，要么完全不透明，它的效果往往像在一个不透明物体上挖了一个空洞。</strong><br>
+<strong>而且，得到的透明效果在边缘处往往参差不齐，有锯齿，这是因为在边界处纹理的透明度的变化精度问题。</strong><br>
+<strong>为了得到更加柔滑的透明效果，就可以使用透明度混合。</strong></p>
+<p><strong>透明度混合的实现要比透明度测试复杂一些</strong>，这是因为<strong>我们在处理透明度测试时，实际上跟对待普通的不透明物体几乎是一样的，只是在片元着色器中增加了对透明度判断并裁剪片元的代码。</strong><br>
+<strong>而想要实现透明度混合就没有这么简单了。</strong></p>
+</blockquote>
+<p><strong>Blend 命令（这就是"半透明"的开关）</strong></p>
+<blockquote>
+<p><strong>为了进行混合，我们需要使用 Unity 提供的混合命令——Blend。</strong><br>
+<strong>Blend 是 Unity 提供的设置混合模式的命令。想要实现半透明的效果就需要把当前自身的颜色和已经存在于颜色缓冲中的颜色值进行混合，混合时使用的函数就是由该指令决定的。</strong></p>
+</blockquote>
+<p><strong>表 8.2 ShaderLab 的 Blend 命令</strong></p>
+<table>
+<thead>
+<tr>
+<th>语义</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Blend Off</strong></td>
+<td><strong>关闭混合</strong></td>
+</tr>
+<tr>
+<td><strong>Blend SrcFactor DstFactor</strong></td>
+<td><strong>开启混合，并设置混合因子。源颜色（该片元产生的颜色）会乘以 SrcFactor，而目标颜色（已经存在于颜色缓存的颜色）会乘以 DstFactor，然后把两者相加后再存入颜色缓冲中</strong></td>
+</tr>
+<tr>
+<td><strong>Blend SrcFactor DstFactor, SrcFactorA DstFactorA</strong></td>
+<td>和上面几乎一样，只是使用不同的因子来混合透明通道</td>
+</tr>
+<tr>
+<td><strong>BlendOp BlendOperation</strong></td>
+<td>并非是把源颜色和目标颜色简单相加后混合，而是使用 BlendOperation 对它们进行其他操作</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>在本节里，我们会使用第二种语义，即 Blend SrcFactor DstFactor 来进行混合。</strong><br>
+<strong>需要注意的是，这个命令在设置混合因子的同时也开启了混合模式。</strong><br>
+<strong>这是因为，只有开启了混合之后，设置片元的透明通道才有意义，而 Unity 在我们使用 Blend 命令的时候就自动帮我们打开了。</strong></p>
+</blockquote>
+<p>🔥 <strong>然后是那句我特别想标出来的"初学者最常见问题"：</strong></p>
+<blockquote>
+<p><strong>很多初学者总是抱怨为什么自己的模型没有任何透明效果，这往往是因为他们没有在 Pass 中使用 Blend 命令，一方面是没有设置混合因子，但更重要的是，根本没有打开混合模式。</strong></p>
+</blockquote>
+<p>（<strong>你没有看错——这就是第 3 段我提醒过的那个坑，作者在这里又点了一次名</strong>：<strong>"我设了 alpha 怎么还是不透？"→ 你根本没开 Blend。</strong>）</p>
+<p><strong>具体的混合因子：</strong></p>
+<blockquote>
+<p><strong>我们会把源颜色的混合因子 SrcFactor 设为 SrcAlpha，而目标颜色的混合因子 DstFactor 设为 OneMinusSrcAlpha。</strong><br>
+<strong>这意味着，经过混合后新的颜色是：</strong></p>
+</blockquote>
+<pre><code>DstColor_new = SrcAlpha × SrcColor + (1 - SrcAlpha) × DstColor_old
+</code></pre>
+<p>🎯 <strong>这个公式请务必理解，它就是"半透明"的全部数学</strong>：</p>
+<ul>
+<li><strong>要画的东西</strong>（源颜色 <code>SrcColor</code>）× <strong>它的不透明度</strong> <code>SrcAlpha</code></li>
+<li><strong>+ 屏幕后面已有的颜色</strong>（目标颜色 <code>DstColor_old</code>）× <strong><code>1 - SrcAlpha</code></strong>（"能透过去多少"）</li>
+<li><strong>两者加权平均</strong> → <strong>alpha = 1 时全是自己（不透明），alpha = 0 时全是背景（全透明），中间就是半透明</strong></li>
+</ul>
+<p>（💡 <strong>注意这个"顺序依赖"</strong>：<code>DstColor_old</code> 是<strong>已经画在缓冲里的东西</strong>——所以<strong>必须先画背后、再画前面</strong>，这就是上一段"从远到近"排序的数学原因。<strong>换顺序，公式里 <code>old</code> 和 <code>Src</code> 就颠倒了，结果当然错。</strong>）</p>
+<h3>实践</h3>
+<blockquote>
+<p>准备：<strong>Scene_8_4</strong>；<strong>AlphaBlendMat</strong>；<strong>Chapter8-AlphaBlend</strong>；立方体 + 平面。<br>
+<strong>直接把 8.3 节的 Chapter8-AlphaTest 代码全部粘贴进去，我们只需要在这个基础上进行一些修改即可。</strong></p>
+</blockquote>
+<p><strong>（1）属性：<code>_Cutoff</code> 换成 <code>_AlphaScale</code></strong></p>
+<pre><code class="language-hlsl">Properties {
+    _Color ("Main Tint", Color) = (1,1,1,1)
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _AlphaScale ("Alpha Scale", Range(0, 1)) = 1
+}
+</code></pre>
+<blockquote>
+<p><strong>我们使用一个新的属性 _AlphaScale 来替代原先的 _Cutoff 属性。_AlphaScale 用于在透明纹理的基础上控制整体的透明度。</strong><br>
+相应的，我们也需要在 Pass 中修改和属性对应的变量：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 _Color;
+sampler2D _MainTex;
+float4 _MainTex_ST;
+fixed _AlphaScale;
+</code></pre>
+<p><strong>（2）标签：换成 Transparent 三件套</strong></p>
+<pre><code class="language-hlsl">SubShader {
+    Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
+</code></pre>
+<blockquote>
+<p><strong>我们在这一章开头已经知道在 Unity 中透明度混合使用的渲染队列名为 Transparent 的队列，因此我们需要把 Queue 标签设置为 Transparent。</strong><br>
+<strong>RenderType 标签可以让 Unity 把这个 Shader 归入到提前定义的组（这里就是 Transparent 组）中…通常被用于着色器替换功能。</strong><br>
+<strong>我们还要把 IgnoreProjector 设置为 True…通常，使用了透明度混合的 Shader 都应该在 SubShader 中设置这 3 个标签。</strong></p>
+</blockquote>
+<p><strong>（3）Pass：<code>ZWrite Off</code> + <code>Blend</code></strong></p>
+<pre><code class="language-hlsl">Pass {
+    Tags { "LightMode"="ForwardBase" }
+
+    ZWrite Off
+    Blend SrcAlpha OneMinusSrcAlpha
+</code></pre>
+<blockquote>
+<p><strong>Pass 的标签仍和之前一样，即把 LightMode 设为 ForwardBase，这是为了让 Unity 能够按前向渲染路径的方式为我们正确提供各个光照变量。</strong><br>
+<strong>除此之外，我们还把该 Pass 的深度写入（ZWrite）设置为关闭状态（Off），我们在之前已经讲过为什么要这样做了。这是非常重要的。</strong><br>
+<strong>然后，我们开启并设置了该 Pass 的混合模式。如在本节开头所讲的，我们将源颜色（该片元着色器产生的颜色）的混合因子设为 SrcAlpha，把目标颜色（已经存在于颜色缓冲中的颜色）的混合因子设为 OneMinusSrcAlpha，以得到合适的半透明效果。</strong></p>
+</blockquote>
+<p><strong>（4）片元着色器：去掉 <code>clip</code>，加上 alpha 输出</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+
+    fixed4 texColor = tex2D(_MainTex, i.uv);
+
+    fixed3 albedo = texColor.rgb * _Color.rgb;
+
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+    fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(worldNormal, worldLightDir));
+
+    return fixed4(ambient + diffuse, texColor.a * _AlphaScale);
+}
+</code></pre>
+<blockquote>
+<p><strong>上述代码和 8.3 节中的几乎完全一样，只是移除了透明度测试的代码，并设置了该片元着色器返回值中的透明通道，它是纹理像素的透明通道和材质参数 _AlphaScale 的乘积。</strong><br>
+<strong>正如本节一开始所说的，只有使用 Blend 命令打开混合后，我们在这里设置透明通道才有意义，否则，这些透明度并不会对片元的透明效果有任何影响。</strong></p>
+</blockquote>
+<p><strong>（5）Fallback</strong></p>
+<pre><code class="language-hlsl">Fallback "Transparent/VertexLit"
+</code></pre>
+<blockquote>
+<p>我们可以调节材质面板上的 Alpha Scale 参数，以控制整体透明度（图 8.9：<strong>0.8 / 0.5 / 0.2</strong>）。</p>
+</blockquote>
+<h3>但"排序错误"跑不掉（图 8.10）</h3>
+<blockquote>
+<p>我们在 8.1 节中详细解释了<strong>由于关闭深度写入带来的各种问题。当模型本身有复杂的遮挡关系或是包含了复杂的非凸网格的时候，就会有各种各样因为排序错误而产生的错误的透明效果。</strong><br>
+图 8.10 给出了使用上面的 Unity Shader 渲染 <strong>Knot 模型</strong>时得到的效果。</p>
+<p><strong>这都是由于我们关闭了深度写入造成的，因为这样我们就无法对模型进行像素级别的深度排序。</strong><br>
+<strong>在 8.1 节中我们提到了一种解决方法是分割网格，从而可以得到一个"质量优等"的网格。但是很多情况下这往往是不切实际的。</strong><br>
+<strong>这时，我们可以想办法重新利用深度写入，让模型可以像半透明物体一样进行淡入淡出。这就是我们下面要讲的内容。</strong></p>
+</blockquote>
+<p>（<strong>图 8.10 那个打结的 Knot 模型</strong>，你会看到<strong>前后穿插的地方明显糊在一起</strong>——因为<strong>一个物体只能整体排序，物体内部的前后关系被丢掉了</strong>。）</p>
+<hr>
+<h2>8.5 开启深度写入的半透明效果</h2>
+<blockquote>
+<p>在 8.4 节最后，我们给出了一种由于关闭深度写入而造成的错误排序的情况。<strong>一种解决方法是使用两个 Pass 来渲染模型：</strong><br>
+<strong>第一个 Pass 开启深度写入，但不输出颜色，它的目的仅仅是为了把该模型的深度值写入深度缓冲中；</strong><br>
+<strong>第二个 Pass 进行正常的透明度混合，由于上一个 Pass 已经得到了逐像素的正确的深度信息，该 Pass 就可以按照像素级别的深度排序结果进行透明渲染。</strong><br>
+<strong>但这样方法的缺点在于，多使用一个 Pass 会对性能造成一定的影响。</strong></p>
+</blockquote>
+<p><strong>效果（图 8.11）：</strong></p>
+<blockquote>
+<p>可以看出，<strong>使用这种方法，我们仍然可以实现模型与它后面的背景混合的效果，但模型内部之间不会有任何真正的半透明效果。</strong></p>
+</blockquote>
+<p>（🎯 <strong>这句话要理解透</strong>：<strong>它能保证"这个半透明模型 vs 它背后的其他东西"混合正确</strong>，因为深度信息有了；<strong>但模型自己内部（比如瓶子前后两面）还是不会互相透明</strong>——因为第一个 Pass 已经把"最近的那层深度"写死了，后面的都被剔掉了。<strong>所以它更像"整体的透明壳子"，而不是"真的玻璃"。</strong>）</p>
+<h3>实践</h3>
+<blockquote>
+<p>准备：<strong>Scene_8_5</strong>；<strong>AlphaBlendZWriteMat</strong>；<strong>Chapter8-AlphaBlendZWrite</strong>；立方体 + 平面。<br>
+<strong>本节使用的代码和 8.4 节使用的 Chapter8-AlphaBlend 几乎完全一样</strong>，我们只需要<strong>在原来使用的 Pass 前面再增加一个新的 Pass 即可</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "Unity Shader Book/Chapter8-Alpha Blending ZWrite" {
+    Properties {
+        _Color ("Main Tint", Color) = (1,1,1,1)
+        _MainTex ("Main Tex", 2D) = "white" {}
+        _AlphaScale ("Alpha Scale", Range(0, 1)) = 1
+    }
+    SubShader {
+        Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
+
+        // Extra pass that renders to depth buffer only
+        Pass {
+            ZWrite On
+            ColorMask 0
+        }
+
+        Pass {
+            // 和 8.4 节同样的代码
+        }
+    }
+    Fallback "Diffuse"
+}
+</code></pre>
+<blockquote>
+<p><strong>这个新添加的 Pass 的目的仅仅是为了把模型的深度信息写入深度缓冲中，从而剔除模型中被自身遮挡的片元。</strong><br>
+<strong>因此，Pass 的第一行开启了深度写入。在第二行，我们使用了一个新的渲染命令——ColorMask。</strong><br>
+<strong>在 ShaderLab 中，ColorMask 用于设置颜色通道的写掩码（write mask）。</strong> 它的语义如下：</p>
+</blockquote>
+<pre><code>ColorMask RGB | A | 0 | 其他任何 R、G、B、A 的组合
+</code></pre>
+<blockquote>
+<p><strong>当 ColorMask 设为 0 时，意味着该 Pass 不写入任何颜色通道，即不会输出任何颜色。这正是我们需要的——该 Pass 只需写入深度缓存即可。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个"只有深度、没有颜色"的 Pass 是个很聪明的技巧</strong>：<br>
+- <strong>它先"体检"一遍模型</strong>，把所有<strong>被自己挡住</strong>的片元<strong>在深度上"占位"</strong>；<br>
+- <strong>第二个 Pass 再正常混合</strong>时，<strong>被自己挡住的片元就自然被深度测试剔掉</strong>；<br>
+- <strong>代价</strong>：<strong>多跑一遍几何</strong>（一个 Pass 的开销），<strong>而且内部真的没有半透明层次</strong>。</p>
+<p>📌 <strong>什么时候用</strong>：<strong>需要"整块半透明 + 不漏背后的东西"时</strong>（比如人物残影、整体淡出的道具、玻璃罩）。<strong>需要真实玻璃层次时，别用它。</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>Alpha Test 是"挖洞"，Alpha Blend 才是"真半透明"</strong>；后者边缘柔和，前者边缘有锯齿。</li>
+<li>🔥 <strong><code>Blend SrcAlpha OneMinusSrcAlpha</code> = 半透明的全部数学</strong>：<code>结果 = 自己的颜色×α + 背后的颜色×(1-α)</code>。</li>
+<li>⚠️ <strong>没有 <code>Blend</code> 命令，alpha 通道写得再对也不透</strong>（初学者 90% 的"透明无效"都栽在这）。</li>
+<li><strong>透明三件套</strong>：<strong><code>Queue=Transparent</code> + <code>ZWrite Off</code> + <code>Blend SrcAlpha OneMinusSrcAlpha</code></strong>，<strong>片元最后返回 <code>fixed4(color, texColor.a * _AlphaScale)</code></strong>。</li>
+<li><strong>排序错误依然存在</strong>（Knot 模型图 8.10 就是），<strong>根源是关掉了深度写入</strong>。</li>
+<li>🎯 <strong>"开深度写入的半透明" = 两个 Pass</strong>：<strong>① <code>ZWrite On</code> + <code>ColorMask 0</code>（只写深度不写颜色）</strong>；<strong>② 正常混合</strong>。<strong>能让模型与背景正确混合，但模型内部没有真实半透明层次，而且多一次 Pass 开销</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_28.html" rel="noopener noreferrer">上一篇：透明度测试：Alpha Test</a>　·　<a href="posts-draft_unity_shader_30.html" rel="noopener noreferrer">下一篇：ShaderLab 混合命令与双面渲染</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_30.html">‹ <!-- -->Unity Shader 入门精要 · 30｜ShaderLab 混合命令与双面渲染</a><a href="posts-draft_unity_shader_28.html">Unity Shader 入门精要 · 28｜透明度测试：Alpha Test<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,162 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 04｜OpenGL、DirectX、着色语言与 Draw Call · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_04"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 04｜OpenGL、DirectX、着色语言与 Draw Call</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 4 段 · 原书第 2 章《渲染流水线》</p>
+<h2>2.4.1 OpenGL / DirectX 是什么？</h2>
+<p><strong>它们不是语言，也不是软件，而是"图形 API"（应用程序接口）。</strong></p>
+<p>作者打了一个很准的比方：</p>
+<blockquote>
+<p><strong>显卡驱动 = 显卡的操作系统。</strong></p>
+</blockquote>
+<ul>
+<li>你（应用程序）<strong>不可能直接跟 GPU 讲话</strong>（要跟各种寄存器、显存地址打交道，太底层了）；</li>
+<li>所以你调用 <strong>OpenGL / DirectX</strong> → 它们转给<strong>显卡驱动</strong> → 驱动翻译成 GPU 能懂的机器码 → GPU 执行。</li>
+</ul>
+<p>关系链是这样的：</p>
+<pre><code>CPU → 你的程序 → OpenGL/DirectX → 显卡驱动 → GPU（+ 显存）
+</code></pre>
+<p><strong>关键理解</strong>：同一个显卡，既能跑 OpenGL 也能跑 DirectX，因为都是驱动在翻译。所以显卡厂商必须为两个 API 都写驱动。</p>
+<hr>
+<h2>2.4.2 HLSL / GLSL / CG 是什么？</h2>
+<p><strong>它们才是"着色器语言"，也就是你写 Shader 用的语言。</strong></p>
+<p>三个名字对应三家：</p>
+<table>
+<thead>
+<tr>
+<th>语言</th>
+<th>谁家的</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>HLSL</strong></td>
+<td>微软</td>
+<td>由微软控制编译，<strong>同一个 Shader 在不同显卡上编译结果一致</strong>；代价是只能跑微软的平台（Windows、Xbox、PS3）</td>
+</tr>
+<tr>
+<td><strong>GLSL</strong></td>
+<td>OpenGL</td>
+<td><strong>跨平台</strong>（Win/Linux/Mac/移动端），但编译交给<strong>显卡驱动</strong>去做 → 不同厂商（NVIDIA / ATI）编译结果可能不一致</td>
+</tr>
+<tr>
+<td><strong>CG</strong></td>
+<td>NVIDIA</td>
+<td>真正跨平台，会根据平台编译成对应的中间语言；<strong>语法和 HLSL 几乎一样</strong>，可以无缝移植</td>
+</tr>
+</tbody>
+</table>
+<p>⚠️ 这里有个作者后面会专门讲的坑（3.6 节）：</p>
+<blockquote>
+<p><strong>Unity Shader 里写的"CG/HLSL"，其实并不完全是那门语言</strong>，只是长得几乎一样。Unity 自己包装过，有些 CG 语法在 Unity 里是不支持的。</p>
+</blockquote>
+<p>对小白来说只需要记住一句话：<strong>这三个都是"专门给显卡写的 C 语言"，语法像 C，但你写的东西只能跑在 GPU 上。</strong></p>
+<hr>
+<h2>2.4.3 为什么 Draw Call 多了会掉帧？（重点纠正一个误区）</h2>
+<h3>先纠正一个普遍的误解</h3>
+<blockquote>
+<p>❌ 很多人以为：<strong>Draw Call 慢，是因为 GPU 切换渲染状态很耗时。</strong><br>
+✅ 作者说：<strong>不对。真正拖后腿的是 CPU。</strong></p>
+</blockquote>
+<h3>为什么？先看 CPU 和 GPU 怎么并行</h3>
+<p>如果 CPU 必须等 GPU 画完才能发下一条命令，那效率极低。所以有了 <strong>命令缓冲区（Command Buffer）</strong>：</p>
+<ul>
+<li><strong>CPU 往队列里塞命令</strong>（画模型A、改状态、画模型B……）</li>
+<li><strong>GPU 从队列里取命令</strong>执行</li>
+<li><strong>两边互不干扰，可以同时干活</strong></li>
+</ul>
+<p>这就是流水线思想在"CPU-GPU 之间"的体现。</p>
+<h3>那为什么还会卡？</h3>
+<p>作者做了个实验，非常好懂：</p>
+<blockquote>
+<p>把 <strong>10000 个 1KB 的小文件</strong>复制到另一个文件夹 VS 把 <strong>一个 10MB 的大文件</strong>复制。<br>
+<strong>总大小一样，但前者慢得多得多。</strong><br>
+因为每复制一个文件都要：分配内存、创建句柄、登记元数据……<strong>这些"额外开销"才是大头。</strong></p>
+</blockquote>
+<p>Draw Call 完全同理：</p>
+<ul>
+<li>每次 Draw Call，CPU 要做一堆准备工作（检查状态、打包数据、发命令）；</li>
+<li>而 <strong>GPU 其实很闲</strong>——画 200 个三角形还是 2000 个，对 GPU 几乎没差别；</li>
+<li>结果就是：<strong>CPU 在疯狂准备命令，GPU 干完在打瞌睡。</strong></li>
+</ul>
+<p>书里那张图特别形象：GPU 举着牌子说"<strong>都没活干！zzz…</strong>"，CPU 还在"下一个怎么渲染呢……"。</p>
+<h3>怎么解决？→ 批处理（Batching）</h3>
+<p>思路很简单：<strong>把很多小 Draw Call 合并成一个大的。</strong></p>
+<p>但有两个必须注意的限制（这是实操重点）：</p>
+<ol>
+<li><strong>合并后的网格只能用一个渲染状态</strong>（同一个材质）。如果要换材质，就合并不了。</li>
+<li><strong>合并本身要花 CPU 时间</strong>，所以：</li>
+<li><strong>静态物体</strong>（不动的大地、石头）→ 合并一次就永久受益，超划算；</li>
+<li><strong>动态物体</strong>（一直在动）→ 每一帧都要重新合并，成本高，要看情况。</li>
+</ol>
+<p>所以作者给出两条开发准则，<strong>你现在就可以记住</strong>：</p>
+<blockquote>
+<p>① <strong>尽量避免使用大量很小的网格</strong>（能合并就合并）<br>
+② <strong>尽量避免使用过多的材质</strong>（材质越多，能合并的批次越少）</p>
+</blockquote>
+<p>（第 16 章会详细讲 Unity 里的动态批处理/静态批处理。）</p>
+<hr>
+<h2>2.4.4 什么是"固定管线渲染"？</h2>
+<p><strong>固定管线（Fixed-Function Pipeline）= 你不能编程，只能"拨开关"。</strong></p>
+<p>作者的比喻很精准：</p>
+<blockquote>
+<p>就像在控制电路板上一堆<strong>开关</strong>：你可以选择打开或关闭某个功能，但<strong>你永远无法控制整个电路的排布</strong>。</p>
+</blockquote>
+<p>这就是 2000 年代初的 GPU。后来 GPU 越来越灵活，才有了可编程着色器。</p>
+<p>版本演进（记住趋势就行）：</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>最后支持固定管线的版本</th>
+<th>首个支持可编程管线的版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenGL</td>
+<td>1.5</td>
+<td>2.0</td>
+</tr>
+<tr>
+<td>OpenGL ES</td>
+<td>1.1</td>
+<td>2.0</td>
+</tr>
+<tr>
+<td>DirectX</td>
+<td>7.0</td>
+<td>8.0</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论：固定管线已经退出历史舞台，除非你要兼容十几年前的老设备，否则不要用。</strong></p>
+<hr>
+<h2>2.5 所以，Shader 到底是什么？（官方答案）</h2>
+<p>作者给了三句话定义，我翻译成大白话：</p>
+<blockquote>
+<p><strong>Shader（着色器）是：</strong><br>
+1. GPU 流水线上<strong>那些可编程的环节</strong>，它编译出的代码最终<strong>在 GPU 上运行</strong>；<br>
+2. 它特指<strong>某几类特定的可编程环节</strong>（顶点着色器、片元着色器等）；<br>
+3. 靠它我们可以<strong>控制渲染的细节</strong>——顶点着色器做顶点变换和传递数据，片元着色器做逐像素着色。</p>
+</blockquote>
+<h3>🔥 但作者紧接着强调了最重要的一句话：</h3>
+<blockquote>
+<p><strong>要得到出色的画面，光有 Shader 是不够的！</strong><br>
+还需要：<strong>设置合适的渲染状态、选对混合方式、开关深度测试/深度写入……</strong><br>
+这些全都是流水线其它环节的活。</p>
+</blockquote>
+<p><strong>这就是为什么同样的 Shader，别人跑出来好看，你跑出来不对</strong> —— 你以为问题在 Shader，其实在渲染状态（还记得"配方"那个比喻吗）。</p>
+<h3>Unity 在这里的角色</h3>
+<p>Unity 提供的 <strong>Unity Shader</strong> 是一个"<strong>二合一</strong>"的东西：</p>
+<blockquote>
+<p>它让你<strong>既能在同一个文件里写着色器代码，又能顺手把渲染状态设置好</strong>。</p>
+</blockquote>
+<p>（这就是下一章要讲的内容，也是为什么 Unity Shader 的文件长得那么"奇怪"——里面有 <code>Properties</code>、<code>SubShader</code>、<code>Pass</code>、<code>Tags</code> 这些不属于着色语言的东西。）</p>
+<hr>
+<h2>本段小结（4 句话）</h2>
+<ol>
+<li><strong>OpenGL/DirectX 是 API（翻译层），HLSL/GLSL/CG 是着色器语言，驱动才是真正跟 GPU 说话的人。</strong></li>
+<li><strong>Draw Call 慢的元凶是 CPU 的准备开销，不是 GPU</strong>；解法是<strong>批处理</strong>，而批处理怕"小网格多 + 材质多"。</li>
+<li><strong>固定管线 = 只能拨开关的旧时代</strong>，已被可编程管线取代。</li>
+<li><strong>Shader ≠ 全部</strong>。好画面 = 着色器 + 渲染状态 + 混合 + 深度测试……<strong>Unity Shader 的价值就是把这两件事打包在一个文件里。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_03.html" rel="noopener noreferrer">上一篇：GPU 内部：顶点如何变成像素</a>　·　<a href="posts-draft_unity_shader_05.html" rel="noopener noreferrer">下一篇：材质、Shader 与 ShaderLab 的基本结构</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_05.html">‹ <!-- -->Unity Shader 入门精要 · 05｜材质、Shader 与 ShaderLab 的基本结构</a><a href="posts-draft_unity_shader_03.html">Unity Shader 入门精要 · 03｜GPU 内部：顶点如何变成像素<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

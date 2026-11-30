@@ -1,0 +1,160 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 03｜GPU 内部：顶点如何变成像素 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_03"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 03｜GPU 内部：顶点如何变成像素</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 3 段 · 原书第 2 章《渲染流水线》</p>
+<p>先给你看一张"工位表"。GPU 这条流水线一共 <strong>9 个工位</strong>，书中用颜色标了它们的"你能改的程度"：</p>
+<table>
+<thead>
+<tr>
+<th>工位</th>
+<th>阶段</th>
+<th>你能不能改？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 顶点着色器</td>
+<td>几何</td>
+<td>🟢 <strong>完全可编程</strong>（你写代码）</td>
+</tr>
+<tr>
+<td>② 曲面细分着色器</td>
+<td>几何</td>
+<td>🟢 可选，可编程</td>
+</tr>
+<tr>
+<td>③ 几何着色器</td>
+<td>几何</td>
+<td>🟢 可选，可编程</td>
+</tr>
+<tr>
+<td>④ 裁剪</td>
+<td>几何</td>
+<td>🟡 可配置，不能编程</td>
+</tr>
+<tr>
+<td>⑤ 屏幕映射</td>
+<td>几何</td>
+<td>🔵 完全固定，改不了</td>
+</tr>
+<tr>
+<td>⑥ 三角形设置</td>
+<td>光栅化</td>
+<td>🔵 固定</td>
+</tr>
+<tr>
+<td>⑦ 三角形遍历</td>
+<td>光栅化</td>
+<td>🔵 固定</td>
+</tr>
+<tr>
+<td>⑧ 片元着色器</td>
+<td>光栅化</td>
+<td>🟢 <strong>完全可编程</strong>（你写代码）</td>
+</tr>
+<tr>
+<td>⑨ 逐片元操作</td>
+<td>光栅化</td>
+<td>🟡 高度可配置，不能编程</td>
+</tr>
+</tbody>
+</table>
+<p><strong>记住：🔵 和 🟡 的工位你只能"调参数"，🟢 的工位才是你写 Shader 的地方。</strong>这就是为什么一个 Shader 里只有 <code>vert</code> 和 <code>frag</code>（以及可选的 geom/tess）。</p>
+<hr>
+<h2>①顶点着色器：管"形状"</h2>
+<p><strong>处理单位是"顶点"，每来一个顶点就调用一次。</strong></p>
+<p>作者强调了一个非常重要的特性：<strong>顶点着色器看不到别的顶点。</strong> 它不知道某个顶点和另一个顶点是不是同一个三角形。正因为互相独立，GPU 可以<strong>同时处理成千上万个顶点</strong>，所以这一步非常快。</p>
+<p>它干两件正事：</p>
+<ol>
+<li><strong>坐标变换</strong> —— 把模型自己的坐标，换算成"摄像机看到之后的坐标"。</li>
+<li><strong>逐顶点光照</strong> —— 可以在这里算颜色（但不是必须，也可以挪到片元着色器）。</li>
+</ol>
+<p>还有一件事是<strong>必须做</strong>的，就是看到这种代码：</p>
+<pre><code class="language-hlsl">o.pos = mul(UNITY_MVP, v.position);
+</code></pre>
+<p>大白话：<strong>"把顶点从模型空间，换算到摄像机空间"</strong>，然后硬件才能判断它有没有超出屏幕。</p>
+<p>⚠️ 记住这条"输出坐标的范围"：Unity（OpenGL 风格）是 <strong>-1 到 1</strong>，而 DirectX 的 z 是 <strong>0 到 1</strong>。这个差异后面会反复出现。</p>
+<hr>
+<h2>④裁剪：扔掉看不见的部分</h2>
+<p>摄像机视野（视锥体）就像一个金字塔形的"取景框"。一个三角形和它的关系只有三种：</p>
+<ul>
+<li><strong>完全在里面</strong> → 保留</li>
+<li><strong>完全在外面</strong> → 直接丢弃（省下后面所有工序）</li>
+<li><strong>一半在里面</strong> → <strong>裁剪</strong>：沿边界切开，在边界上<strong>生成新顶点</strong>，外面那部分扔掉</li>
+</ul>
+<p>裁剪<strong>不能编程</strong>，但你可以<strong>自定义裁剪平面</strong>（比如做"只显示水面以上"的效果）。</p>
+<hr>
+<h2>⑤屏幕映射：从"数学坐标"到"屏幕像素"</h2>
+<p>上一步输出的是 -1~1 的立方体坐标，这一步把它<strong>拉伸</strong>到真实分辨率，比如 1920×1080。z 值这时候不拉伸，而是连同 x、y 一起组成"窗口坐标"继续往下传。</p>
+<p>⚠️ <strong>一个超级经典的坑，作者专门提醒了：</strong></p>
+<blockquote>
+<p><strong>OpenGL 把屏幕左下角当 (0,0)，DirectX 把左上角当 (0,0)。</strong></p>
+</blockquote>
+<p>所以「<strong>为什么我的贴图上下颠倒了</strong>」这个新手必遇的问题，根子就在这里。（Unity 的 <code>UNITY_UV_STARTS_AT_TOP</code> 宏就是干这个的。）</p>
+<hr>
+<h2>⑥⑦三角形设置 + 三角形遍历：把三角形"铺"到像素上</h2>
+<p>这两步是固定功能，你不用写代码，但<strong>必须理解，因为它决定了"片元"这个概念</strong>。</p>
+<ul>
+<li><strong>三角形设置</strong>：上一步只给了 3 个顶点，这里算出<strong>3 条边</strong>的数学表达，知道三角形的轮廓。</li>
+<li><strong>三角形遍历</strong>（又叫<strong>扫描转换</strong>）：检查<strong>每个像素</strong>是否被这个三角形盖住。被盖住的，就生成一个<strong>片元（fragment）</strong>。</li>
+</ul>
+<h3>🔑 全书最重要的一个概念：片元 ≠ 像素</h3>
+<p>作者特意强调：</p>
+<blockquote>
+<p><strong>片元不是一个真正的像素，而是一堆"候选数据"的集合。</strong></p>
+</blockquote>
+<p>它里面装着：屏幕坐标、深度值、法线、纹理坐标……这些都是从三角形的 3 个顶点<strong>插值</strong>算出来的。</p>
+<p><strong>什么叫插值？</strong> 举个书里的例子：三角形 3 个顶点的深度是 -5、-10、-15，那中间某一点的深度就是按位置"匀"出来的，比如 -10。<strong>你以后写的绝大多数"渐变""过渡"效果，本质都靠插值。</strong></p>
+<hr>
+<h2>⑧片元着色器：管"颜色"（你最常写的地方）</h2>
+<p><strong>处理单位是"片元"，每个片元调用一次。</strong></p>
+<ul>
+<li>输入：上一步插值出来的数据（纹理坐标、法线等）</li>
+<li>输出：一个或多个<strong>颜色值</strong></li>
+<li>最经典的活：<strong>纹理采样</strong> —— 拿纹理坐标去图里取颜色</li>
+</ul>
+<p>⚠️ <strong>它的致命局限，作者专门点出来了：</strong></p>
+<blockquote>
+<p><strong>片元着色器只能影响它自己这一个片元，访问不到邻居。</strong></p>
+</blockquote>
+<p>所以你<strong>不能</strong>在片元着色器里"跟旁边的像素比较"——这就是为什么<strong>描边、模糊、锐化这类"需要看周围像素"的效果，必须用屏幕后处理（第 12 章）来做</strong>，而不是普通 Shader。（唯一例外是可以取"导数/梯度"信息。）</p>
+<p><strong>另外记住这个数量关系（第 16 章优化的核心）：</strong></p>
+<blockquote>
+<p>顶点可能几万个，<strong>片元动辄几百万个</strong>。所以「<strong>在片元着色器里省一行计算</strong>」的收益，远大于在顶点着色器里省。</p>
+</blockquote>
+<hr>
+<h2>⑨逐片元操作：最后的"考试"，决定这个片元能不能上屏</h2>
+<p>这一步叫法不同：OpenGL 叫"逐片元操作"，DirectX 叫"输出合并"。它有三道关：</p>
+<h3>第 1 关：模板测试（Stencil Test）</h3>
+<p>模板缓冲区像一张"遮罩纸"。每个像素存一个值，GPU 拿它和一个<strong>参考值</strong>比较（比如"小于才通过"），不通过就丢弃。</p>
+<p><strong>用途</strong>：限制某些东西只画在特定区域 —— <strong>阴影、轮廓描边的实现就靠它。</strong></p>
+<h3>第 2 关：深度测试（Depth Test）</h3>
+<p>每个片元自带深度值，GPU 和深度缓冲区里已有的值比：<strong>离摄像机更近才通过</strong>。所以被墙挡住的桌子不会画出来。</p>
+<p>两个重要细节：</p>
+<ul>
+<li><strong>深度写入</strong>开关：通过了测试，要不要把新深度写进去？（<strong>透明效果必须要关它，第 8 章重点</strong>）</li>
+<li><strong>Early-Z（提前深度测试）</strong>：聪明的 GPU 会<strong>在片元着色器之前</strong>就做深度测试，直接砍掉看不见的片元，省下昂贵的着色计算。书里那张"球和立方体"的图就是例子：立方体在球后面，那部分根本不该跑片元着色器。</li>
+</ul>
+<p>⚠️ 但 Early-Z 有个反作用：<strong>如果你在片元着色器里用了 <code>clip()</code> 手动丢弃像素</strong>，GPU 就不敢提前测试了（怕冲突），性能反而下降。<strong>这就是"透明测试"比"不透明"更耗性能的深层原因之一。</strong></p>
+<h3>第 3 关：混合（Blend）</h3>
+<p><strong>只有开启了混合，才会把新颜色和颜色缓冲区里已有的颜色"混"起来。</strong></p>
+<p>书里用 Photoshop 图层打比方：上层图层和下层图层按某种模式合成。混合里有两个词：</p>
+<ul>
+<li><strong>源颜色</strong> = 片元着色器算出来的颜色</li>
+<li><strong>目标颜色</strong> = 颜色缓冲区里已经有的颜色</li>
+</ul>
+<blockquote>
+<p>🔥 <strong>新手最常见的 Bug，作者直接点名：</strong><br>
+<strong>"为什么我的透明效果没出来？"—— 因为没开启混合。</strong> 不开混合，新颜色会<strong>直接覆盖</strong>旧颜色，看起来就是不透明。</p>
+</blockquote>
+<h3>最后：双重缓冲（Double Buffering）</h3>
+<p>你看到屏幕上的画面，其实是<strong>前置缓冲</strong>（正在显示的）。GPU 其实是在<strong>后置缓冲</strong>里偷偷画，画完整了再"啪"地交换。</p>
+<p><strong>这样你就不会看到"画到一半的残缺画面"。</strong>这也是为什么要有垂直同步（VSync）——防止交换太快导致画面撕裂。</p>
+<hr>
+<h2>本段小结（5 句话，建议背下来）</h2>
+<ol>
+<li><strong>顶点着色器管形状（每顶点一次），片元着色器管颜色（每片元一次）</strong>，中间靠<strong>插值</strong>传递数据。</li>
+<li><strong>片元不是像素</strong>，它是"候选像素"，要过完<strong>模板测试 → 深度测试 → 混合</strong>三关才能真正上屏。</li>
+<li><strong>深度测试决定"谁挡住谁"</strong>；<strong>混合决定"半透明怎么叠"</strong>；两者的开关组合，是透明效果的全部秘密。</li>
+<li><strong>片元比顶点多得多</strong>，所以性能优化优先优化片元阶段；<strong>Early-Z 能救你，但 <code>clip()</code> 会破坏它</strong>。</li>
+<li>Shader 只是一条<strong>极长流水线里的两个工位</strong>——这就是为什么"只学语法学不会 Shader"。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_02.html" rel="noopener noreferrer">上一篇：渲染流水线与 CPU、GPU 的分工</a>　·　<a href="posts-draft_unity_shader_04.html" rel="noopener noreferrer">下一篇：OpenGL、DirectX、着色语言与 Draw Call</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_04.html">‹ <!-- -->Unity Shader 入门精要 · 04｜OpenGL、DirectX、着色语言与 Draw Call</a><a href="posts-draft_unity_shader_02.html">Unity Shader 入门精要 · 02｜渲染流水线与 CPU、GPU 的分工<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

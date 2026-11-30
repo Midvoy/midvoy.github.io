@@ -1,0 +1,423 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 05｜材质、Shader 与 ShaderLab 的基本结构 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_05"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 05｜材质、Shader 与 ShaderLab 的基本结构</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 5 段 · 原书第 3 章《Unity Shader 基础》</p>
+<h2>开头：如果没有 Unity 封装，你得自己干这些事</h2>
+<p>书里先给你看了一段"裸写"的伪代码，我挑关键的翻译成大白话：</p>
+<pre><code class="language-c">// 初始化
+string vs = LoadShaderFromFile("顶点着色器.shader");   // 从硬盘读着色器文件
+string fs = LoadShaderFromFile("片元着色器.shader");
+LoadVertexShaderFromString(vs);                      // 加载到 GPU
+LoadFragmentShaderFromString(fs);
+SetVertexShaderProperty("position", 顶点坐标);        // 一个个传参数
+SetVertexShaderProperty("MainTex", 某张贴图);
+SetVertexShaderProperty("MVP", 变换矩阵);
+Disable(Blend);                                      // 关掉混合
+Enable(ZTest);                                       // 开启深度测试
+SetZTestFunction(LessOrEqual);
+
+// 每一帧
+DrawCall();                                          // 发绘制命令
+</code></pre>
+<p><strong>看到没？写效果只占一部分，一大半精力花在"配置、加载、设状态"上。</strong> 而且模型一多、属性一多，这段代码就会膨胀得没法维护。</p>
+<blockquote>
+<p><strong>Unity Shader 提供的，就是"把这些杂活全包了"的一个方便的地方。</strong></p>
+</blockquote>
+<p>这句话请记住，它是理解"为什么 Unity Shader 文件长得那么奇怪"的钥匙——它<strong>不是纯粹写着色器代码的文件，而是一个"着色器代码 + 渲染状态配置"的打包文件</strong>。</p>
+<hr>
+<h2>3.1.1 一对好兄弟：材质（Material）和 Unity Shader</h2>
+<p><strong>必须配合使用，缺一不可。</strong> 最常用的流程是 4 步：</p>
+<ol>
+<li><strong>创建一个材质</strong>（Material）</li>
+<li><strong>创建一个 Unity Shader</strong>，把它<strong>赋给</strong>材质</li>
+<li><strong>把材质赋给</strong>要渲染的对象</li>
+<li><strong>在材质面板上调参数</strong>，直到满意</li>
+</ol>
+<p>用比喻说清楚这三个角色：</p>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>比喻</th>
+<th>负责什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Unity Shader</strong></td>
+<td><strong>菜谱</strong></td>
+<td>定义"怎么做"：用哪些代码（顶点/片元着色器）、有哪些可调属性、什么渲染状态</td>
+</tr>
+<tr>
+<td><strong>材质</strong></td>
+<td><strong>一张填好的点菜单 + 具体食材</strong></td>
+<td>记录"这次用多少量"：反射系数、用哪张贴图、颜色是什么</td>
+</tr>
+<tr>
+<td><strong>渲染对象</strong></td>
+<td><strong>吃饭的客人</strong></td>
+<td>最终被画出来的那个模型</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>书里原话：<strong>Unity Shader 定义了渲染所需的各种代码、属性和指令；而材质则允许我们调节这些属性，并将其最终赋给相应的模型。</strong></p>
+</blockquote>
+<p><strong>所以关键结论：Shader 是"模板"，材质是"模板的一份具体配置"。</strong> 同一个 Shader 可以做出无数个不同外观的材质（就像同一份菜谱，盐多盐少出来味道不同）。</p>
+<hr>
+<h2>3.1.2 Unity 中的材质</h2>
+<ul>
+<li>材质需要结合 GameObject 上的 <strong>Mesh Renderer</strong>（或 Particle System）组件工作，它决定<strong>你的游戏对象看起来是什么样子</strong>；</li>
+<li>创建：<code>Assets → Create → Material</code>，或在 Project 视图右键 Create；</li>
+<li>赋值：把材质<strong>拖到 Scene 视图里的对象上</strong>，或拖到 Mesh Renderer 的 Materials 槽；</li>
+<li><strong>Unity 5 里新建材质默认使用内置的 Standard Shader</strong>，这是<strong>基于物理的渲染（PBR）</strong>，第 18 章会讲；</li>
+<li>对美术人员来说这很熟悉——跟 C4D、Maya 的材质面板几乎一个思路，<strong>可视化调参，不用写代码</strong>。</li>
+</ul>
+<hr>
+<h2>3.1.3 Unity 中的 Shader</h2>
+<p>这里先纠正一个用词，非常重要：</p>
+<blockquote>
+<p>我们平时说的"Shader"是<strong>通用概念</strong>（渲染流水线里的可编程阶段）。<br>
+<strong>"Unity Shader"是 Unity 的专有名词</strong>，特指 <strong>Unity 的 Shader 文件</strong>（<code>.shader</code> 后缀的那个东西）。<strong>两者不是一回事</strong>（3.6 节会专门讲）。</p>
+</blockquote>
+<h3>创建时有 4 种模板</h3>
+<table>
+<thead>
+<tr>
+<th>模板</th>
+<th>生成什么</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Standard Surface Shader</strong></td>
+<td>表面着色器，包含标准光照模型</td>
+<td>实现<strong>受光照影响</strong>的效果（第 17 章）</td>
+</tr>
+<tr>
+<td><strong>Unlit Shader</strong></td>
+<td>不含光照、只含顶点/片元着色器（含雾效）</td>
+<td><strong>本书的主角</strong>，最纯粹的顶点/片元着色器</td>
+</tr>
+<tr>
+<td><strong>Image Effect Shader</strong></td>
+<td>屏幕后处理的基础模板</td>
+<td>第 12 章的全屏特效</td>
+</tr>
+<tr>
+<td><strong>Compute Shader</strong></td>
+<td>利用 GPU 做通用并行计算</td>
+<td>跟渲染流水线无关，<strong>本书不讨论</strong></td>
+</tr>
+</tbody>
+</table>
+<p>⚠️ 作者明确说：<strong>本书重点是顶点/片元着色器，所以常用 Unlit Shader 作为起点。</strong></p>
+<h3>一个必须知道的事实</h3>
+<blockquote>
+<p><strong>一个单独的 Unity Shader 无法发挥任何作用，它必须和材质结合，才能发生神奇的"化学反应"。</strong></p>
+</blockquote>
+<h3>Unity Shader 本质就是文本文件</h3>
+<p>选中一个 Unity Shader，Inspector 里会显示<strong>导入设置面板</strong>，几个值得知道的东西：</p>
+<ul>
+<li><strong>Default Maps</strong>：材质第一次使用这个 Shader 时，自动赋给纹理属性；</li>
+<li><strong>Show generated code</strong>：表面着色器/固定函数着色器可以点开，看到 <strong>Unity 背后生成的顶点/片元着色器代码</strong>（学习神器！）；</li>
+<li><strong>Compile and show code</strong>：可以选不同图形 API（OpenGL / D3D9 / D3D11 / Metal…），看<strong>最终编译出的底层汇编指令</strong>（第 16 章优化时用得上）；</li>
+<li><strong>Render queue（渲染队列）</strong>、<strong>Disable batching</strong>、<strong>LOD</strong>：这些对应 Shader 里写的 Tags。</li>
+</ul>
+<hr>
+<h2>3.2 Unity Shader 的基础：ShaderLab</h2>
+<p>这一节讲 Unity Shader 用什么"语言"来写。</p>
+<p>书里引用了那句名言：</p>
+<blockquote>
+<p><strong>"计算机科学中的任何问题都可以通过增加一层抽象来解决。"</strong> —— 大卫·惠勒</p>
+</blockquote>
+<h3>ShaderLab 是什么</h3>
+<blockquote>
+<p><strong>ShaderLab 是 Unity 提供的一门"说明性语言"，用来描述 Unity Shader 的结构。</strong></p>
+</blockquote>
+<ul>
+<li>Unity 的所有 Shader 都用 <strong>ShaderLab</strong> 编写；</li>
+<li>它用<strong>嵌套的花括号</strong>描述结构，这些结构里包含着<strong>渲染所需的数据</strong>（比如 Properties 里定义的属性）；</li>
+<li>设计上类似 <strong>CgFX</strong> 和 <strong>Direct3D Effects (.FX)</strong> 语言——<strong>它们都定义了"要显示一个材质所需的全部东西"，而不仅仅是着色器代码</strong>（注意这句，呼应前面说的"不只是着色器"）。</li>
+</ul>
+<p>Unity 前 COO 说的一句话挺有意思：<strong>"ShaderLab is a friend you can afford."</strong></p>
+<h3>基础结构长这样</h3>
+<pre><code class="language-hlsl">Shader "ShaderName" {
+    Properties {
+        // 属性（面板上能调的参数）
+    }
+    SubShader {
+        // 显卡 A 使用的子着色器
+    }
+    SubShader {
+        // 显卡 B 使用的子着色器
+    }
+    Fallback "VertexLit"
+}
+</code></pre>
+<p><strong>就这四块，全书所有 Unity Shader 都是这个骨架。</strong> 后面讲的都是往这四块里填东西。</p>
+<blockquote>
+<p>作者说：Unity 会在背后根据使用的平台，把这些结构编译成真正的代码和 Shader 文件，<strong>开发者只需要和 Unity Shader 打交道</strong>。</p>
+</blockquote>
+<hr>
+<h2>3.3 Unity Shader 的结构（四大块逐个拆）</h2>
+<h3>3.3.1 给我们的 Shader 起个名字</h3>
+<p>每个 Unity Shader <strong>第一行</strong>都必须用 <code>Shader</code> 语义指定名字：</p>
+<pre><code class="language-hlsl">Shader "Custom/MyShader" { }
+</code></pre>
+<p><strong>名字里的斜杠 <code>/</code> 有实际作用</strong>：它决定这个 Shader 出现在材质面板下拉菜单的<strong>哪个子目录下</strong>。</p>
+<p>例：<code>Shader "Custom/MyShader"</code> → 位置就是 <code>Shader → Custom → MyShader</code>。</p>
+<p>💡 <strong>实用技巧</strong>：把你自己的 Shader 都放到 <code>Custom/</code> 下面，跟 Unity 内置的一大堆 Shader 混在一起时就不会找不到。</p>
+<hr>
+<h3>3.3.2 材质和 Unity Shader 的桥梁：Properties</h3>
+<p><strong>Properties 就是"材质面板上你能看到的那些参数"。</strong></p>
+<p>语法：</p>
+<pre><code class="language-hlsl">Properties {
+    Name ("display name", PropertyType) = DefaultValue
+}
+</code></pre>
+<p>三个部分：</p>
+<ul>
+<li><strong>Name</strong>：Shader 内部用的变量名（通常<strong>下划线开头</strong>，如 <code>_Color</code>）</li>
+<li><strong>display name</strong>：面板上给人看的名字（如 "Color"）</li>
+<li><strong>PropertyType</strong>：类型</li>
+<li><strong>DefaultValue</strong>：默认值（第一次把 Shader 赋给材质时显示的初始值）</li>
+</ul>
+<h3>支持的属性类型（表 3.1）</h3>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>说明</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Int</code></td>
+<td>整数</td>
+<td><code>_Int ("Int", Int) = 2</code></td>
+</tr>
+<tr>
+<td><code>Float</code></td>
+<td>浮点数</td>
+<td><code>_Float ("Float", Float) = 1.5</code></td>
+</tr>
+<tr>
+<td><code>Range(min,max)</code></td>
+<td><strong>带范围的浮点（滑动条）</strong></td>
+<td><code>_Range ("Range", Range(0.0, 5.0)) = 3.0</code></td>
+</tr>
+<tr>
+<td><code>Color</code></td>
+<td>颜色（四维向量）</td>
+<td><code>_Color ("Color", Color) = (1,1,1,1)</code></td>
+</tr>
+<tr>
+<td><code>Vector</code></td>
+<td>四维向量</td>
+<td><code>_Vector ("Vector", Vector) = (2,3,6,1)</code></td>
+</tr>
+<tr>
+<td><code>2D</code></td>
+<td>2D 贴图</td>
+<td><code>_2D ("2D", 2D) = "" {}</code></td>
+</tr>
+<tr>
+<td><code>Cube</code></td>
+<td>立方体贴图</td>
+<td><code>_Cube ("Cube", Cube) = "white" {}</code></td>
+</tr>
+<tr>
+<td><code>3D</code></td>
+<td>3D 贴图</td>
+<td><code>_3D ("3D", 3D) = "black" {}</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>两个记忆要点</strong>：</p>
+<ol>
+<li><strong>数字类</strong>（Int/Float/Range）默认值就是个数字；<strong>Color/Vector</strong> 是圆括号包的四维向量；</li>
+<li><strong>纹理类</strong>的默认值特殊：一个<strong>字符串 + 花括号</strong>，字符串是 Unity 内置纹理名：<code>"white"</code> / <code>"black"</code> / <code>"gray"</code> / <code>"bump"</code>。</li>
+</ol>
+<p>⚠️ 一个历史变化：<strong>Unity 5 之前</strong>花括号里还能写 <code>TexGen CubeReflect</code> 之类的选项，控制固定管线的纹理坐标生成。<strong>Unity 5 之后这些被移除了</strong>，需要类似效果就得<strong>自己在顶点着色器里算 UV</strong>。</p>
+<h3>🔥 一个极其重要的认知（很多人搞错）</h3>
+<blockquote>
+<p><strong>Properties 语义块的唯一作用，就是让这些属性出现在材质面板上。</strong></p>
+</blockquote>
+<ul>
+<li>你<strong>完全可以不在</strong> Properties 里声明，直接在 CG 代码块里定义同名变量——程序照样能跑，只是<strong>面板上看不到、没法调</strong>；</li>
+<li>这时你可以<strong>通过脚本</strong>把值传给 Shader；</li>
+<li>反过来，<strong>Properties 里声明的属性，必须在 CG 代码里再定义一次同名变量才能用</strong>。</li>
+</ul>
+<p><strong>打个比方</strong>：Properties 是"面板上的旋钮"，CG 里的变量才是"真正接到电路上的那根线"。旋钮没接线，转了也没用；线在，但没装旋钮，你得用手（脚本）去拧。</p>
+<hr>
+<h3>3.3.3 重量级成员：SubShader</h3>
+<p><strong>一个 Unity Shader 可以有多个 SubShader，但至少要有一个。</strong></p>
+<p>Unity 加载时的逻辑：</p>
+<blockquote>
+<p>扫描所有 SubShader → <strong>选择第一个能在目标平台上跑的</strong> → 如果全都不支持，就用 <code>Fallback</code> 指定的那个。</p>
+</blockquote>
+<h3>为什么要多个 SubShader？</h3>
+<p>因为<strong>不同显卡能力不同</strong>（支持的指令数、功能不一样）。所以：</p>
+<blockquote>
+<p>老显卡 → 用<strong>计算复杂度低</strong>的 SubShader；<br>
+高级显卡 → 用<strong>复杂度高、效果更好</strong>的 SubShader。</p>
+</blockquote>
+<p>这就是"一份文件，多套实现，按硬件自动挑"。</p>
+<h3>SubShader 里有什么</h3>
+<pre><code class="language-hlsl">SubShader {
+    [Tags]              // 可选：标签（告诉 Unity 怎么渲染这个对象）
+    [RenderSetup]       // 可选：渲染状态（Cull/ZTest/ZWrite/Blend…）
+    Pass {
+        // 一次完整的渲染流程
+    }
+    // Other Passes
+}
+</code></pre>
+<p>⚠️ <strong>性能提醒</strong>：<strong>Pass 数目过多会降低性能</strong>，应尽量用最少数量的 Pass。</p>
+<h3>状态设置（RenderSetup，表 3.2）</h3>
+<table>
+<thead>
+<tr>
+<th>状态</th>
+<th>指令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cull</strong></td>
+<td><code>Cull Back / Front / Off</code></td>
+<td>剔除背面 / 剔除正面 / 关闭剔除</td>
+</tr>
+<tr>
+<td><strong>ZTest</strong></td>
+<td><code>ZTest Less Greater LEqual GEqual Equal NotEqual Always</code></td>
+<td>深度测试的比较函数</td>
+</tr>
+<tr>
+<td><strong>ZWrite</strong></td>
+<td><code>ZWrite On / Off</code></td>
+<td>开启/关闭深度写入</td>
+</tr>
+<tr>
+<td><strong>Blend</strong></td>
+<td><code>Blend SrcFactor DstFactor</code></td>
+<td>开启并设置混合模式</td>
+</tr>
+</tbody>
+</table>
+<p>👉 这里就能对上第 2 章讲的三道关（深度测试、深度写入、混合）。<strong>后面讲透明效果时，就是改这几行。</strong></p>
+<p><strong>重要规则</strong>：在 <strong>SubShader 里设置的状态，会对它内部所有 Pass 生效</strong>。<br>
+如果你不想这样（比如<strong>双面渲染</strong>：第一个 Pass 剔除正面画背面，第二个 Pass 剔除背面画正面），就在<strong>每个 Pass 里单独设</strong>。</p>
+<h3>SubShader 的标签（Tags，表 3.3）</h3>
+<p>Tags 是<strong>键值对</strong>（key/value，都是字符串），它是 <strong>SubShader 和 Unity 渲染引擎之间的沟通桥梁</strong>——告诉引擎"我希望怎么、何时渲染这个对象"。</p>
+<table>
+<thead>
+<tr>
+<th>标签</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Queue</strong></td>
+<td><strong>渲染顺序</strong>：指定属于哪个渲染队列（如 <code>Transparent</code>），保证所有透明物体在不透明物体之后渲染（第 8 章）</td>
+</tr>
+<tr>
+<td><strong>RenderType</strong></td>
+<td>给着色器分类（<code>Opaque</code> / <code>Transparent</code>），用于<strong>着色器替换（Shader Replacement）</strong></td>
+</tr>
+<tr>
+<td><strong>DisableBatching</strong></td>
+<td>关闭批处理。用了模型空间顶点动画时必须设 <code>True</code>（第 11 章）</td>
+</tr>
+<tr>
+<td><strong>ForceNoShadowCasting</strong></td>
+<td><code>True</code> → 该物体不投射阴影</td>
+</tr>
+<tr>
+<td><strong>IgnoreProjector</strong></td>
+<td><code>True</code> → 不受 Projector 影响，常用于半透明物体</td>
+</tr>
+<tr>
+<td><strong>CanUseSpriteAtlas</strong></td>
+<td>用于精灵（sprite）时设为 <code>False</code></td>
+</tr>
+<tr>
+<td><strong>PreviewType</strong></td>
+<td>材质面板里预览成什么形状：<code>Plane</code> / <code>SkyBox</code>（默认是球）</td>
+</tr>
+</tbody>
+</table>
+<p>⚠️ <strong>这些标签只能在 SubShader 里声明，不能在 Pass 里声明。</strong></p>
+<h3>Pass 语义块</h3>
+<pre><code class="language-hlsl">Pass {
+    [Name]
+    [Tags]
+    [RenderSetup]
+    // Other code
+}
+</code></pre>
+<p>几个要点：</p>
+<ol>
+<li><strong><code>Name "MyPassName"</code></strong>：给 Pass 起名字；</li>
+<li><strong><code>UsePass "MyShader/MYPASSNAME"</code></strong>：<strong>复用别的 Shader 里的 Pass</strong>，提高代码复用性。<br>
+   ⚠️ 坑：Unity 内部会把 Pass 名字<strong>全部转成大写</strong>，所以 UsePass 时必须<strong>写大写</strong>。</li>
+<li>Pass 里可以设置渲染状态（SubShader 的状态同样适用）；</li>
+<li>Pass 也有自己的 Tags（跟 SubShader 的 Tags 类型不同）：</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Pass 标签</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LightMode</strong></td>
+<td>定义该 Pass 在<strong>渲染流水线中的角色</strong>，如 <code>ForwardBase</code>（前向渲染基础）</td>
+</tr>
+<tr>
+<td><strong>RequireOptions</strong></td>
+<td>满足某些条件才渲染该 Pass，如 <code>SoftVegetation</code></td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li>两种特殊的 Pass：</li>
+<li><strong><code>UsePass</code></strong>：复用其它 Shader 的 Pass；</li>
+<li><strong><code>GrabPass</code></strong>：<strong>抓取当前屏幕画面存成一张纹理</strong>，供后续 Pass 使用（做玻璃、扭曲、水面折射就靠它，第 10 章）。</li>
+</ol>
+<hr>
+<h3>3.3.4 留一条后路：Fallback</h3>
+<p>紧跟在所有 SubShader 后面（注意：<strong>在最外层</strong>，不是某个 SubShader 里面）：</p>
+<pre><code class="language-hlsl">Fallback "VertexLit"
+// 或者
+Fallback Off    // 干脆关掉：这块卡跑不了就算了
+</code></pre>
+<p><strong>作用</strong>：如果上面所有 SubShader 在这块显卡上都跑不了，就用这个"最低级的 Shader"。</p>
+<h3>🔥 一个容易被忽略但很重要的点</h3>
+<blockquote>
+<p><strong>Fallback 还会影响阴影的投射。</strong></p>
+</blockquote>
+<p>原因：渲染阴影贴图时，Unity 会在每个 Unity Shader 里找一个<strong>专门投射阴影的 Pass</strong>。通常你不用自己写，因为 <strong>Fallback 用的内置 Shader 里就包含这个通用 Pass</strong>。</p>
+<p><strong>所以：给每个 Unity Shader 正确设置 Fallback 是非常重要的</strong> —— 不设的话，你的物体<strong>可能连影子都没有</strong>。（这是一个极常见的"我的物体没有阴影"问题根源，第 9 章细讲。）</p>
+<hr>
+<h3>3.3.5 其他语义</h3>
+<ul>
+<li><strong><code>CustomEditor</code></strong>：自定义材质面板的编辑界面（觉得 Unity 默认面板不够用的时候）；</li>
+<li><strong><code>Category</code></strong>：对 Shader 里的命令分组（逻辑整理用）。</li>
+</ul>
+<p>这两个很少用到，了解即可。</p>
+<hr>
+<h2>本段小结（5 句话）</h2>
+<ol>
+<li><strong>Unity Shader = 着色器代码 + 渲染状态配置的打包文件</strong>，它存在的意义是替你干那些"加载、设状态、传参数"的杂活。</li>
+<li><strong>Shader 是菜谱，材质是按菜谱填好的一张单子</strong>，单独一个 Shader 什么也做不了，必须配材质。</li>
+<li>文件骨架四大块：<strong><code>Shader "名字"</code> → <code>Properties</code>（面板旋钮）→ <code>SubShader</code>（真正实现，可多个）→ <code>Fallback</code>（兜底 + 保住阴影）</strong>。</li>
+<li><strong>Properties 的唯一作用是"显示在面板上"</strong>；真正生效的变量要在 CG 代码里再定义一次。</li>
+<li><strong>SubShader 会按显卡能力自动挑一个能跑的</strong>；里面的状态（Cull/ZTest/ZWrite/Blend）<strong>对内部所有 Pass 生效</strong>，Pass 越多性能越差。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_04.html" rel="noopener noreferrer">上一篇：OpenGL、DirectX、着色语言与 Draw Call</a>　·　<a href="posts-draft_unity_shader_06.html" rel="noopener noreferrer">下一篇：表面着色器、顶点片元着色器与固定管线</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_06.html">‹ <!-- -->Unity Shader 入门精要 · 06｜表面着色器、顶点片元着色器与固定管线</a><a href="posts-draft_unity_shader_04.html">Unity Shader 入门精要 · 04｜OpenGL、DirectX、着色语言与 Draw Call<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

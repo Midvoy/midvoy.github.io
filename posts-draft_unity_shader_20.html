@@ -1,0 +1,276 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 20｜环境光、自发光与漫反射 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_20"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 20｜环境光、自发光与漫反射</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 20 段 · 原书第 6 章《Unity 中的基础光照》</p>
+<h2>先补一句 Blinn-Phong 的局限（6.2.6 结尾）</h2>
+<blockquote>
+<p>但这种模型有很多局限性。<strong>首先，有很多重要的物理现象无法用 Blinn-Phong 模型表现出来，例如菲涅耳反射（Fresnel reflection）。</strong><br>
+<strong>其次，Blinn-Phong 模型是各项同性（isotropic）的</strong>，也就是说，<strong>当我们固定视角和光源方向旋转这个表面时，反射不会发生任何改变。但有些表面是具有各向异性（anisotropic）反射性质的，例如拉丝金属、毛发等。</strong><br>
+在第 18 章中，我们将学习基于物理的光照模型，这些光照模型更加复杂，同时也可以更加真实地反映光和物体的交互。</p>
+</blockquote>
+<hr>
+<h2>6.3 Unity 中的环境光和自发光</h2>
+<blockquote>
+<p>在标准光照模型中，<strong>环境光和自发光的计算是最简单的。</strong></p>
+<p>在 Unity 中，<strong>场景中的环境光可以在 Window -&gt; Lighting -&gt; Ambient Source/Ambient Color/Ambient Intensity 中控制</strong>。<br>
+<strong>在 Shader 中，我们只需要通过 Unity 的内置变量 UNITY_LIGHTMODEL_AMBIENT 就可以得到环境光的颜色和强度信息。</strong></p>
+<p>而<strong>大多数物体是没有自发光特性的，因此在本书绝大部分的 Shader 中都没有计算自发光部分</strong>。<br>
+<strong>如果要计算自发光也非常简单，我们只需要在片元着色器输出最后的颜色之前，把材质的自发光颜色添加到输出颜色上即可。</strong></p>
+</blockquote>
+<p>（所以在这本书的例子里，"环境光"通常就一行 <code>UNITY_LIGHTMODEL_AMBIENT.xyz</code>，而"自发光"干脆不写。）</p>
+<hr>
+<h2>6.4 在 Unity Shader 中实现漫反射光照模型</h2>
+<blockquote>
+<p>在了解了上述的理论后，我们现在来看一下如何在 Unity 中实现这些基本光照模型。首先，我们来实现标准光照模型中的漫反射光照部分。</p>
+<p>在 6.2.3 节中，我们给出了基本光照模型中漫反射部分的计算公式：</p>
+</blockquote>
+<pre><code>c_diffuse = (c_light · m_diffuse) max(0, n̂ · l̂)
+</code></pre>
+<blockquote>
+<p>从公式可以看出，<strong>要计算漫反射需要知道 4 个参数</strong>：<strong>入射光的颜色和强度 c_light，材质的漫反射系数 m_diffuse，表面法线 n̂ 以及光源方向 l̂。</strong></p>
+<p><strong>为了防止点积结果为负值，我们需要使用 max 操作</strong>，而 <strong>CG 提供了这样的函数。在本例中，使用 CG 的另一个函数可以达到同样的目的，即 saturate 函数。</strong></p>
+<p><strong>函数</strong>：<code>saturate(x)</code><br>
+<strong>参数</strong>：x 为用于操作的标量或矢量，可以是 float、float2、float3 等类型。<br>
+<strong>描述</strong>：<strong>把 x 截取在 [0,1] 范围内，如果 x 是一个矢量，那么会对它的每一个分量进行这样的操作。</strong></p>
+</blockquote>
+<p>（<strong><code>saturate</code> 是 Shader 里最常用的钳制函数</strong>，顺手记住：它等于 <code>clamp(x, 0, 1)</code>。）</p>
+<h3>6.4.1 实践：逐顶点光照</h3>
+<blockquote>
+<p>我们首先来看如何实现一个逐顶点的漫反射光照效果。<strong>在学习完本节后，我们会得到类似图 6.6 中的效果。</strong></p>
+</blockquote>
+<p><strong>准备工作：</strong></p>
+<blockquote>
+<p>（1）在 Unity 中新建一个场景。在本书资源中，该场景名为 <strong>Scene_6_4</strong>。在 Unity 5.2 中，默认情况下场景将包含一个摄像机和一个平行光，并且使用了内置的天空盒子。在 Window -&gt; Lighting -&gt; Skybox 中去掉场景中的天空盒子。<br>
+（2）新建一个材质。在本书资源中，该材质名为 <strong>DiffuseVertexLevelMat</strong>。<br>
+（3）新建一个 Unity Shader。在本书资源中，该 Shader 名为 <strong>Chapter6-DiffuseVertexLevel</strong>。把新的 Shader 赋给第 2 步中创建的材质。<br>
+（4）在场景中创建一个胶囊体，并把第 2 步中的材质赋给该胶囊体。<br>
+（5）保存场景。</p>
+</blockquote>
+<p><strong>然后一步一步改代码（我把作者的原话按步骤抄下来）：</strong></p>
+<p><strong>（1）起名字</strong></p>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 6/Diffuse Vertex-Level" {
+</code></pre>
+<p><strong>（2）声明属性</strong></p>
+<blockquote>
+<p>为了得到并且控制材质的漫反射颜色，我们首先在 Shader 的 Properties 语义块中声明了一个 Color 类型的属性，并把它的初始值设为白色：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Diffuse ("Diffuse", Color) = (1, 1, 1, 1)
+}
+</code></pre>
+<p><strong>（3）Pass 与 LightMode（这行是关键）</strong></p>
+<blockquote>
+<p>然后，我们在 SubShader 语义块中定义了一个 Pass 语义块。<strong>这是因为顶点/片元着色器的代码需要写在 Pass 语义块，而非 SubShader 语义块中。而且，我们在 Pass 的第一行指明了该 Pass 的光照模式</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    Pass {
+        Tags { "LightMode"="ForwardBase" }
+</code></pre>
+<blockquote>
+<p><strong>LightMode 标签是 Pass 标签中的一种，它用于定义该 Pass 在 Unity 的光照流水线中的角色</strong>，在第 9 章中我们会更加详细地解释它。<br>
+<strong>在这里，我们只需要知道，只有定义了正确的 LightMode，我们才能得到一些 Unity 的内置光照变量，例如下面要讲到的 _LightColor0。</strong></p>
+</blockquote>
+<p>⚠️ <strong>这条非常重要</strong>：<strong>忘了写 <code>Tags { "LightMode"="ForwardBase" }</code>，<code>_LightColor0</code> 就是黑的</strong>——很多人第一次写光照"全黑"，就是漏了这行。</p>
+<p><strong>（4）报名表</strong></p>
+<pre><code class="language-hlsl">CGPROGRAM
+
+#pragma vertex vert
+#pragma fragment frag
+</code></pre>
+<blockquote>
+<p>首先，我们使用 #pragma 指令来告诉 Unity，我们定义的顶点着色器和片元着色器叫什么名字。在本例中，它们的名字分别是 vert 和 frag。</p>
+</blockquote>
+<p><strong>（5）包含文件</strong></p>
+<blockquote>
+<p>为了使用 Unity 内置的一些变量，如后面要讲到的 _LightColor0，<strong>还需要包含进 Unity 的内置文件 Lighting.cginc</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">#include "Lighting.cginc"
+</code></pre>
+<p><strong>（6）把属性接到代码里</strong></p>
+<blockquote>
+<p>为了在 Shader 中使用 Properties 语义块中声明的属性，<strong>我们需要定义一个和该属性类型相匹配的变量</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 _Diffuse;
+</code></pre>
+<blockquote>
+<p>通过这样的方式，我们就可以得到漫反射公式中需要的参数之一——<strong>材质的漫反射属性</strong>。<br>
+<strong>由于颜色属性的范围在 0 到 1 之间，因此我们可以使用 fixed 精度的变量来存储它。</strong></p>
+</blockquote>
+<p>（<strong>这一句呼应 5.7.1 的"精度分配法则"</strong>：颜色用 <code>fixed</code> 就够，省钱。）</p>
+<p><strong>（7）输入输出结构体</strong></p>
+<pre><code class="language-hlsl">struct a2v {
+    float4 vertex : POSITION;
+    float3 normal : NORMAL;
+};
+
+struct v2f {
+    float4 pos : SV_POSITION;
+    fixed3 color : COLOR;
+};
+</code></pre>
+<blockquote>
+<p><strong>为了访问顶点的法线，我们需要在 a2v 中定义一个 normal 变量，并通过使用 NORMAL 语义来告诉 Unity 要把模型顶点的法线信息存储到 normal 变量中。</strong><br>
+<strong>为了把在顶点着色器中计算得到的光照颜色传递给片元着色器，我们需要在 v2f 中定义一个 color 变量</strong>，且<strong>并不是必须使用 COLOR 语义，一些资料中会使用 TEXCOORD0 语义。</strong></p>
+</blockquote>
+<p><strong>（8）顶点着色器（这里是全部的核心）</strong></p>
+<blockquote>
+<p>接下来是关键：<strong>由于本小节关注如何实现一个逐顶点的漫反射光照，因此漫反射部分的计算都会在顶点着色器中进行</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    // Transform the vertex from object space to projection space
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    // Get ambient term
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    // Transform the normal from object space to world space
+    fixed3 worldNormal = normalize(mul(v.normal, (float3x3)_World2Object));
+    // Get the light direction in world space
+    fixed3 worldLight = normalize(_WorldSpaceLightPos0.xyz);
+
+    // Compute diffuse term
+    fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * saturate(dot(worldNormal, worldLight));
+
+    o.color = ambient + diffuse;
+
+    return o;
+}
+</code></pre>
+<p><strong>作者逐句的解释（这段一定要看，尤其是法线那行）：</strong></p>
+<blockquote>
+<p>在第一行，我们首先定义了返回值 o。<strong>我们已经重复过很多次，顶点着色器最基本的任务就是把顶点位置从模型空间转换到裁剪空间中</strong>，因此我们需要使用 Unity 内置的模型*世界*投影矩阵 UNITY_MATRIX_MVP 来完成这样的坐标变换。<br>
+接下来，我们通过 Unity 的内置变量 UNITY_LIGHTMODEL_AMBIENT 得到了环境光部分。</p>
+<p>然后，<strong>就是真正计算漫反射光照的部分</strong>。回忆一下，为了计算漫反射光照我们需要知道 4 个参数。在前面的步骤中，我们已经知道了<strong>材质的漫反射颜色 _Diffuse</strong> 以及<strong>顶点法线 v.normal</strong>。<br>
+我们还需要知道<strong>光源的颜色和强度信息</strong>以及<strong>光源方向</strong>。<strong>Unity 提供给我们一个内置变量 _LightColor0 来访问该 Pass 处理的光源的颜色和强度信息</strong>（注意，<strong>想要得到正确的值需要定义合适的 LightMode 标签</strong>），而<strong>光源方向可以由 _WorldSpaceLightPos0 来得到</strong>。<br>
+⚠️ <strong>需要注意的是，这里对光源方向的计算并不具有通用性。在本节中，我们假设场景中只有一个光源且该光源的类型是平行光。但如果场景中有多个光源并且类型可能是点光源等其他类型，直接使用 _WorldSpaceLightPos0 就不能得到正确的结果。</strong> 我们将在 6.6 节中学习如何使用内置函数来处理更复杂的光源类型。</p>
+</blockquote>
+<p>🔥 <strong>然后是那个"看着很怪"的法线变换：</strong></p>
+<blockquote>
+<p><strong>在计算法线和光源方向之间的点积时，我们需要选择它们所在的坐标系，只有两者处于同一坐标空间下，它们的点积才有意义。在这里，我们选择了世界坐标空间。</strong><br>
+<strong>而由 a2v 得到的顶点法线是位于模型空间下的，因此我们首先需要把法线转换到世界空间中。</strong><br>
+<strong>在 4.7 节中，我们已经知道可以使用顶点变换矩阵的逆转置矩阵对法线进行相同的变换，因此我们首先得到模型空间到世界空间的变换矩阵的逆矩阵 _World2Object，然后通过调换它在 mul 函数中的位置，得到和转置矩阵相同的矩阵乘法。由于法线是一个三维矢量，因此我们只需要截取 _World2Object 的前三行前三列即可。</strong></p>
+</blockquote>
+<p>👉 <strong>把这段话翻译成人话（这是第 14 段 + 第 15 段"<code>mul(A,v)</code> 和 <code>mul(v,A)</code> 差一次转置"的实战）</strong>：</p>
+<ul>
+<li>法线要用 <strong>逆转置矩阵</strong> 变换；</li>
+<li><code>_World2Object</code> 本身就是 <code>_Object2World</code> 的<strong>逆</strong>；</li>
+<li><strong>把矢量放在 <code>mul</code> 的左边，等价于"偷偷转置了一次"</strong> —— 逆 + 转置 = <strong>逆转置</strong>，正好就是法线需要的那个矩阵；</li>
+<li><code>(float3x3)</code> 是截取前三行前三列（<strong>因为法线是方向矢量，不需要平移，第 5 段/第 17 段都讲过</strong>）。</li>
+</ul>
+<p><strong>这一行代码 <code>mul(v.normal, (float3x3)_World2Object)</code> 浓缩了前面三段的所有知识</strong>，值得你盯着看一分钟。</p>
+<p><strong>（9）片元着色器：什么都不用做</strong></p>
+<blockquote>
+<p>由于所有的计算在顶点着色器中都已经完成了，因此<strong>片元着色器的代码很简单，我们只需要直接把顶点颜色输出即可</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    return fixed4(i.color, 1.0);
+}
+</code></pre>
+<p><strong>（10）兜底</strong></p>
+<pre><code class="language-hlsl">Fallback "Diffuse"
+</code></pre>
+<p><strong>逐顶点的问题（作者亲口承认）：</strong></p>
+<blockquote>
+<p>至此，我们已经详细解释了逐顶点的漫反射光照的实现。<strong>对于细分程度较高的模型，逐顶点光照已经可以得到比较好的光照效果了。但对于一些细分程度较低的模型，逐顶点光照就会出现一些视觉问题</strong>，<br>
+<strong>例如我们可以在图 6.6 中看到在胶囊体的背光面与向光面交界处有一些锯齿。</strong> 为了解决这些问题，我们可以使用逐像素的漫反射光照。</p>
+</blockquote>
+<h3>6.4.2 实践：逐像素光照</h3>
+<blockquote>
+<p><strong>我们只需要对 Shader 进行一些更改就可以实现逐像素的漫反射效果，如图 6.7 所示。</strong></p>
+</blockquote>
+<p><strong>准备：</strong></p>
+<blockquote>
+<p>（1）使用 6.4.1 节中使用的场景。<br>
+（2）新建一个材质。<strong>DiffusePixelLevelMat</strong>。<br>
+（3）新建一个 Unity Shader。<strong>Chapter6-DiffusePixelLevel</strong>。<br>
+（4）把第 2 步中创建的材质赋给胶囊体。</p>
+<p>Chapter6-DiffusePixelLevel 的代码和 6.4.1 小节中的非常相似，<strong>因此我们首先把 6.4.1 节中的代码直接粘贴到 Chapter6-DiffusePixelLevel 中，并进行如下修改。</strong></p>
+</blockquote>
+<p><strong>（1）改输出结构体：不再传颜色，改传法线</strong></p>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    float3 worldNormal : TEXCOORD0;
+};
+</code></pre>
+<p><strong>（2）顶点着色器只负责传法线（不算法光照）</strong></p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    // Transform the vertex from object space to projection space
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    // Transform the normal from object space to world space
+    o.worldNormal = mul(v.normal, (float3x3)_World2Object);
+
+    return o;
+}
+</code></pre>
+<p>（注意：<strong>这里不 normalize</strong>，因为要留给片元着色器——<strong>插值之后再归一化，才是正确的顺序</strong>。）</p>
+<p><strong>（3）真正的算计放到片元着色器</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    // Get ambient term
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    // Get the normal in world space
+    fixed3 worldNormal = normalize(i.worldNormal);
+    // Get the light direction in world space
+    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);
+
+    // Compute diffuse term
+    fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * saturate(dot(worldNormal, worldLightDir));
+
+    fixed3 color = ambient + diffuse;
+
+    return fixed4(color, 1.0);
+}
+</code></pre>
+<blockquote>
+<p><strong>上面的计算过程和 6.4.1 节完全相同，这里不再赘述。</strong></p>
+</blockquote>
+<p><strong>但逐像素也有它解决不了的问题（这是半兰伯特的动机）：</strong></p>
+<blockquote>
+<p><strong>逐像素光照可以得到更加平滑的光照效果。但是，即便使用了逐像素漫反射光照，有一个问题仍然存在。</strong><br>
+<strong>在光照无法到达的区域，模型的外观通常是全黑的，没有任何明暗变化，这会使模型的背光区域看起来就像一个平面一样，失去了模型细节表现。</strong><br>
+<strong>实际上我们可以通过添加环境光来得到非全黑的效果，但即便这样仍然无法解决背光面明暗一样的缺点。</strong><br>
+<strong>为此，有一种改善技术被提出来，这就是半兰伯特（Half Lambert）光照模型。</strong></p>
+</blockquote>
+<h3>6.4.3 半兰伯特模型</h3>
+<blockquote>
+<p>在 6.4.1 小节中，<strong>我们使用的漫反射光照模型也被称为兰伯特光照模型</strong>，因为<strong>它符合兰伯特定律——在平面某点漫反射光的光强与该反射点的法向量和入射光角度的余弦值成正比</strong>。<br>
+<strong>为了改善 6.4.2 小节最后提出的问题，Valve 公司在开发游戏《半条命》时提出了一种技术</strong>，由于该技术是在原兰伯特光照模型的基础上进行了一个简单的修改，<strong>因此被称为半兰伯特光照模型。</strong></p>
+<p><strong>广义的半兰伯特光照模型的公式如下</strong>：</p>
+</blockquote>
+<pre><code>c_diffuse = (c_light · m_diffuse)(α(n̂ · l̂) + β)
+</code></pre>
+<blockquote>
+<p>可以看出，<strong>与原兰伯特模型相比，半兰伯特光照模型没有使用 max 操作来防止 n̂ 和 l̂ 的点积为负值，而是对其结果进行了一个 α 倍的缩放再加上一个 β 大小的偏移。</strong><br>
+<strong>绝大多数情况下，α 和 β 的值均为 0.5</strong>，即公式为：</p>
+</blockquote>
+<pre><code>c_diffuse = (c_light · m_diffuse)(0.5(n̂ · l̂) + 0.5)
+</code></pre>
+<blockquote>
+<p><strong>通过这样的方式，我们可以把 n̂ · l̂ 的结果范围从 [-1, 1] 映射到 [0, 1] 范围内。</strong><br>
+<strong>也就是说，对于模型的背光面，在原兰伯特光照模型中点积结果将映射到同一个值，即 0 值处；而在半兰伯特模型中，背光面也可以有明暗变化，不同的点积结果会映射到不同的值上。</strong></p>
+</blockquote>
+<p>⚠️ <strong>一句必须记住的话：</strong></p>
+<blockquote>
+<p><strong>需要注意的是，半兰伯特没有任何物理依据，它仅仅是一个视觉加强技术。</strong></p>
+</blockquote>
+<p><strong>改法很简单（只改片元着色器里的两行）：</strong></p>
+<pre><code class="language-hlsl">// Compute diffuse term
+fixed halfLambert = dot(worldNormal, worldLightDir) * 0.5 + 0.5;
+fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * halfLambert;
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们使用半兰伯特模型代替了原有的兰伯特模型。图 6.8 给出了逐顶点漫反射光照、逐像素漫反射光照和半兰伯特光照的对比效果。</strong></p>
+</blockquote>
+<p>（<strong>看图 6.8 就懂了</strong>：第一个（逐顶点）明暗交界有锯齿；第二个（逐像素）平滑但<strong>背面死黑一片</strong>；第三个（半兰伯特）<strong>背面也有渐变</strong>，看起来更有体积感。<strong>这也是为什么大量卡通/低成本项目爱用半兰伯特。</strong>）</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>环境光</strong>：Unity 里用 <code>UNITY_LIGHTMODEL_AMBIENT</code>（面板 Window → Lighting 里调）；<strong>自发光</strong>：直接加在输出颜色上，这本书的例子基本不写。</li>
+<li><strong>写光照 Pass 必须写 <code>Tags { "LightMode"="ForwardBase" }</code></strong>，否则 <code>_LightColor0</code> 拿不到正确值（"全黑"的经典原因）。</li>
+<li><strong>漫反射 4 个输入</strong>：<code>_LightColor0</code>（光色+强度）、<code>_Diffuse</code>（材质色）、法线、<code>_WorldSpaceLightPos0</code>（光方向，<strong>仅对"单个平行光"成立</strong>）。</li>
+<li>🔥 <strong>那行法线变换 <code>mul(v.normal, (float3x3)_World2Object)</code></strong> = <strong>逆转置 + 截取 3×3</strong>：<code>_World2Object</code> 是逆，<strong>把矢量放左边等于转置</strong>，逆+转置正好是法线所需；截 3×3 是因为法线不受平移影响。</li>
+<li><strong>逐顶点 vs 逐像素</strong>：把算计搬到片元着色器即可；<strong>逐顶点在低模上会出锯齿</strong>，逐像素更平滑。</li>
+<li><strong>半兰伯特</strong>：<code>0.5*(n·l)+0.5</code> 把 [-1,1] 映射到 <strong>[0,1]</strong>，<strong>让背光面也有明暗层次</strong>；<strong>它没有物理依据，纯粹是视觉加强</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_19.html" rel="noopener noreferrer">上一篇：光与材质：标准光照模型</a>　·　<a href="posts-draft_unity_shader_21.html" rel="noopener noreferrer">下一篇：Phong、Blinn-Phong 与高光反射</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_21.html">‹ <!-- -->Unity Shader 入门精要 · 21｜Phong、Blinn-Phong 与高光反射</a><a href="posts-draft_unity_shader_19.html">Unity Shader 入门精要 · 19｜光与材质：标准光照模型<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

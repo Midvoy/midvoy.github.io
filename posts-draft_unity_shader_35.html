@@ -1,0 +1,424 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 35｜阴影映射与阴影投射 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_35"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 35｜阴影映射与阴影投射</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 35 段 · 原书第 9 章《更复杂的光照》</p>
+<h2>9.4.1 阴影是如何实现的</h2>
+<blockquote>
+<p>我们可以先考虑<strong>真实生活中阴影是如何产生的</strong>。当一个光源发射的一条光线遇到一个不透明物体时，<strong>这条光线就不可以再继续照亮其他物体</strong>（这里不考虑光线反射）。因此，<strong>这个物体就会向它旁边的物体投射阴影，那些阴影区域的产生是因为光线无法到达这些区域。</strong></p>
+<p>在实时渲染中，<strong>我们最常使用的是一种名为 Shadow Map 的技术</strong>。这种技术理解起来非常简单，<strong>它会首先把摄像机的位置放在与光源重合的位置上，那么场景中该光源的阴影区域就是那些摄像机看不到的地方。</strong> 而 <strong>Unity 就是使用的这种技术。</strong></p>
+</blockquote>
+<p>🔥 <strong>这句话是整节 9.4 的"总纲"，它短到一句话，但信息量极大。我把它翻译成一句更狠的</strong>：</p>
+<blockquote>
+<p><strong>阴影 = "从光源的眼睛看过去，看不见的地方"。</strong></p>
+</blockquote>
+<p><strong>举个特别日常的例子</strong>：</p>
+<blockquote>
+<p><strong>你站在太阳底下，地上有个影子。</strong><br>
+<strong>如果太阳有眼睛，它从自己的位置往下看，"咦，这块地面被人挡住了，我看不见"</strong> —— <strong>那块看不见的地面，就是影子。</strong><br>
+📌 <strong>所以"算阴影"这件事，本质上就是"从光源视角做一次渲染，记下每个方向最近的东西有多远"</strong>——<strong>这跟我们从摄像机视角渲染一遍，是同一件事，只是换了眼睛。</strong></p>
+<p>在前向渲染路径中，<strong>如果场景中最重要的平行光开启了阴影，Unity 就会为该光源计算它的阴影映射纹理（shadowmap）。这张阴影映射纹理本质上也是一张深度图，它记录了从该光源的位置出发、能看到的场景中距离它最近的表面位置（深度信息）。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"本质上也是一张深度图"——这句一定要划重点</strong>：</p>
+<blockquote>
+<p><strong>shadowmap 里存的东西，和普通的深度缓冲是一模一样的</strong>：<strong>每个像素记一句"这个方向上，最近的表面离我多远"。</strong><br>
+<strong>区别只在于"从哪儿看"</strong>：<strong>普通深度图从摄像机看，shadowmap 从光源看。</strong><br>
+<strong>所以"阴影"完全不需要什么新奇的数学</strong>——<strong>它只是"拿两张深度图比一比"。</strong></p>
+<p>那么，<strong>在计算阴影映射纹理时，我们如何判定距离它最近的表面位置呢？</strong><br>
+<strong>一种方法是，先把摄像机放置到光源的位置上，然后按正常的渲染流程，即调用 Base Pass 和 Additional Pass 来更新深度信息，得到阴影映射纹理。</strong><br>
+<strong>但这种方法会对性能造成一定的浪费，因为我们实际上仅仅需要深度信息而已，而 Base Pass 和 Additional Pass 中往往涉及很多复杂的光照模型计算。</strong><br>
+<strong>因此，Unity 选择使用一个额外的 Pass 来专门更新光源的阴影映射纹理，这个 Pass 就是 LightMode 标签被设置为 ShadowCaster 的 Pass。</strong><br>
+<strong>这个 Pass 的渲染目标不是帧缓存，而是阴影映射纹理（或深度纹理）。</strong></p>
+</blockquote>
+<p>🎯 <strong>"渲染目标不是帧缓存，而是阴影映射纹理"——这句话是整个阴影系统的"开关"</strong>：</p>
+<blockquote>
+<p><strong>一个 Pass 的"渲染目标（Render Target）"，就是它最终把颜色写到哪里。</strong><br>
+<strong>普通 Pass 写"屏幕（帧缓存）"</strong>，<strong>所以你能看见它。</strong><br>
+<strong>ShadowCaster Pass 写"一张纹理"</strong>，<strong>所以你在游戏画面上永远看不见它——但它偷偷生成了一张深度图。</strong><br>
+📌 <strong>这也是为什么"你写了 ShadowCaster Pass，游戏画面没有任何变化"，但阴影突然出现了</strong>——<strong>它压根不往屏幕上画东西。</strong></p>
+<p>Unity 先把摄像机放置到光源的位置上，然后调用该 Pass，<strong>通过对顶点变换后得到光源空间下的位置，并据此来输出深度信息到阴影映射纹理中。</strong><br>
+因此，<strong>当开启了光源的阴影效果后，底层渲染引擎首先会在当前渲染物体的 Unity Shader 中找到 LightMode 为 ShadowCaster 的 Pass</strong>，<strong>如果没有，它就会在 Fallback 指定的 Unity Shader 中继续寻找</strong>，<strong>如果仍然没有找到，该物体就无法向其他物体投射阴影（但它仍然可以接收来自其他物体的阴影）。</strong><br>
+<strong>当找到了一个 LightMode 为 ShadowCaster 的 Pass 后，Unity 会使用该 Pass 来更新光源的阴影映射纹理。</strong></p>
+</blockquote>
+<p>📌 <strong>"找不到就不能投射，但仍能接收"——这个不对称非常重要</strong>：</p>
+<blockquote>
+<p><strong>"投射"依赖 ShadowCaster Pass</strong>（<strong>你得能被"从光源看一次"</strong>）；<br>
+<strong>"接收"依赖在正常 Pass 里采样阴影图</strong>（<strong>你得能"查表"</strong>）。<br>
+<strong>两件事完全独立</strong>，<strong>所以你会遇到"某个物体有影子，但自己不接别人影子"的怪现象</strong>——<strong>这不是 Bug，是你只做了投射没做接收。</strong></p>
+<p>在传统的阴影映射纹理的实现中，<strong>我们会在正常渲染的 Pass 中把顶点位置变换到光源空间下，以得到它在光源空间中的三维位置信息。然后，我们使用 xy 分量对阴影映射纹理进行采样，得到阴影映射纹理中该位置的深度信息。如果该深度值小于该顶点的深度值（通常由 z 分量得到），那么说明该点位于阴影中。</strong><br>
+<strong>但在 Unity 5 中，Unity 使用了不同于这种传统的阴影采样技术，即屏幕空间的阴影映射技术（Screenspace Shadow Map）。</strong> 屏幕空间的阴影映射原本是延迟渲染中产生阴影的方法。<br>
+<strong>需要注意的是，并不是所有的平台 Unity 都会使用这种技术。这是因为，屏幕空间的阴影映射需要显卡支持 MRT，而有些移动平台不支持这种特性。</strong></p>
+</blockquote>
+<p>🔥 <strong>传统方法 vs 屏幕空间方法，差别的本质是"什么时候比深度"</strong>：</p>
+<blockquote>
+<p><strong>传统方法（在物体着色时比）</strong>：<strong>每个物体、每个像素，都自己去"换算到光源空间 → 采样 shadowmap → 比较深度"。</strong><br>
+<strong>屏幕空间方法（先统一算成一张图）</strong>：<strong>先把"整个屏幕哪里有阴影"算成一张图</strong>，<strong>然后所有物体只需要"查这张图"。</strong><br>
+📌 <strong>好处</strong>：<strong>阴影图只算一次，所有物体共用</strong>，<strong>而且能一次处理多盏灯</strong>（这就是延迟渲染发明它的原因）。<br>
+⚠️ <strong>代价</strong>：<strong>要 MRT（一次写多张渲染目标）</strong>，<strong>所以部分移动平台用不了</strong>——<strong>Unity 会自动退回传统方法。</strong></p>
+<p>当使用了屏幕空间的阴影映射技术时，<strong>Unity 首先会通过调用 LightMode 为 ShadowCaster 的 Pass 来得到可投射阴影的光源的阴影映射纹理以及摄像机的深度纹理。</strong><br>
+<strong>然后，根据光源的阴影映射纹理和摄像机的深度纹理来得到屏幕空间的阴影图。</strong><br>
+<strong>如果摄像机的深度图中记录的表面深度大于转换到阴影映射纹理中的深度值，就说明该表面虽然是可见的，但是却处于该光源的阴影中。</strong><br>
+通过这样的方式，<strong>阴影图就包含了屏幕空间中所有有阴影的区域。</strong><br>
+<strong>如果我们想要一个物体接收来自其他物体的阴影，只需要在 Shader 中对阴影图进行采样。</strong><br>
+<strong>由于阴影图是屏幕空间下的，因此我们首先需要把表面坐标从模型空间变换到屏幕空间中，然后使用这个坐标对阴影图进行采样即可。</strong></p>
+</blockquote>
+<p>🔥 <strong>那个判断条件是全节最精妙的一句，我用一句大白话把它钉住</strong>：</p>
+<blockquote>
+<p><strong>摄像机深度 &gt; 阴影图深度 → 你在影子里。</strong></p>
+</blockquote>
+<p><strong>为什么？</strong> 因为：</p>
+<blockquote>
+<p><strong>摄像机深度 = "从摄像机看，这个表面有多远"</strong>（<strong>它可见，所以有值</strong>）。<br>
+<strong>阴影图深度 = "从光源看，这个方向上最近的东西有多远"</strong>。<br>
+<strong>如果"摄像机看到的表面"比"光源看到的东西"更远</strong>，<strong>说明：你和光源之间还夹着一个东西！</strong><br>
+<strong>那个东西挡了光</strong> → <strong>所以你在阴影里。</strong> ✅<br>
+📌 <strong>反过来，如果两者相等（摄像机看到的正是光源看到的那个面）</strong>，<strong>说明中间没有遮挡</strong> → <strong>你在光里。</strong></p>
+</blockquote>
+<p><strong>这就是阴影的全部判据。</strong> 后面那些宏再花哨，<strong>底层的逻辑就这一句比较</strong>。</p>
+<blockquote>
+<p><strong>总结一下，一个物体接收来自其他物体的阴影，以及它向其他物体投射阴影是两个过程。</strong><br>
+- <strong>如果我们想要一个物体接收来自其他物体的阴影，就必须在 Shader 中对阴影映射纹理（包括屏幕空间的阴影图）进行采样，把采样结果和最后的光照结果相乘来产生阴影效果。</strong><br>
+- <strong>如果我们想要一个物体向其他物体投射阴影，就必须把该物体加入到光源的阴影映射纹理的计算中，从而让其他物体在对阴影映射纹理采样时可以得到该物体的相关信息。在 Unity 中，这个过程是通过为该物体执行 LightMode 为 ShadowCaster 的 Pass 来实现的。如果使用了屏幕空间的投影映射技术，Unity 还会使用这个 Pass 产生一张摄像机的深度纹理。</strong></p>
+</blockquote>
+<p>📌 <strong>"把采样结果和最后的光照结果相乘"——注意是"相乘"，不是相加</strong>：</p>
+<blockquote>
+<p><strong>阴影本质上是"把光乘 0"（或乘一个小于 1 的软阴影系数）。</strong><br>
+<strong>所以 <code>color * shadow</code> 才是正确写法</strong>；<strong><code>color - shadow</code> 会算出一堆负数</strong>（画面发黑、发紫）。</p>
+</blockquote>
+<hr>
+<h2>9.4.2 不透明物体的阴影</h2>
+<blockquote>
+<p>我们首先进行如下的准备工作。<br>
+（1）新建场景 <strong>Scene_9_4_2</strong>，去掉天空盒子。<br>
+（2）新建材质 <strong>ShadowMat</strong>，把 9.2 节的 <strong>Chapter9-ForwardRendering</strong> 赋给它。<br>
+（3）在场景中<strong>创建一个正方体、两个平面</strong>，并把第 2 步的材质赋给正方体，但<strong>不改变两个平面的材质</strong>（默认情况下，它们会使用内置的 Standard 材质）。<br>
+（4）保存场景。</p>
+<p>为了让场景中可以产生阴影，<strong>我们首先需要让平行光可以收集阴影信息。这需要在光源的 Light 组件中开启阴影</strong>，如图 9.15 所示。<strong>在本例中，我们选择了软阴影（Soft Shadows）。</strong></p>
+</blockquote>
+<p>📌 <strong>"软阴影 vs 硬阴影"这一步值得多说一句</strong>：</p>
+<blockquote>
+<p><strong>硬阴影</strong>：<strong>阴影边缘像刀切一样锐利</strong>——<strong>因为只看"一个采样点"</strong>。<br>
+<strong>软阴影</strong>：<strong>边缘有渐变过渡</strong>——<strong>靠"多采样几次取平均"（PCF）实现，代价是采样次数翻几倍。</strong><br>
+<strong>现实里的阴影基本都是软的</strong>（因为真实光源有面积），<strong>所以软阴影更"贵但更真"。</strong></p>
+</blockquote>
+<h3>1. 让物体投射阴影</h3>
+<blockquote>
+<p>在 Unity 中，<strong>我们可以选择是否让一个物体投射或接收阴影。这是通过设置 Mesh Renderer 组件中的 Cast Shadows 和 Receive Shadows 属性来实现的。</strong></p>
+<p><strong>Cast Shadows 可以被设置为开启（On）或关闭（Off）。如果开启了 Cast Shadows 属性，那么 Unity 就会把该物体加入到光源的阴影映射纹理的计算中</strong>，从而让其他物体在对阴影映射纹理采样时可以得到该物体的相关信息。<strong>正如之前所说，这个过程是通过为该物体执行 LightMode 为 ShadowCaster 的 Pass 来实现的。</strong><br>
+<strong>Receive Shadows 则可以选择是否让物体接收来自其他物体的阴影。如果没有开启 Receive Shadows，那么当我们调用 Unity 的内置宏和变量计算阴影（在后面我们会看到如何实现）时，这些宏通过判断该物体没有开启接收阴影的功能，就不会在内部为我们计算阴影。</strong></p>
+<p>我们把正方体和两个平面的 Cast Shadows 和 Receive Shadows 都设为开启状态，可以得到图 9.17 中的结果。</p>
+</blockquote>
+<h3>那个"秘密就在 Fallback 里"的推理</h3>
+<blockquote>
+<p>从图 9.17 可以发现，<strong>尽管我们没有对正方体使用的 Chapter9-ForwardRendering 进行任何更改，但正方体仍然可以向下方的平面投射阴影。</strong><br>
+一些读者可能会有疑问："<strong>之前不是说 Unity 要使用 LightMode 为 ShadowCaster 的 Pass 来渲染阴影映射纹理和深度图吗？但是 Chapter9-ForwardRendering 中并没有这样一个 Pass 啊。</strong>"<br>
+<strong>没错，我们在 Chapter9-ForwardRendering 的 SubShader 只定义了两个 Pass——一个 Base Pass，一个 Additional Pass。那么为什么它还可以投射阴影呢？实际上，秘密就在于 Chapter9-ForwardRendering 中的 Fallback 语义：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">Fallback "Specular"
+</code></pre>
+<blockquote>
+<p>在 Chapter9-ForwardRendering 中，<strong>我们为它的 Fallback 指定了一个用于回调 Unity Shader，即内置的 Specular。</strong><br>
+<strong>虽然 Specular 本身也没有包含这样一个 Pass，但是由于它的 Fallback 调用了 VertexLit，它会继续回调，并最终回调到内置的 VertexLit。</strong><br>
+<strong>我们可以在 Unity 内置的着色器里找到它：<code>builtin-shaders-xxx -&gt; DefaultResourcesExtra -&gt; Normal-VertexLit.shader</code>。</strong> 打开它，我们就可以看到"传说中"的 LightMode 为 ShadowCaster 的 Pass 了：</p>
+</blockquote>
+<pre><code class="language-hlsl">// Pass to render object as a shadow caster
+Pass {
+    Name "ShadowCaster"
+    Tags { "LightMode" = "ShadowCaster" }
+
+    CGPROGRAM
+    #pragma vertex vert
+    #pragma fragment frag
+    #pragma multi_compile_shadowcaster
+    #include "UnityCG.cginc"
+
+    struct v2f {
+        V2F_SHADOW_CASTER;
+    };
+
+    v2f vert( appdata_base v )
+    {
+        v2f o;
+        TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
+        return o;
+    }
+
+    float4 frag( v2f i ) : SV_Target
+    {
+        SHADOW_CASTER_FRAGMENT(i)
+    }
+    ENDCG
+}
+</code></pre>
+<blockquote>
+<p>上面的代码非常短，<strong>尽管有一些宏和指令是我们之前没有遇到过的，但它们的用处实际上就是为了把深度信息写入渲染目标中</strong>。<strong>在 Unity 5 中，这个 Pass 的渲染目标可以是光源的阴影映射纹理，或是摄像机的深度纹理。</strong></p>
+</blockquote>
+<p>🔥 <strong>"秘密就在 Fallback 里"——这是本节最精彩的侦探桥段，值得单独记一笔</strong>：</p>
+<blockquote>
+<p><strong>Fallback "Specular"</strong> → <strong>Specular 自己没有 ShadowCaster</strong> → <strong>它 Fallback 到 VertexLit</strong> → <strong>VertexLit 里有！</strong><br>
+<strong>所以这条链是：<code>Chapter9-ForwardRendering</code> → <code>Specular</code> → <code>VertexLit</code> → 找到 ShadowCaster Pass。</strong><br>
+📌 <strong>这就是为什么"我什么都没写，但我的物体有影子"</strong>——<strong>你借的是 Unity 内置 Shader 的影子。</strong></p>
+</blockquote>
+<p>⚠️ <strong>反证也很有说服力</strong>：</p>
+<blockquote>
+<p>如果我们把 Chapter9-ForwardRendering 中的 <strong>Fallback 注释掉</strong>，就可以发现<strong>正方体不会再向平面投射阴影了。</strong></p>
+<p>当然，<strong>我们可以不依赖 Fallback，而自行在 SubShader 中定义自己的 LightMode 为 ShadowCaster 的 Pass。</strong> 这种自定义的 Pass <strong>可以让我们更加灵活地控制阴影的产生</strong>。但由于这个 Pass 的功能通常是可以在多个 Unity Shader 间通用的，因此<strong>直接 Fallback 是一个更加方便的做法</strong>。</p>
+</blockquote>
+<p>📌 <strong>这段代码里的四个"新面孔"，我逐个翻译一下</strong>（原书没讲，但不讲会觉得像天书）：</p>
+<blockquote>
+<p><strong><code>V2F_SHADOW_CASTER</code></strong> —— <strong>一个宏，替你声明好"阴影 Pass 需要的输出结构体"</strong>（<strong>里面通常只有位置和 UV</strong>，<strong>因为 shadow Pass 不需要法线、不需要颜色</strong>）。<br>
+<strong><code>TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)</code></strong> —— <strong>在顶点着色器里算好"顶点在光源空间的位置"</strong>，<strong>并做了一次"法线偏移（Normal Offset）"</strong>。<br>
+<strong><code>SHADOW_CASTER_FRAGMENT(i)</code></strong> —— <strong>在片元着色器里"把深度写出去"</strong>。<br>
+<strong><code>#pragma multi_compile_shadowcaster</code></strong> —— <strong>又是"多编译"</strong>，<strong>因为"点光源阴影用立方体阴影图、聚光灯用 2D 阴影图"编译出的代码不一样</strong>。</p>
+</blockquote>
+<p>⚠️ <strong>那个 "NORMALOFFSET"（法线偏移）是干什么的？</strong> 这是"阴影粉刺（shadow acne）"的经典解法：</p>
+<blockquote>
+<p><strong>如果阴影图的分辨率和屏幕像素对不齐，物体表面会出现"一道道的自我阴影条纹"</strong>（<strong>看起来像长了一脸粉刺</strong>）。<br>
+<strong>解法：在生成 shadowmap 时，把顶点沿着法线往外推一点点</strong>，<strong>这样"自己挡自己"的误判就消失了。</strong><br>
+📌 <strong>这就是那句 "NORMAL OFFSET" 的由来</strong>——<strong>一个专门治"丑"的小偏移。</strong></p>
+</blockquote>
+<h3>那个"平面不投影"的现象</h3>
+<blockquote>
+<p>图 9.17 中还有一个有意思的现象，<strong>就是右侧的平面并没有向最下面的平面投射阴影，尽管它的 Cast Shadows 已经被开启了。</strong><br>
+<strong>在默认情况下，我们在计算光源的阴影映射纹理时会剔除掉物体的背面。但对于内置的平面来说，它只有一个面，因此在默认情况下当计算阴影映射纹理时，由于右侧的平面在光源空间下没有任何正面（frontface），因此就不会添加到阴影映射纹理中。</strong><br>
+<strong>我们可以将 Cast Shadows 设置为 Two Sided 来允许对物体的所有面都计算阴影信息。</strong> 图 9.18 给出了当把右侧平面的 Cast Shadows 设置为 Two Sided 后的结果。</p>
+</blockquote>
+<p>🔥 <strong>这个现象完美呼应了第 30 段学的 <code>Cull</code>！</strong></p>
+<blockquote>
+<p><strong>生成 shadowmap 时，默认是 <code>Cull Back</code>（剔除背面）</strong>——<strong>因为不透明物体"背面看不见"，省一半</strong>。<br>
+<strong>但"内置的平面（Plane）"是一张单面网格</strong>——<strong>它只有一个面，法线朝上</strong>。<br>
+<strong>从光源的角度看这个平面：如果光源在它下方（或者它侧对着光），你看到的就是"背面"</strong> → <strong>被剔除</strong> → <strong>它在 shadowmap 里不存在</strong> → <strong>它投不出影子。</strong><br>
+📌 <strong><code>Two Sided</code> 就是"生成 shadowmap 时不剔除，两面都算"</strong>——<strong>代价是 shadowmap 要多画一倍的面。</strong></p>
+<p>在本例中，<strong>最下面的平面之所以可以接收阴影是因为它使用了内置的 Standard Shader，而这个内置的 Shader 进行了接收阴影的相关操作。</strong><br>
+<strong>但由于正方体使用的 Chapter9-ForwardRendering 并没有对阴影进行任何处理，因此它不会显示出右侧平面投射来的阴影。</strong> 在下一节中，我们将学习如何让正方体也可以接收阴影。</p>
+</blockquote>
+<h3>2. 让物体接收阴影</h3>
+<blockquote>
+<p>为了让正方体可以接收阴影，我们首先新建一个 Unity Shader，名称为 <strong>Chapter9-Shadow</strong>。我们把 Chapter9-Shadow 赋给正方体使用的材质 ShadowMat。<strong>删除 Chapter9-Shadow 中的代码，把 Chapter9-ForwardRendering 的代码复制给它。</strong> 当然，这样仍然不会有任何阴影出现在正方体上，因此我们需要对代码进行一些更改。</p>
+<p>（1）首先，我们在 Base Pass 中包含进一个新的内置文件：</p>
+</blockquote>
+<pre><code class="language-hlsl">#include "AutoLight.cginc"
+</code></pre>
+<blockquote>
+<p>这是因为，<strong>我们下面计算阴影时所用的宏都是在这个文件中声明的。</strong></p>
+<p>（2）我们在顶点着色器的输出结构体 v2f 中添加了一个内置宏 <strong>SHADOW_COORDS</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    float3 worldNormal : TEXCOORD0;
+    float3 worldPos : TEXCOORD1;
+    SHADOW_COORDS(2)
+};
+</code></pre>
+<blockquote>
+<p>这个宏的作用很简单，<strong>就是声明一个用于对阴影纹理采样的坐标。需要注意的是，这个宏的参数需要是下一个可用的插值寄存器的索引值</strong>，在上面的例子中就是 <strong>2</strong>。</p>
+</blockquote>
+<p>⚠️ <strong>"参数是下一个可用的插值寄存器的索引值"——这个坑非常隐蔽</strong>：</p>
+<blockquote>
+<p><strong>因为 <code>worldNormal</code> 用了 <code>TEXCOORD0</code>、<code>worldPos</code> 用了 <code>TEXCOORD1</code></strong>，<strong>所以下一个空着的是 <code>TEXCOORD2</code></strong> → <strong>所以写 <code>SHADOW_COORDS(2)</code></strong>。<br>
+<strong>如果你加了别的插值变量却忘了改这个数字</strong> → <strong>两个变量抢同一个寄存器</strong> → <strong>编译报错，或者"阴影坐标诡异错乱"</strong>。<br>
+📌 <strong>这不是"随便填个 2 就行"，是"数一数你用到了几号"</strong>。</p>
+<p>（3）然后，我们在顶点着色器返回之前添加另一个内置宏 <strong>TRANSFER_SHADOW</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    ...
+    // Pass shadow coordinates to pixel shader
+    TRANSFER_SHADOW(o);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>这个宏用于<strong>在顶点着色器中计算上一步中声明的阴影纹理坐标。</strong></p>
+<p>（4）接着，我们在片元着色器中计算阴影值，这同样使用了一个内置宏 <strong>SHADOW_ATTENUATION</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">// Use shadow coordinates to sample shadow map
+fixed shadow = SHADOW_ATTENUATION(i);
+</code></pre>
+<blockquote>
+<p><strong>SHADOW_COORDS、TRANSFER_SHADOW 和 SHADOW_ATTENUATION 是计算阴影时的"三剑客"。</strong> 这些内置宏帮助我们在必要时计算光源的阴影。我们可以在 AutoLight.cginc 中找到它们的声明：</p>
+</blockquote>
+<pre><code class="language-hlsl">// ----------------------
+// Shadow helpers
+// ----------------------
+
+// ---- Screen space shadows
+#if defined (SHADOWS_SCREEN)
+    UNITY_DECLARE_SHADOWMAP(_ShadowMapTexture);
+    #define SHADOW_COORDS(idx1) unityShadowCoord4 _ShadowCoord : TEXCOORD##idx1;
+    #if defined(UNITY_NO_SCREENSPACE_SHADOWS)
+        #define TRANSFER_SHADOW(a) a._ShadowCoord = mul( unity_World2Shadow[0], mul( _Object2World, v.vertex ) );
+        inline fixed unitySampleShadow (unityShadowCoord4 shadowCoord)
+        {
+            ...
+        }
+    #else // UNITY_NO_SCREENSPACE_SHADOWS
+        #define TRANSFER_SHADOW(a) a._ShadowCoord = ComputeScreenPos(a.pos);
+        inline fixed unitySampleShadow (unityShadowCoord4 shadowCoord)
+        {
+            fixed shadow = tex2Dproj( _ShadowMapTexture, UNITY_PROJ_COORD(shadowCoord) ).r;
+            return shadow;
+        }
+    #endif
+    #define SHADOW_ATTENUATION(a) unitySampleShadow(a._ShadowCoord)
+#endif
+
+// ---- Spot light shadows
+#if defined (SHADOWS_DEPTH) &amp;&amp; defined (SPOT)
+    ...
+#endif
+
+// ---- Point light shadows
+#if defined (SHADOWS_CUBE)
+    ...
+#endif
+
+// ---- Shadows off
+#if !defined (SHADOWS_SCREEN) &amp;&amp; !defined (SHADOWS_DEPTH) &amp;&amp; !defined (SHADOWS_CUBE)
+    #define SHADOW_COORDS(idx1)
+    #define TRANSFER_SHADOW(a)
+    #define SHADOW_ATTENUATION(a) 1.0
+#endif
+</code></pre>
+<blockquote>
+<p>上面的代码看起来很多、很复杂，<strong>实际上只是 Unity 为了处理不同光源类型、不同平台而定义了多个版本的宏。</strong><br>
+在前向渲染中，<strong>宏 SHADOW_COORDS 实际上就是声明了一个名为 <code>_ShadowCoord</code> 的阴影纹理坐标变量。</strong><br>
+<strong>而 TRANSFER_SHADOW 的实现会根据平台不同而有所差异。</strong><br>
+<strong>如果当前平台可以使用屏幕空间的阴影映射技术</strong>（通过判断是否定义了 <strong><code>UNITY_NO_SCREENSPACE_SHADOWS</code></strong> 来得到），<strong>TRANSFER_SHADOW 会调用内置的 ComputeScreenPos 函数来计算 <code>_ShadowCoord</code></strong>；<br>
+<strong>如果该平台不支持屏幕空间的阴影映射技术，就会使用传统的阴影映射技术，TRANSFER_SHADOW 会把顶点坐标从模型空间变换到光源空间后存储到 <code>_ShadowCoord</code> 中。</strong><br>
+<strong>然后，SHADOW_ATTENUATION 负责使用 <code>_ShadowCoord</code> 对相关的纹理进行采样，得到阴影信息。</strong><br>
+注意到，<strong>上面内置代码的最后定义了在关闭阴影时的处理代码。可以看出，当关闭了阴影后，SHADOW_COORDS 和 TRANSFER_SHADOW 实际没有任何作用，而 SHADOW_ATTENUATION 会直接等同于数值 1。</strong></p>
+</blockquote>
+<p>🔥 <strong>这四段 <code>#if</code> 就是"三剑客"的全部真身，我把它做成一张表</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>编译条件</th>
+<th>代码含义</th>
+<th>大白话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>SHADOWS_SCREEN</code></strong></td>
+<td><strong>屏幕空间阴影</strong>（新式）</td>
+<td><strong>"阴影图是全屏一张，算屏幕坐标去查"</strong></td>
+</tr>
+<tr>
+<td><strong><code>UNITY_NO_SCREENSPACE_SHADOWS</code></strong></td>
+<td><strong>传统阴影</strong>（老平台）</td>
+<td><strong>"换算到光源空间去查"</strong>——<strong>就是 9.4.1 说的老方法</strong></td>
+</tr>
+<tr>
+<td><strong><code>SHADOWS_DEPTH &amp;&amp; SPOT</code></strong></td>
+<td><strong>聚光灯阴影</strong>（2D 深度图）</td>
+<td><strong>手电筒的阴影</strong></td>
+</tr>
+<tr>
+<td><strong><code>SHADOWS_CUBE</code></strong></td>
+<td><strong>点光源阴影</strong>（立方体阴影图）</td>
+<td><strong>灯泡的阴影</strong>（<strong>六个方向各画一张</strong>）</td>
+</tr>
+<tr>
+<td><strong>全都没定义（阴影关闭）</strong></td>
+<td><strong>宏空掉了</strong></td>
+<td><strong><code>SHADOW_ATTENUATION</code> 直接返回 1.0</strong>——<strong>"没有阴影 = 全亮"</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>最后那一行"关闭阴影时宏空掉、返回 1.0"，是这套设计的精髓</strong>：</p>
+<blockquote>
+<p><strong>你的代码里写 <code>fixed shadow = SHADOW_ATTENUATION(i);</code>，然后再 <code>color * shadow</code>。</strong><br>
+<strong>有没有阴影，代码一个字都不用改</strong>——<strong>因为有阴影时它采样得到值，没阴影时它直接返回 1.0。</strong><br>
+📌 <strong>这就是"宏"的价值：把"编译期差异"藏起来，让业务代码看起来干净。</strong></p>
+</blockquote>
+<h3>⚠️ 那个著名的"命名坑"</h3>
+<blockquote>
+<p><strong>需要读者注意的是，由于这些宏中会使用上下文变量来进行相关计算，例如 TRANSFER_SHADOW 会使用 <code>v.vertex</code> 或 <code>a.pos</code> 来计算坐标，因此为了能够让这些宏正确工作，我们需要保证自定义的变量名和这些宏中使用的变量名相匹配。</strong><br>
+<strong>我们需要保证：a2f 结构体中的顶点坐标变量名必须是 <code>vertex</code>，顶点着色器的输出结构体 v2f 必须命名为 <code>v</code>，且 v2f 中的顶点位置变量必须命名为 <code>pos</code>。</strong></p>
+</blockquote>
+<p>🔥 <strong>这是全书被引用最多的一个坑，必须解释"为什么"</strong>：</p>
+<blockquote>
+<p><strong>宏是"文本替换"，它不知道你的变量叫什么。</strong><br>
+<strong><code>TRANSFER_SHADOW(a)</code> 展开后写死了 <code>v.vertex</code>、<code>a.pos</code> 这些名字</strong>——<strong>它期待"上下文里正好有这些名字"。</strong><br>
+<strong>所以：</strong><br>
+- <strong>输入结构体里的顶点位置必须叫 <code>vertex</code></strong>（<strong>不然 <code>v.vertex</code> 找不到</strong>）；<br>
+- <strong>输出结构体必须叫 <code>v</code></strong>（<strong>不然 <code>v.pos</code> 找不到</strong>）；<br>
+- <strong>输出结构体里的位置必须叫 <code>pos</code></strong>（<strong>不然 <code>a.pos</code> 找不到</strong>）。<br>
+📌 <strong>违反了就报错，而且报错信息通常指向"宏内部那一行"，让你抓不到头脑</strong>——<strong>你会以为是自己哪行代码写错了，其实是"名字不配合"。</strong></p>
+<p>（5）在完成了上面的所有操作后，<strong>我们只需要把阴影值 shadow 和漫反射以及高光反射颜色相乘即可。</strong></p>
+<p>保存文件，返回 Unity 我们可以发现，<strong>现在正方体也可以接收来自右侧平面的阴影了</strong>，如图 9.19 所示。</p>
+<p><strong>需要注意的是，在上面的代码里我们只更改了 Base Pass 中的代码，使其可以得到阴影效果，而没有对 Additional Pass 进行任何更改。</strong> 大体上，<strong>Additional Pass 的阴影处理和 Base Pass 是一样的。我们将在 9.4.4 节看到如何处理阴影。</strong><br>
+<strong>本节实现的代码仅是为了解释如何让物体接收阴影，但不可以直接应用到项目中。我们会在 9.5 节给出包含了完整的光照处理的 Unity Shader。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"只改了 Base Pass"——这意味着什么？</strong> <strong>意味着平行光的影子有了，但其他逐像素光源（Additional Pass）的影子还没做。</strong> <strong>9.4.4 就是补这个。</strong></p>
+<hr>
+<h2>9.4.3 使用帧调试器查看阴影绘制过程</h2>
+<blockquote>
+<p>尽管我们在上面描述了阴影的产生过程，<strong>但如果有直观的方式看到阴影一步步的绘制过程那就太好了！</strong> 幸运的是，<strong>Unity 5 添加了一个新的工具——帧调试器。</strong> 我们曾在 9.2.2 节中利用它查看过 Pass 的绘制过程，在本节我们会通过它来查看阴影的绘制过程。</p>
+<p>首先，我们需要在 <strong>Window → Frame Debugger</strong> 中打开帧调试器。图 9.20 给出了 Scene_9_4_2 在帧调试器中的分析结果。<br>
+从图 9.20 中可以看出，<strong>绘制该场景共需要花费 20 个渲染事件。这些渲染事件可以分为 4 个部分：</strong><br>
+<strong>UpdateDepthTexture，即更新摄像机的深度纹理；</strong><br>
+<strong>RenderShadowmap，即渲染得到平行光的阴影映射纹理；</strong><br>
+<strong>CollectShadows，即根据深度纹理和阴影映射纹理得到屏幕空间的阴影图；</strong><br>
+<strong>最后绘制渲染结果。</strong></p>
+</blockquote>
+<p>🎯 <strong>这 20 个事件、4 个阶段，就是"阴影四步曲"</strong>，我把它整理成一张流程表：</p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>干什么</th>
+<th>对应本节哪一段知识</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① <code>UpdateDepthTexture</code></strong></td>
+<td><strong>从摄像机视角渲染一张深度图</strong></td>
+<td>9.4.1 "摄像机的深度纹理"</td>
+</tr>
+<tr>
+<td><strong>② <code>RenderShadowmap</code></strong></td>
+<td><strong>从光源视角渲染一张深度图</strong></td>
+<td>9.4.1 "ShadowCaster Pass"</td>
+</tr>
+<tr>
+<td><strong>③ <code>CollectShadows</code></strong></td>
+<td><strong>把两张深度图比一比，合成"屏幕空间阴影图"</strong></td>
+<td>9.4.1 "摄像机深度 &gt; 阴影图深度 → 在影子里"</td>
+</tr>
+<tr>
+<td><strong>④ 绘制渲染结果</strong></td>
+<td><strong>正常画物体，采样阴影图，<code>color * shadow</code></strong></td>
+<td>9.4.2 "三剑客"</td>
+</tr>
+</tbody>
+</table>
+<p>🔥 <strong>看到这四步，你应该恍然大悟：这就是 9.4.1 那一整段理论学习的"可视化版本"。</strong></p>
+<blockquote>
+<p><strong>理论说"要用摄像机的深度纹理 + 光源的阴影映射纹理"</strong> → <strong>帧调试器里就是 <code>UpdateDepthTexture</code> + <code>RenderShadowmap</code></strong>。<br>
+<strong>理论说"要得到屏幕空间的阴影图"</strong> → <strong>帧调试器里就是 <code>CollectShadows</code></strong>。<br>
+📌 <strong>所以"怎么验证自己真的懂了阴影"？打开帧调试器，能把这四步和理论一一对上，就是懂了。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🔥 <strong>阴影的本质一句话</strong>：<strong>"从光源的眼睛看过去，看不见的地方"</strong>——<strong>shadowmap 就是把摄像机搬到光源位置再画一次深度图</strong>。</li>
+<li><strong>shadowmap 和普通深度图是同一个东西</strong>，<strong>区别只在"从哪儿看"</strong>（<strong>摄像机 vs 光源</strong>）；<strong>阴影不需要新数学，只需要"拿两张深度图比一比"</strong>。</li>
+<li><strong>不能用 Base/Add Pass 顺便更新 shadowmap</strong>——<strong>因为它们有复杂的光照计算，而阴影只要深度</strong>；<strong>所以 Unity 用专门的 <code>ShadowCaster</code> Pass</strong>。</li>
+<li>🎯 <strong><code>ShadowCaster</code> 的渲染目标不是帧缓存，而是阴影映射纹理</strong>——<strong>所以它在游戏画面上永远看不见，但它偷偷生成了深度图</strong>。</li>
+<li><strong>投射 vs 接收是两个独立过程</strong>：<strong>投射 = 有 <code>ShadowCaster</code> Pass（能被"从光源看一次"）</strong>；<strong>接收 = 在正常 Pass 里采样阴影图（能"查表"）</strong>。<strong>"找不到 ShadowCaster 就不能投射，但仍能接收"</strong>。</li>
+<li>🔥 <strong>核心判据</strong>：<strong>摄像机深度 &gt; 阴影图深度 → 在影子里</strong>（<strong>说明你和光源之间还夹了个东西</strong>）；<strong>相等则在光里</strong>。</li>
+<li><strong>Unity 5 用屏幕空间阴影映射（Screenspace Shadow Map）</strong>：<strong>先统一算一张"全屏哪里有阴影"的图，所有物体共用</strong>；<strong>但需要 MRT，部分移动平台用不了，会自动退回传统方法</strong>。</li>
+<li><strong>"把采样结果和光照结果相乘"</strong>——<strong>是乘法不是减法</strong>（<strong>阴影的本质是"把光乘 0"</strong>）。</li>
+<li><strong><code>Cast Shadows</code> / <code>Receive Shadows</code></strong> 在 <strong>Mesh Renderer</strong> 上；<strong>Receive 没开时，内置宏会自己判断并跳过计算</strong>。</li>
+<li>🔥 <strong>"我没写 ShadowCaster 却有影子"的秘密在 <code>Fallback</code></strong>：<strong><code>Chapter9-ForwardRendering</code> → <code>Specular</code> → <code>VertexLit</code> → <code>Normal-VertexLit.shader</code> 里有 ShadowCaster Pass</strong>；<strong>把 Fallback 注释掉，影子立刻消失</strong>（<strong>反证成立</strong>）。</li>
+<li><strong>内置 ShadowCaster 用四个宏</strong>：<code>V2F_SHADOW_CASTER</code>（结构体）、<code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code>（光源空间位置 + <strong>法线偏移治"阴影粉刺"</strong>）、<code>SHADOW_CASTER_FRAGMENT</code>（写深度）、<code>#pragma multi_compile_shadowcaster</code>（<strong>点光/聚光/平行光的阴影代码不同</strong>）。</li>
+<li>🔥 <strong>"平面不投影"完美呼应第 30 段的 <code>Cull</code></strong>：<strong>生成 shadowmap 默认剔除背面，而内置 Plane 是单面网格，从光源看只有"背面"→ 被剔除 → 投不出影子</strong>；<strong>设 <code>Cast Shadows = Two Sided</code> 解决，代价是 shadowmap 多画一倍</strong>。</li>
+<li><strong>接收阴影四个步骤</strong>：<strong><code>#include "AutoLight.cginc"</code></strong> → <strong>v2f 加 <code>SHADOW_COORDS(2)</code></strong> → <strong>vert 里 <code>TRANSFER_SHADOW(o)</code></strong> → <strong>frag 里 <code>fixed shadow = SHADOW_ATTENUATION(i)</code></strong>，最后 <strong><code>color * shadow</code></strong>。</li>
+<li>⚠️ <strong><code>SHADOW_COORDS(2)</code> 那个 2 不是随便填的</strong>——<strong>是"下一个可用的插值寄存器索引"</strong>（<code>TEXCOORD0</code>、<code>TEXCOORD1</code> 用掉了，所以下一个是 2）；<strong>填错会导致编译报错或阴影坐标错乱</strong>。</li>
+<li><strong>"三剑客"的真身是四组 <code>#if</code></strong>：<code>SHADOWS_SCREEN</code>（屏幕空间，用 <code>ComputeScreenPos</code>）/ <code>UNITY_NO_SCREENSPACE_SHADOWS</code>（传统，换到光源空间）/ <code>SHADOWS_DEPTH &amp;&amp; SPOT</code>（聚光灯 2D 深度图）/ <code>SHADOWS_CUBE</code>（点光源立方体阴影图）；<strong>阴影关闭时宏全空、<code>SHADOW_ATTENUATION</code> 直接返回 1.0</strong>——<strong>所以业务代码一个字都不用改</strong>。</li>
+<li>⚠️🔥 <strong>著名命名坑</strong>：<strong>输入结构体顶点位置必须叫 <code>vertex</code>、输出结构体必须叫 <code>v</code>、<code>v</code> 里的位置必须叫 <code>pos</code></strong>——<strong>因为宏是文本替换，它写死了 <code>v.vertex</code> / <code>a.pos</code> 这些名字</strong>，<strong>名字不配合就报错，且报错指向宏内部，极难排查</strong>。</li>
+<li><strong>本节只改了 Base Pass</strong>，<strong>Additional Pass 的阴影在 9.4.4</strong>。</li>
+<li>🎯 <strong>帧调试器里的"阴影四步曲"</strong>：<strong><code>UpdateDepthTexture</code>（摄像机深度）→ <code>RenderShadowmap</code>（光源深度）→ <code>CollectShadows</code>（合成屏幕空间阴影图）→ 正常绘制（<code>color * shadow</code>）</strong>，本例共 <strong>20 个渲染事件</strong>。<strong>能把四步和理论对上，才算真懂阴影。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_34.html" rel="noopener noreferrer">上一篇：Not Important 光源与光照衰减</a>　·　<a href="posts-draft_unity_shader_36.html" rel="noopener noreferrer">下一篇：统一处理衰减和阴影，兼谈透明物体</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_36.html">‹ <!-- -->Unity Shader 入门精要 · 36｜统一处理衰减和阴影，兼谈透明物体</a><a href="posts-draft_unity_shader_34.html">Unity Shader 入门精要 · 34｜Not Important 光源与光照衰减<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

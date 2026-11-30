@@ -1,0 +1,457 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 85｜HDR、PBS 的取舍与物理渲染回顾 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_85"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 85｜HDR、PBS 的取舍与物理渲染回顾</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 85 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>这是第 18 章的收官段。剩下的四节都很短，但<strong>每一节都有一个"必须带走的东西"</strong>：</p>
+<ol>
+<li><strong>18.4.3 <code>HDR</code></strong> —— 一个"为什么不只是'更亮'"的问题；</li>
+<li><strong>18.4.4 PBS 适合什么样的游戏</strong> —— 作者最实在的一节，<strong>几乎是"要不要上 PBR"的决策清单</strong>；</li>
+<li><strong>18.5 扩展阅读 + 18.6 参考文献</strong> —— 一份"2016 年的地图"，<strong>而参考文献那八篇，恰好是本章每个公式的出生证明</strong>；</li>
+<li>最后按惯例，<strong>自建"章末全景回望"</strong>（第 11 次 —— 因为这本书从第 8 章开始就再也没有写过"本章小结"）。</li>
+</ol>
+<hr>
+<h2>一、<code>HDR</code> 这个词：先看"动态范围"</h2>
+<p><strong>书（书页 361）：</strong></p>
+<blockquote>
+<p>在使用基于物理的渲染时，<strong>我们经常会听到一个名词就是 <code>HDR</code>。<code>HDR</code> 是 <code>High Dynamic Range</code> 的缩写，即高动态范围，与之相对的是低动态范围（<code>Low Dynamic Range</code>，<code>LDR</code>）。</strong></p>
+<p><strong>那么这个动态范围是指什么呢？通俗来讲，动态范围指的就是最高的和最低的亮度值之间的比值。</strong></p>
+<p><strong>在真实世界中，一个场景中最亮和最暗区域的范围可以非常大，例如，太阳发出的光可能要比场景中某个影子上的点的亮度要高出几万倍，这些范围远远超过图像或显示器能够显示的范围。</strong></p>
+<p><strong>通常在显示设备使用的颜色缓冲中每个通道的精度为 8 位，意味着我们只能用这 256 种不同的亮度来表示真实世界中所有的亮度，因此，在这个过程中一定会存在一定的精度损失。</strong></p>
+<p>🎯🔥 <strong>"动态范围 = 最高亮度 / 最低亮度" —— 这个定义一定要记成"比值"，不是"范围"。</strong></p>
+<p><strong>因为"比值"才能解释"为什么 8 位装不下"：</strong></p>
+<p><strong>8 位能表示的动态范围是"<code>1 : 1/255</code>，约 <code>255:1</code>"</strong>（从纯白到最暗的一格）；<br>
+<strong>真实室内场景大约 <code>10⁴:1</code></strong>（窗外 vs 桌下）；<br>
+<strong>晴天室外大约 <code>10⁵ ~ 10⁶:1</code></strong>（太阳 vs 深阴影）。</p>
+<p><strong>差了三四个数量级</strong> → <strong>所以你"用 8 位去存真实世界"，只能存个零头。</strong></p>
+<p>📌 <strong>这就是"<code>HDR</code> 不是'更亮'，是'更宽'"的量化解释。</strong> <strong>它不改变"白有多白"，它改变"从最暗到最亮能拉开多少档"。</strong></p>
+<p>📌 <strong>书里说"<code>HDR</code> 使用远远高于 8 位的精度（如 32 位）" —— 这个"32 位"是举例子。</strong></p>
+<p><strong>实际在 Unity 里，<code>HDR</code> 缓冲常见的是 <code>R11G11B10</code>（每通道 11/10 位浮点）或 <code>RGBAHalf</code>（16 位浮点）</strong>，<strong>不是必须 32 位</strong>。</p>
+<p><strong>但"浮点"这三个字才是关键</strong> —— <strong>浮点能表示"超过 <code>1</code>"和"非常小"</strong>，<strong>而 8 位定点只能卡在 <code>0~1</code> 里。</strong></p>
+</blockquote>
+<p><strong>然后是那句被"翻页"切断的 <code>Nvidia</code> 总结（书页 361 末尾 ~ 362 开头）：</strong></p>
+<blockquote>
+<p><code>Nvidia</code> 曾总结过使用 <code>HDR</code> 进行渲染的动机：<strong>让亮的物体可以真地非常亮，暗的物体可以真地非常暗，同时</strong>……（翻页）……<strong>又可以看到两者之间的细节。</strong></p>
+<p>🎯🔥 <strong>这句话被书页切断得"恰到好处"，正好是两半：</strong></p>
+<p><strong>前半句"让亮的真亮、暗的真暗" = 要"宽"</strong>（把动态范围撑开）；<br>
+<strong>后半句"同时又能看到两者之间的细节" = 要"不丢"</strong>（撑开之后还能压回来看清）。</p>
+<p>📌 <strong>两半缺一不可：</strong> <strong>只"宽"不"压" → 一片过曝白；只"压"不"宽" → 就是现在这个灰蒙蒙的画面。</strong> <strong><code>HDR</code> 必须和 <code>tonemapping</code> 一起用，才算完整。</strong></p>
+</blockquote>
+<hr>
+<h2>二、"超过 1"为什么必须留住：截断是不可逆的</h2>
+<p><strong>书（书页 362）：</strong></p>
+<blockquote>
+<p>使用 <code>HDR</code> 来存储的图像被称为高动态范围图像（<code>HDRI</code>），例如，<strong>我们在 18.3 节中就是使用了一张 <code>HDRI</code> 图像来作为场景的 <code>Skybox</code>。这样的 <code>Skybox</code> 可以更加真实地反映物体周围的环境，从而得到更加真实的反射效果。</strong></p>
+<p>不仅如此，<strong><code>HDR</code> 对与光照叠加也有非常重要的作用</strong>（📌 "对与"是"对于"的笔误）。<strong>如果我们的场景中有很多光源或是光源强度很大，那么一个物体在经过多次光照渲染叠加后最终得到的光照亮度很可能会超过 1。</strong></p>
+<p><strong>如果没有使用 <code>HDR</code>，这些超过 1 的部分全部会被截取到 1，使得场景丢失了很多亮部区域的细节。</strong></p>
+<p><strong>但如果开启了 <code>HDR</code>，我们就可以保留这些超过范围的光照结果，尽管最后我们仍然需要把它们转换到 <code>LDR</code> 进行显示，但我们可以使用色调映射（<code>tonemapping</code>）技术来控制这个转换的过程，从而允许我们最大限度地保留需要的亮度细节。</strong></p>
+<p>🎯🔥🔥 <strong>"超过 <code>1</code> 的部分全部会被截取到 <code>1</code>" —— 这句话说的是"削波"（<code>clipping</code>），而"削波"的本质是"信息永久丢失"。</strong></p>
+<p><strong>打个比方（录音里的老道理）：</strong></p>
+<p><strong>一段音乐，音量忽大忽小。</strong><br>
+<strong>"削波"</strong> = <strong>把超过满刻度的部分直接切平</strong> → <strong>切掉的部分</strong>再也拿不回来<strong>，</strong>鼓声和镲声全变成"一片方波嘶嘶声"<strong>；<br>
+<strong>"压缩器/限幅器"</strong> = <strong>把响的地方按比例压下来</strong> → <strong>整体小了，但"哪声更响"的信息还在</strong>，</strong>你还能听出"这里是鼓、那里是镲"。**</p>
+<p><strong><code>tonemapping</code> 就是图像界的"压缩器"</strong> —— <strong>它不是"把亮的地方切掉"，是"用一条曲线把 <code>0~∞</code> 压进 <code>0~1</code>，并且尽量保住相对关系"。</strong></p>
+<p>📌 <strong>一句话记：</strong> <strong>"截断 = 硬切（不可逆）；色调映射 = 可调压缩（可控）。"</strong></p>
+<p>🎯 <strong>而"亮度超过 <code>1</code>"在 PBR 场景里是"常态"，不是"意外"：</strong></p>
+<p><strong>因为 PBR 的光照是"物理量相加"</strong> —— <strong>两盏灯照同一个点，亮度就是两倍</strong>；<strong>一盏强光 + 一次镜面反射，轻松到 <code>5</code>、<code>10</code></strong>。</p>
+<p><strong>所以"没有 <code>HDR</code> 的 PBR"是自相矛盾的：</strong> <strong>你花了一整章算"物理正确的光照"，然后"把结果硬截到 <code>1</code>"</strong> —— <strong>等于算完就扔。</strong></p>
+<p><strong>这就是为什么书里从 18.2 就在强调"PBR 是一整套"</strong>：<strong><code>Standard Shader</code> + <code>GI</code> + 探针 + 线性空间 + <code>HDR</code> + 色调映射</strong>，<strong>少一环，"物理正确"就断在那一环上。</strong></p>
+</blockquote>
+<hr>
+<h2>三、<code>HDR</code> 最实用的价值：<code>Bloom</code> 的阈值那道坎</h2>
+<p><strong>书（书页 362）这一段，是"用大白话讲清 <code>HDR</code> 好处"的最好例子：</strong></p>
+<blockquote>
+<p><code>HDR</code> 的使用<strong>可以允许我们在屏幕后处理中拥有更多的控制权。例如，我们常常同时使用 <code>HDR</code> 和 <code>Bloom</code> 效果。</strong></p>
+<p>我们曾在 12.5 节解释了 <code>Bloom</code> 特效的实现原理，<strong><code>Bloom</code> 效果需要检测屏幕中亮度大于某个阈值的像素，把它们提取出来后进行模糊，再叠加到原图像中。</strong></p>
+<p><strong>但是，如果不使用 <code>HDR</code> 的话，我们只能使用小于 1 的阈值来提取需要的像素，但很多时候我们实际上是想要提取那些非常亮的区域，例如车窗上对太阳的强烈反光。</strong></p>
+<p><strong>由于没有使用 <code>HDR</code>，这些值实际上很可能和街上一些颜色偏白的区域几乎一样，造成不希望的区域也会出现泛光的效果。如果我们使用 <code>HDR</code>，这些就都可以解决了，我们只需要使用超过 1 的阈值来只提取那些非常亮的区域即可。</strong></p>
+<p>🎯🔥🔥 <strong>这段值得反复读三遍，因为它把"<code>HDR</code> 到底解决了什么问题"讲成了一个具体的、能看见的画面：</strong></p>
+<p><strong>场景：黄昏的街道。</strong><br>
+<strong>你想让"车窗上那团太阳反光"泛光（那叫"该亮的地方亮起来"）。</strong></p>
+<p><strong>不用 <code>HDR</code> 的困境：</strong> <strong>所有像素都被压在 <code>0~1</code> 里</strong> → <strong>"车窗反光（本来亮度 <code>8</code>，被截成 <code>1</code>）" 和 "街上刷白的墙（本来亮度 <code>0.95</code>）" 在你的缓冲里长得很像</strong> → <strong>你把阈值设成 <code>0.9</code></strong> → <strong>结果"墙也泛光、路面也泛光"</strong> → <strong>整条街糊成一团"脏光"。</strong></p>
+<p><strong>用了 <code>HDR</code> 之后：</strong> <strong>车窗反光还是 <code>8</code>，白墙还是 <code>0.95</code></strong> → <strong>阈值设成 <code>2.0</code></strong> → <strong>只有"车窗、太阳、灯泡"这些真的超过 <code>2</code> 的东西泛光</strong> → <strong>白墙干干净净。</strong></p>
+<p>📌 <strong>一句话记：</strong> <strong>"<code>HDR</code> 让'很亮'和'比较亮'在数值上分得开"</strong> —— <strong>而 <code>Bloom</code>、镜头光晕（<code>flare</code>）、以及一切"只对高光生效"的效果，全都依赖这个区分。</strong></p>
+<p>⚠️ <strong>反过来的症状（很常见）</strong>：<strong>"我的 <code>Bloom</code> 一开，整个场景都在发光，像蒙了层雾"</strong> → <strong>八成是"没开 <code>HDR</code> + 阈值只能设很低"</strong>。<strong>这不是"<code>Bloom</code> 参数没调好"，是"没开 <code>HDR</code>"。</strong></p>
+</blockquote>
+<hr>
+<h2>四、<code>HDR</code> 的三笔代价（书里说得很直白）</h2>
+<p><strong>书（书页 362）：</strong></p>
+<blockquote>
+<p>总体来说，<strong>使用 <code>HDR</code> 可以让我们不会丢失高亮度区域的颜色值，提供了更真实的光照效果，并为一些屏幕后处理提供了更多的控制能力。</strong> <strong>但 <code>HDR</code> 也有自身的缺点</strong>：</p>
+<p><strong>首先由于使用了浮点缓冲来存储高精度图像，不仅需要更大的显存空间，渲染速度会变慢</strong>，除此之外，<strong>一些硬件并不支持 <code>HDR</code>。</strong></p>
+<p><strong>而且一旦使用了 <code>HDR</code>，我们无法在利用硬件的抗锯齿功能</strong>（📌 "在利用"是"再利用"的笔误）。<strong>事实上，在 Unity 中如果我们同时打开了硬件的抗锯齿（在 <code>Edit → Project Settings → Quality → Anti Aliasing</code> 中打开）和摄像机的 <code>HDR</code>，Unity 会发出警告来提示我们由于开启了抗锯齿，因此，无法使用 <code>HDR</code> 缓冲。</strong></p>
+<p><strong>尽管如此，我们可以使用基于屏幕后处理的抗锯齿操作来弥补这一点。</strong></p>
+<p>🎯🔥 <strong>"<code>HDR</code> 和硬件抗锯齿不能同时用" —— 这是本章最"反直觉"的一条，也是最容易被当成"玄学"的一条。我把原因说清楚：</strong></p>
+<p><strong>硬件抗锯齿（<code>MSAA</code>）的工作方式是"每个像素多采样几次，然后在硬件里做解析（<code>resolve</code>）"。</strong> <strong>这个"解析"必须发生在"写进缓冲的格式"上。</strong></p>
+<p><strong>而在 <code>D3D9</code> / <code>GLES</code> 那个年代，硬件</strong>不支持"浮点格式的多重采样缓冲"<strong>（或者支持得极差）</strong> → <strong>所以引擎只能二选一：</strong> <strong>要 <code>MSAA</code> 就用 8 位定点缓冲（= 没有 <code>HDR</code>）；要 <code>HDR</code> 就用浮点缓冲（= 没有 <code>MSAA</code>）。</strong></p>
+<p>📌 <strong>书里那句"Unity 会发出警告"就是在提醒你：</strong> <strong>"你两个都开了，但其中一个会被悄悄关掉。"</strong> <strong>警告的具体措辞大致是"由于开启了抗锯齿，无法使用 <code>HDR</code> 缓冲"</strong> —— <strong>也就是"<code>HDR</code> 被牺牲了"。</strong></p>
+<p><strong>解法（书里给了）：</strong> <strong>关掉硬件 <code>MSAA</code>，改用"屏幕后处理抗锯齿"</strong>（<code>FXAA</code> / <code>SMAA</code> / <code>TAA</code>）—— <strong>它在"已经渲染完的图像"上做边缘检测/时域累积，不依赖硬件多重采样，所以和 <code>HDR</code> 不冲突。</strong></p>
+<p>⚠️ <strong>代价是"后处理抗锯齿的画质不如 <code>MSAA</code>"</strong>（尤其细长几何、透明边缘）—— <strong>这是"PBR 的隐性账单"里的一笔</strong>（下面 18.4.4 会算总账）。</p>
+<p>📌 <strong>顺便说一句"今天的情况"（书里 2016 年写不到）：</strong> <strong><code>D3D11</code> 之后，浮点 <code>MSAA</code> 在桌面端已经可用了</strong>，<strong>所以"<code>HDR</code> 与 <code>MSAA</code> 二选一"不再绝对</strong>；<strong>但因为"浮点 <code>MSAA</code> 开销翻倍"，实际项目里还是很常见"关 <code>MSAA</code> + 用 <code>TAA</code>/<code>FXAA</code>"。</strong> <strong>这条限制"松了"，但没"消失"。</strong></p>
+</blockquote>
+<hr>
+<h2>五、在 Unity 里怎么开 <code>HDR</code>（以及一个最容易漏的步骤）</h2>
+<p><strong>书（书页 362）：</strong></p>
+<blockquote>
+<p>在 Unity 中使用 <code>HDR</code> 也非常简单，<strong>我们可以在 Camera 组件面板中打开 <code>HDR</code> 选项即可。此时，场景就会被渲染到一个 <code>HDR</code> 的图像缓冲中，这个缓冲的精度范围可以远远超过 0~1。</strong></p>
+<p><strong>最后，我们可以再使用一个色调映射的屏幕后处理脚本来把 <code>HDR</code> 图像转换成 <code>LDR</code> 图像进行显示。</strong></p>
+<p>🎯🔥 <strong>注意这句话的结构：</strong> <strong>"打开 <code>HDR</code>" 只是"第一步"，"加色调映射脚本" 才是"第二步"，而书里把它写成了两个分句 —— 这两步缺一不可。</strong></p>
+<p><strong>只勾 <code>HDR</code>、不加色调映射：</strong> <strong>超过 <code>1</code> 的值在"写进屏幕"时被</strong>硬截断<strong>（或者由驱动做"很粗糙的截断"）</strong> → <strong>画面一片惨白</strong> → <strong>你会以为"<code>HDR</code> 坏了"。</strong></p>
+<p>📌 <strong>所以完整的链路是三步：</strong> <strong>① <code>Camera</code> 勾 <code>HDR</code>（渲染到浮点缓冲）→ ② 所有后处理（<code>Bloom</code>、<code>AA</code>）在线性 <code>HDR</code> 里做 → ③ 最后一个"色调映射"<code>pass</code> 把 <code>0~∞</code> 压回 <code>0~1</code>。</strong></p>
+<p><strong>这一串，就是今天 <code>URP</code> 里 <code>Post-processing</code> 面板上那几项（<code>Tonemapping</code> / <code>Bloom</code> / <code>Anti-aliasing</code>）的"老祖宗"。</strong></p>
+<p>📌 <strong>书里给的手册链接是 <code>docs.unity3d.com/Manual/HDR.html</code></strong>（书页 362 末尾）。<strong>注意：Unity 的文档站已经改版过好几轮，这个路径大概率 404</strong>，<strong>但"<code>HDR</code>"这个词在今天的 <code>URP</code>/<code>HDRP</code> 文档里依然是同一个概念。</strong></p>
+</blockquote>
+<hr>
+<h2>六、18.4.4：PBS 到底值不值得上（作者最实在的一节）</h2>
+<p>这一节只有两段（书页 362~363），<strong>但它是"整本书里唯一一处作者劝你'别用'的地方"</strong>，所以特别值得原样读完。</p>
+<p><strong>先是"祛魅"（和 18.3.3 那句呼应）：</strong></p>
+<blockquote>
+<p>在把 PBS 引入当前的游戏项目之前，<strong>我们需要权衡一下它的优缺点。需要再次提醒读者的是，<code>PBS</code> 并不意味着游戏画面需要追求和照片一样真实的效果。</strong></p>
+<p><strong>事实上，很多游戏都不需要刻意去追求与照片一样的真实感，玩家眼中的真实感大多也并不是如此。</strong></p>
+<p>🎯 <strong>"玩家眼中的真实感大多也并不是如此" —— 这句话很狠，也很对。</strong></p>
+<p><strong>玩家说的"真实"，往往是"一致"</strong>：<strong>光照方向一致、材质和环境的风格一致、高光和太阳对得上（第 82 段那条）</strong>。<strong>他不需要"你算出菲涅耳"。</strong></p>
+<p>📌 <strong>所以"要不要上 PBR"的正确问法不是"我的游戏够不够写实"，是"我的光照够不够复杂、材质种类够不够多"。</strong></p>
+</blockquote>
+<p><strong>然后是"优点"，两条，都说在"工程"上：</strong></p>
+<blockquote>
+<p><code>PBS</code> 的优点在于，<strong>我们只需要一个万能的 <code>shader</code> 就可以渲染相当一大部分类型的材质，而不是使用传统的做法为每种材质写一个特定的 <code>shader</code>。</strong></p>
+<p><strong>同时，<code>PBS</code> 可以保证在各种光照条件下，材质都可以自然地和光源进行交互，而不需要我们反复地调整材质参数。</strong></p>
+<p>🎯 <strong>第一条是"数量红利"</strong>：<strong>传统做法是"石头一个 <code>shader</code>、金属一个 <code>shader</code>、皮肤一个 <code>shader</code>、布料一个 <code>shader</code>……"</strong>，<strong>每个都有一堆"魔法数字"（<code>_SpecPower</code>、<code>_RimPower</code>、<code>_FresnelBias</code>）</strong>；<strong>PBR 把它们收敛成"一个 <code>Standard</code> + 一套贴图"。</strong></p>
+<p><strong>第二条是"复用红利"</strong>（第 83 段讲过）：<strong>参数物理上有唯一答案 → 换光照不用重调。</strong></p>
+<p>📌 <strong>两条加起来的真实收益：</strong> <strong>"美术不用排队等程序写 <code>shader</code>"</strong> —— <strong>这才是 PBR 在工业上最大的贡献</strong>，<strong>不是"画质"。</strong></p>
+</blockquote>
+<p><strong>然后是"代价"，四条，一条比一条实在：</strong></p>
+<blockquote>
+<p><strong>然而，在使用 <code>PBS</code> 时我们也需要考虑到它带来的代价。</strong></p>
+<p><strong>① 如上面提到的，<code>PBS</code> 往往需要更复杂的光照配合，例如大量使用光照探针和反射探针等。</strong></p>
+<p><strong>② 而且 <code>PBS</code> 也需要开启 <code>HDR</code> 以及一些必不可少的屏幕特效，例如抗锯齿、<code>Bloom</code> 和色调映射，如果这些屏幕特效对当前游戏来说需要消耗过多的性能，那么 <code>PBS</code> 就不适合当前的游戏，我们应该使用传统的 <code>shader</code> 来渲染游戏。</strong></p>
+<p><strong>③ 使用 <code>PBS</code> 对美工人员来说同样是个挑战，美术资源的制作过程和使用传统的 <code>shader</code> 有很大不同，普通的法线纹理 + 高光反射纹理的组合不再适用，我们需要创建更细腻复杂的纹理集，包括金属值纹理、高光反射纹理、粗糙度纹理、遮挡纹理，有些还需要使用额外的细节纹理来给材质添加更多的细节表面。</strong></p>
+<p><strong>④ 除了使用图片扫描的传统辅助方法外，这些纹理的制作通常还需要更专业的工具来绘制，例如 <code>Allegorithmic Substance Painter</code> 和 <code>Quixel Suite</code>。</strong></p>
+<p>🎯🔥 <strong>把四条翻成"项目里的话"，你就能立刻判断"该不该上"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>代价</th>
+<th>具体要花什么</th>
+<th>什么项目会被劝退</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 探针</strong></td>
+<td><strong>摆反射探针、烘探针、给动态物体加光照探针</strong></td>
+<td><strong>开放世界 / 大量可破坏物 / 帧率卡在 30 的项目</strong></td>
+</tr>
+<tr>
+<td><strong>② <code>HDR</code> + 后处理</strong></td>
+<td><strong>浮点缓冲（显存 ×2）、<code>Bloom</code>、色调映射、后处理 <code>AA</code></strong></td>
+<td><strong>低端手机、<code>GLES 2.0</code>、要 60 帧的竞技游戏</strong></td>
+</tr>
+<tr>
+<td><strong>③ 纹理集</strong></td>
+<td><strong>一套材质从"两张图"变成"五张图"</strong></td>
+<td><strong>美术人手少、工期紧、资产量巨大的项目</strong></td>
+</tr>
+<tr>
+<td><strong>④ 工具链</strong></td>
+<td><strong><code>Substance Painter</code> / <code>Quixel</code>（当年是付费，且要培训）</strong></td>
+<td><strong>没预算、团队没接触过 <code>PBR</code> 工作流</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>这就是书里那句"如果这些屏幕特效需要消耗过多性能，那么 <code>PBS</code> 就不适合当前的游戏"的全部分量</strong> —— <strong>它不是"画质不够好所以别用"，是"这套东西的固定成本太高，小项目摊不平"。</strong></p>
+<p>🎯 <strong>反过来说，"什么项目适合上"也清楚了</strong>：<strong>材质种类多 + 光照条件复杂（昼夜/多场景）+ 平台不吃紧（<code>PC</code>/主机）+ 美术有 <code>PBR</code> 工作流</strong> → <strong><code>PBR</code> 是你最省事的选择。</strong></p>
+</blockquote>
+<hr>
+<h2>七、18.5 扩展阅读：一份"2016 年的地图"</h2>
+<p><strong>书（书页 363）列了一大串，我按"今天还能不能用"分成三类：</strong></p>
+<blockquote>
+<p>Unity 官方提供了很多学习 <code>PBS</code> 的资料。<strong>在 Unity 官方博客中的全局光照一文（<code>global-illumination-in-unity-5</code>）中，简明地阐述了全局光照的解决方案。在另外两篇博客（<code>working-with-physically-based-Shading-a-practical-approach</code>、<code>physically-based-shading-in-unity-5-a-primer</code>）中，介绍了 <code>Standard Shader</code> 的用法和注意事项。</strong></p>
+<p><strong>官方项目也是很好的学习资料。Unity 开放了基于物理着色器的示例项目 <code>Viking Village</code> 以及两个更小的示例项目 <code>Shader Calibration Scene</code> 和 <code>Corridor Lighting Example</code> 来着重介绍如何使用 Unity 5 全新的 <code>Standard Shader</code> 和全局光照系统。</strong></p>
+<p><strong>看过 Unity 5 宣传视频的读者想必对 Unity 5 制作出来的电影短片 <code>The Blacksmith</code> 印象深刻</strong>，尽管 Unity 没有开放出完整的工程，<strong>但把许多关键的技术实现放到了资源商店里，例如，人物角色使用的 <code>Shader</code>、头发使用的 <code>Shader</code>、人物阴影、大气次散射等，这些都是非常好的学习资料。</strong></p>
+<p>📌 <strong>三个示例项目的"用法"值得说清，因为很多人下下来只会"看画面"：</strong></p>
+<ul>
+<li><strong><code>Viking Village</code></strong> = <strong>"完整场景"</strong> —— 看<strong>"一个真实的 <code>PBR</code> 场景里，光照/探针/材质是怎么配的"</strong>（第 83 段那个"所有物体都有三张图"就是它）；</li>
+<li><strong><code>Shader Calibration Scene</code></strong> = <strong>"标定板"</strong> —— 看<strong>"金属度/粗糙度在球体上怎么连续变化"</strong>，<strong>这是调材质时的"对照表"</strong>（你今天在 <code>URP</code> 里也能找到同名的 <code>Shader Calibration Scene</code>）；</li>
+<li><strong><code>Corridor Lighting Example</code></strong> = <strong>"走廊"</strong> —— 看<strong>"室内光照 + <code>Realtime GI</code> 的最小可用例子"</strong>，<strong>适合研究"探针怎么摆"（第 83 段那两条原则的实操样本）。</strong></li>
+</ul>
+<p><strong><code>The Blacksmith</code>（铁匠）</strong> 是 2015 年那个著名的实时短片 —— <strong>它的价值不在"电影感"，在"头发 <code>shader</code> 和次表面散射（皮肤）的实现被拆出来公开了"</strong>，<strong>那两个 <code>shader</code> 是当年"实时角色渲染"的教科书。</strong></p>
+<p>除此之外，<strong>Unity 还提供了一些相关教程供新手学习</strong>，读者可以在<strong>图形的教程板块</strong>（<code>unity3d.com/cn/learn/tutorials/topics/graphics</code>）下找到很多相关教程。例如，在<strong><code>Unity 5</code> 的光照概览</strong>中，介绍了 <code>Unity 5</code> 中使用的各种全局光照技术；<strong>光照和渲染</strong>一文更加详细地介绍了 <code>Unity 5</code> 中各种光照的实现细节，以及一些设置场景光照时的注意事项；在 <strong><code>Standard Shader</code> 的视频教程</strong>中，Unity 介绍了 <code>Standard Shader</code> 的基本用法以及和光照之间的配合。</p>
+<p>近年来，<strong>Unity 官方在 <code>Unite</code>、<code>SIGGRAPH</code> 等大会上</strong>也分享不少关于 <code>PBS</code> 的技术资料。<strong>在 <code>Unite 2014</code> 会议上，<code>Anton Hand</code> 在他的演讲中给出了很多关于如何创建 <code>PBS</code> 中使用的资源的最佳实践；<code>Renaldas Zioma</code> 和 <code>Erland Körner</code> 讲解了如何在 <code>Unity 5</code> 中更加有效地使用 <code>PBS</code>。在 <code>SIGGRAPH 2015</code> 会议上，来自 Unity 的技术人员分享了 <code>The Blacksmith</code> 的环境制作过程。</strong></p>
+<p>如果读者希望更深入地学习 <code>PBS</code> 的理论和实践，<strong>可以在近年来的 <code>SIGGRAPH</code> 课程上找到非常丰富的资料。<code>SIGGRAPH</code> 自 2006 年起开始出现与 <code>PBS</code> 相关的课程，更是连续 4 年（2012~2015）由来自各大游戏公司和影视公司的技术人员分享他们在 <code>PBS</code> 上的实践。</strong></p>
+<p><strong>例如在 2012 年的课程上，Disney 公布了他们在离线渲染时使用的 <code>BRDF</code> 模型，这也是 Unity 等很多游戏引擎使用的 <code>PBR</code> 的理论基础。</strong> <strong><code>Kostas Anagnostou</code> 在他的文章中列出了非常多的关于 <code>PBR</code> 的相关文章</strong>，包括我们上面提到的 <code>SIGGRAPH</code> 课程，强烈建议有兴趣的读者去浏览一番。</p>
+<p><strong>国内的相关资料则相对较少。龚敏敏在他的 <code>KlayGE</code> 引擎中引入了 <code>PBS</code>，并写了系列博文来简明地阐述其中的理论基础。在知乎专栏 <code>Behind the Pixels</code>（<code>zhuarlan.zhihu.com/graphics</code>）中，作者给出了 3 篇关于物理着色的系列文章。</strong></p>
+<p>🎯🔥 <strong>这段"扩展阅读"里，有一句是"整本书最重要的一句文献指引"，我怕你划过去：</strong></p>
+<blockquote>
+<p><strong>"2012 年的课程上，Disney 公布了他们在离线渲染时使用的 <code>BRDF</code> 模型，这也是 Unity 等很多游戏引擎使用的 <code>PBR</code> 的理论基础。"</strong></p>
+</blockquote>
+<p><strong>这一篇就是 <code>Burley 2012, Physically-Based Shading at Disney</code></strong> —— <strong>也就是下面参考文献的第 <code>[2]</code> 篇。</strong></p>
+<p><strong>它为什么是"理论基础"？</strong> <strong>因为"五环（漫反射/高光/Fresnel/法线分布/几何项）+ 金属工作流 + 粗糙度"这套"工程约定"，是迪士尼为了"让美术能调"而定下的</strong>，<strong>不是从物理推导出来的。</strong></p>
+<p>📌 <strong>所以：</strong> <strong>"<code>PBR</code> 的物理是老的（<code>Torrance-Sparrow</code> 1967、<code>Smith</code> 1967、<code>GGX</code> 2007），<code>PBR</code> 的'工程规范'是新的（Disney 2012）。"</strong> <strong>两件事别混。</strong></p>
+<p><strong>今天想读这篇，搜 <code>Burley 2012 Physically-Based Shading at Disney</code> 就能找到官方 <code>PDF</code></strong> —— <strong>它比任何二手教程都清楚</strong>（而且只有二十几页）。</p>
+<p>📌 <strong>关于"国内资料"那两句，也值得留个记录：</strong></p>
+<p><strong>龚敏敏的 <code>KlayGE</code> 是国内少见的"自研引擎 + 完整 <code>PBR</code> 实现"</strong>，<strong>那系列博文当年是中文圈里最好的"从公式到代码"的桥梁</strong>；<br>
+<strong>知乎 <code>Behind the Pixels</code> 那三篇，是"物理着色"的中文入门里质量很高的</strong>（作者是图形学从业者，讲得比很多转载清楚）。</p>
+<p>⚠️ <strong>但这批链接都是 2016 年前后的，今天大概率"文章在、图片挂、代码过时"</strong> —— <strong>当"索引"用，别当"教程"照抄。</strong></p>
+</blockquote>
+<hr>
+<h2>八、18.6 参考文献：这八篇是"公式的出生证明"</h2>
+<p><strong>书（书页 363~364）一共列了八篇。</strong> 我把它们和"本章讲过的公式"一一对上 —— <strong>这张表比"读完八篇论文"有用，因为它告诉你"哪个公式该去查哪篇"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>文献</th>
+<th>它给了本章什么</th>
+<th>对应段落</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>[1]</strong></td>
+<td><strong><code>Hoffman N. Background: physics and math of shading</code>（2013）</strong></td>
+<td><strong>"着色"这件事的物理与数学总纲</strong>（辐射度量学、<code>BRDF</code> 的定义与约束）</td>
+<td><strong>第 77 段</strong>（光与 <code>BRDF</code>）</td>
+</tr>
+<tr>
+<td><strong>[2]</strong></td>
+<td><strong><code>Burley B. Physically-based shading at Disney</code>（<code>SIGGRAPH 2012</code>）</strong></td>
+<td><strong>"原则性 <code>BRDF</code>"五环 + 金属工作流 + 粗糙度</strong> —— <strong><code>Unity Standard</code> 的直接来源</strong></td>
+<td><strong>第 79~81 段</strong>（公式与五环）</td>
+</tr>
+<tr>
+<td><strong>[3]</strong></td>
+<td><strong><code>Walter B, Marschner S R, Li H, et al. Microfacet models for refraction through rough surfaces</code>（2007）</strong></td>
+<td><strong><code>GGX</code>（<code>Trowbridge-Reitz</code>）法线分布 + 粗糙表面的折射模型</strong> —— <strong>那个 <code>D_GGX</code></strong></td>
+<td><strong>第 79 段</strong></td>
+</tr>
+<tr>
+<td><strong>[4]</strong></td>
+<td><strong><code>Beckmann P, Spizzichino A. The scattering of electromagnetic waves from rough surfaces</code>（1963/1987）</strong></td>
+<td><strong><code>Beckmann</code> 分布</strong> —— <strong><code>Smoothness</code> 高时"更锐利"的那种 <code>NDF</code></strong></td>
+<td><strong>第 79 段</strong>（两种分布的对比）</td>
+</tr>
+<tr>
+<td><strong>[5]</strong></td>
+<td><strong><code>Torrance K E, Sparrow E M. Theory for off-specular reflection from roughened surfaces</code>（1967）</strong></td>
+<td><strong>"高光来自微表面"的原始论证 + 几何遮蔽项 <code>G</code></strong></td>
+<td><strong>第 78~79 段</strong></td>
+</tr>
+<tr>
+<td><strong>[6]</strong></td>
+<td><strong><code>Smith B G. Geometrical shadowing of a random rough surface</code>（1967）</strong></td>
+<td><strong><code>Smith</code> 联合遮蔽-阴影函数 <code>G_Smith</code></strong> —— <strong>那个在 <code>D</code> 之外"再压一次"的项</strong></td>
+<td><strong>第 79 段</strong></td>
+</tr>
+<tr>
+<td><strong>[7]</strong></td>
+<td><strong><code>Blinn J F. Models of light reflection for computer synthesized pictures</code>（1977）</strong></td>
+<td><strong><code>Blinn-Phong</code></strong> —— <strong>第 6 章那个 <code>pow(max(0, dot(N,H)), _Gloss)</code></strong></td>
+<td><strong>第 6 章 / 第 19、20 段</strong></td>
+</tr>
+<tr>
+<td><strong>[8]</strong></td>
+<td><strong><code>Schlick C. An inexpensive BRDF model for physically-based rendering</code>（1994）</strong></td>
+<td><strong><code>Fresnel</code> 的廉价近似 <code>F = F₀ + (1−F₀)(1−cosθ)⁵</code></strong></td>
+<td><strong>第 78~79 段</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>这张表最该看出的一件事：</strong> <strong>本章里那些看着"突然冒出来"的公式，没有一个是你需要"信"的，每一个都有出处、有推导、有假设。</strong></p>
+<p><strong>比如 <code>Schlick</code> 那个 <code>(1−cosθ)⁵</code> 的 <code>5</code> 次方</strong> —— <strong>它不是"物理常数"，是 <code>Schlick</code> 在 1994 年找的一个"拟合得还行的廉价曲线"</strong>（真的菲涅耳要用复数折射率算）。<strong>知道这一点，你就不会去纠结"为什么是 5"。</strong></p>
+<p>📌 <strong>同理 <code>GGX</code> 的 <code>α</code>（粗糙度）也不是"物理量"，是"让曲线长得像实测数据"的参数。</strong> <strong><code>PBR</code> 的"物理"是"结构上的物理"（能量守恒、微表面、菲涅耳），参数层面仍然是"拟合"。</strong></p>
+<p><strong>这就是为什么第 80 段说"<code>Metallic</code> 中间值有物理意义"要打个折</strong> —— <strong>它有"语义"，但没有"严格推导"。</strong></p>
+<p>📌 <strong>给一个"读文献的顺序建议"，免得你被这八篇吓到：</strong></p>
+<p><strong>先读 <code>[1]</code>（<code>Hoffman</code>，几十页，最好读，讲"为什么 <code>BRDF</code> 长这样"）→ 再读 <code>[2]</code>（<code>Burley</code>，二十几页，讲"工业上怎么落地"）→ 其余的当"字典"</strong>（<strong>用到 <code>GGX</code> 查 <code>[3]</code>、纠结 <code>G</code> 查 <code>[5]</code>/<code>[6]</code>、要解释"为什么老代码用 <code>Blinn-Phong</code>"查 <code>[7]</code></strong>）。</p>
+<p><strong><code>[4]</code> 那篇 1963 年的（<code>Beckmann</code>）不用读</strong> —— <strong>它是"雷达散射"的论文，看名字知道"这分布是借来的"就够了。</strong> <strong>这本身就是个有意思的事实：<code>PBR</code> 的数学，一半来自 1960 年代的雷达与光学。</strong></p>
+</blockquote>
+<hr>
+<h2>九、第 18 章章末全景回望</h2>
+<p>（<strong>说明</strong>：原书从第 8 章起就没有"本章小结"了，<strong>第 18 章也一样，在 18.6 参考文献处直接结束</strong>。所以这一段是老规矩 —— 自建回望。这是第 11 次。）</p>
+<h3>9.1 一句话概括这一章</h3>
+<p><strong>第 18 章 = "把前 17 章的所有零件，用一条物理定律（能量守恒的反射方程）重新组装一遍"。</strong></p>
+<p><strong>它不是在教你"一个新的 <code>shader</code>"，它是在给你"一把尺子"</strong> —— 有了这把尺子，<strong>你才知道第 6 章那个 <code>Phong</code> 高光"哪里不物理"、第 10 章那个 <code>Cubemap</code> 反射"为什么假"、第 12 章那个 <code>Bloom</code>"为什么会糊成一团"。</strong></p>
+<h3>9.2 四节的"骨架"</h3>
+<table>
+<thead>
+<tr>
+<th>节</th>
+<th>讲什么</th>
+<th>核心产出（你该带走的一句话）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>18.1 理论</strong></td>
+<td><strong>光、<code>BRDF</code>、反射方程、<code>Disney</code> 原则</strong></td>
+<td><strong>"<code>L₀</code> 是半球积分；<code>BRDF</code> 只管'这一点怎么分配光'，不管'有多少光'"</strong></td>
+</tr>
+<tr>
+<td><strong>18.2 <code>Standard Shader</code></strong></td>
+<td><strong>五个参数、五环、<code>Render Mode</code>、<code>Linear</code></strong></td>
+<td><strong>"五个参数各有唯一语义；<code>Metallic</code>/<code>Smoothness</code> 决定'它是金属还是塑料'"</strong></td>
+</tr>
+<tr>
+<td><strong>18.3 一个更复杂的例子</strong></td>
+<td><strong>环境光、烘焙、反射探针、材质、线性空间</strong></td>
+<td><strong>"关灯还有光是反射；探针是'摆相机'；<code>Color Space</code> 不对，怎么调材质都不对"</strong></td>
+</tr>
+<tr>
+<td><strong>18.4 答疑解惑</strong></td>
+<td><strong>全局光照、伽马校正、<code>HDR</code>、PBS 适用性</strong></td>
+<td><strong>"预计算关系不预计算结果；<code>0.5 ≈ 0.22^0.45</code>；超过 <code>1</code> 必须留住"</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>9.3 这一章的"三根钉子"（我认为最重要的三句）</h3>
+<p><strong>第一根：<code>π</code> 会抵消。</strong>（第 79 段）<br>
+<strong>反射方程乘 <code>π</code>、漫反射 <code>BRDF</code> 除 <code>π</code></strong> → <strong>"算出过亮/过暗 3 倍，先去 <code>π</code> 上找"。</strong></p>
+<p><strong>第二根：<code>PBR</code> 是"一整套"，不是"一个 <code>Shader</code>"。</strong>（第 81、83 段）<br>
+<strong><code>Standard Shader</code> + <code>GI</code> + 探针 + 线性空间 + <code>HDR</code> + 色调映射</strong>，<strong>少一环就断一节。</strong></p>
+<p><strong>第三根：<code>PBR</code> 的红利是"解耦"，不是"写实"。</strong>（第 83、85 段）<br>
+<strong>材质参数不再"补偿某个特定光照"</strong> → <strong>换光照不用重调</strong> → <strong>美术不用排队等程序。</strong></p>
+<h3>9.4 <code>PBR</code> 排错清单（把全章踩过的坑汇总成"症状 → 病因"）</h3>
+<p>这一张表，是我把第 77~85 段所有"坑"压成"可操作的十行"，<strong>建议直接抄到项目 <code>wiki</code> 里</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>症状</th>
+<th>最可能的病因</th>
+<th>去哪儿看</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>场景死黑（关灯后）</strong></td>
+<td><strong>反射源被设成 <code>Custom</code> + 空 / 环境光 <code>0</code></strong></td>
+<td><strong>18.3.1（第 82 段）</strong></td>
+</tr>
+<tr>
+<td><strong>场景"发灰、发闷、怎么调都不对"</strong></td>
+<td><strong><code>Color Space</code> 还是 <code>Gamma</code></strong></td>
+<td><strong>18.3.4（第 83 段）</strong></td>
+</tr>
+<tr>
+<td><strong>金属像塑料</strong></td>
+<td><strong><code>Metallic</code> 没给 / <code>Smoothness</code> 太低 / 没有反射探针</strong></td>
+<td><strong>18.2（第 80 段）+ 18.3.2（第 83 段）</strong></td>
+</tr>
+<tr>
+<td><strong>金属反射糊成一团</strong></td>
+<td><strong>探针 <code>Resolution</code> 太低（默认 128 不够光滑金属）</strong></td>
+<td><strong>18.3.1（第 82 段）</strong></td>
+</tr>
+<tr>
+<td><strong>阴影死黑、没有颜色</strong></td>
+<td><strong>没 <code>GI</code> / <code>Bounces</code> 太低 / 灯是 <code>Baked</code> 而物体在动</strong></td>
+<td><strong>18.3.1（第 82 段）</strong></td>
+</tr>
+<tr>
+<td><strong>角色站在 <code>Baked</code> 场景里全黑</strong></td>
+<td><strong>动态物体没有光照探针</strong></td>
+<td><strong>第 82 段 小结第 29 条</strong></td>
+</tr>
+<tr>
+<td><strong>高光方向和天空盒的太阳对不上</strong></td>
+<td><strong>平行光角度没和 <code>Skybox</code> 的太阳对齐</strong></td>
+<td><strong>18.3.1（第 82 段）</strong></td>
+</tr>
+<tr>
+<td><strong>亮部一片白、<code>Bloom</code> 满屏泛光</strong></td>
+<td><strong>没开 <code>HDR</code>，阈值只能设 <code>&lt; 1</code></strong></td>
+<td><strong>18.4.3（第 85 段）</strong></td>
+</tr>
+<tr>
+<td><strong>远处地面越远越暗</strong></td>
+<td><strong><code>mip</code> 在伽马空间里生成</strong></td>
+<td><strong>18.4.2（第 84 段）</strong></td>
+</tr>
+<tr>
+<td><strong>模型像"被揉皱了"</strong></td>
+<td><strong>法线贴图被标成了 <code>sRGB</code>（被解码了两次）</strong></td>
+<td><strong>18.4.2（第 84 段）</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>9.5 这一章在整个知识体系里的位置</h3>
+<p><strong>这一章不是一个"孤立的新技术"，它是"回收站" —— 前 17 章埋的伏笔，全在这里收：</strong></p>
+<table>
+<thead>
+<tr>
+<th>前面讲的</th>
+<th>在 <code>PBR</code> 里变成了</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第 6 章 <code>Phong</code> 高光</strong></td>
+<td><strong><code>Blinn-Phong</code>（参考文献 <code>[7]</code>）→ 被 <code>GGX</code> 取代</strong>（<strong>因为 <code>Phong</code> 不满足"能量守恒 + 微表面"</strong>）</td>
+</tr>
+<tr>
+<td><strong>第 7 章法线贴图</strong></td>
+<td><strong><code>Normal</code> 纹理</strong> —— <strong>但必须"不参与 <code>sRGB</code> 解码"</strong>（第 84 段）</td>
+</tr>
+<tr>
+<td><strong>第 9 章阴影</strong></td>
+<td><strong><code>GI</code> 的"另一面"</strong> —— <strong>阴影里的细节 = <code>GI</code> 的舞台</strong>（第 82 段）</td>
+</tr>
+<tr>
+<td><strong>第 10 章 <code>Cubemap</code> 反射</strong></td>
+<td><strong>反射探针</strong>（<strong>"一个 <code>Cubemap</code> 走天下" → "按位置摆相机"</strong>）</td>
+</tr>
+<tr>
+<td><strong>第 12 章屏幕后处理</strong></td>
+<td><strong>色调映射 / <code>Bloom</code> 阈值 / 后处理抗锯齿</strong> —— <strong><code>HDR</code> 的三个搭档</strong></td>
+</tr>
+<tr>
+<td><strong>第 16 章优化</strong></td>
+<td><strong>探针的账（<code>N × 6 × B</code>）、<code>HDR</code> 的账（浮点缓冲）、后处理的账（全屏 <code>pass</code>）</strong></td>
+</tr>
+<tr>
+<td><strong>第 17 章表面着色器</strong></td>
+<td><strong><code>Standard</code> 就是"官方替你写好的那份手写 <code>shader</code>"</strong> —— <strong>回头看它生成的代码，你会觉得"不过如此"</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>9.6 一章之后的"心态"</h3>
+<p><strong>第 18 章读完，最该发生的变化不是"会写 <code>PBR</code> 了"，而是"看别人的游戏，能看出'他哪一环省了'"。</strong></p>
+<p><strong>省了探针</strong> → <strong>金属全是"天空的倒影"，室内看起来发飘</strong>；<br>
+<strong>省了 <code>HDR</code></strong> → <strong><code>Bloom</code> 糊成一片"雾"</strong>；<br>
+<strong>省了线性空间</strong> → <strong>整体发灰、远景发暗</strong>；<br>
+<strong>省了 <code>GI</code></strong> → <strong>阴影死黑，模型像"贴"在场景上</strong>。</p>
+<p><strong>这就是作者在 18.4.4 说的那句"我们需要权衡"的真正含义</strong> —— <strong><code>PBR</code> 不是"高级选项"，是一份"要么全给、要么别给"的套餐。</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong><code>HDR</code> = <code>High Dynamic Range</code>，"动态范围"是"最亮/最暗的比值"，不是"范围"。</strong> <strong>8 位的比值只有约 <code>255:1</code>，真实室外是 <code>10⁵ ~ 10⁶:1</code></strong> → <strong>差三四个数量级 → 8 位只能存个零头。</strong></li>
+<li>📌 <strong>书里"如 32 位"是举例</strong> —— <strong>Unity 实际常用 <code>R11G11B10</code> 或 <code>RGBAHalf</code>（16 位浮点）</strong>，<strong>关键不是位宽，是"浮点"</strong>（浮点才能超过 <code>1</code>）。</li>
+<li>🎯🔥 <strong><code>Nvidia</code> 那句话被书页切断，正好两半</strong>：<strong>"让亮的真亮、暗的真暗"（要宽）+ "同时能看到两者之间的细节"（要压回来）</strong> —— <strong>缺一半都不成立：只宽 = 一片过曝；只压 = 现在这个灰画面。</strong></li>
+<li>📌 <strong><code>HDRI</code> 的用处不只是 <code>Skybox</code></strong> —— <strong>它让反射/环境光"真的比 <code>1</code> 亮"</strong>，<strong>这正是第 82 段"关灯还有光"的能量来源。</strong></li>
+<li>🎯🔥🔥 <strong>"超过 <code>1</code> 的部分被截到 <code>1</code>" = 削波 = 信息永久丢失。</strong> <strong><code>tonemapping</code> 不是"切",是"用曲线把 <code>0~∞</code> 压进 <code>0~1</code>"</strong> —— <strong>录音里的"削波 vs 压缩器"，一模一样的道理。</strong></li>
+<li>📌 <strong>"亮度超过 <code>1</code>"在 <code>PBR</code> 里是常态</strong>（光照相加、镜面反射），<strong>所以"没有 <code>HDR</code> 的 <code>PBR</code>"是自相矛盾：算完物理正确的光照，然后硬截到 <code>1</code>。</strong></li>
+<li>🎯🔥🔥 <strong><code>HDR</code> 最实用的价值在 <code>Bloom</code> 的阈值</strong>：<strong>没 <code>HDR</code> → 阈值只能 <code>&lt; 1</code> → "车窗反光（应截成 <code>1</code>）"和"白墙（<code>0.95</code>）"分不开 → 满街泛光；有 <code>HDR</code> → 阈值设 <code>2.0</code> → 只抠真高光。</strong></li>
+<li>📌 <strong>症状对照：</strong> <strong>"<code>Bloom</code> 一开整屏像蒙了层雾" → 不是参数问题，是"没开 <code>HDR</code>"。</strong></li>
+<li>🎯 <strong><code>HDR</code> 的三笔代价</strong>：<strong>浮点缓冲（显存、变慢）/ 部分硬件不支持 / 开了硬件抗锯齿就不能用 <code>HDR</code>。</strong></li>
+<li>🔥 <strong>为什么"<code>HDR</code> 和 <code>MSAA</code> 冲突"？（书里只说现象，没说原因）</strong> <strong><code>MSAA</code> 的解析必须发生在"写进缓冲的格式"上，而 <code>D3D9</code>/<code>GLES</code> 时代硬件不支持"浮点多重采样缓冲"</strong> → <strong>只能二选一</strong>。<strong><code>D3D11</code> 之后松了，但"开销翻倍"让实际项目仍然常选"关 <code>MSAA</code> + 用 <code>TAA</code>/<code>FXAA</code>"。</strong></li>
+<li>⚠️ <strong>书里两处笔误</strong>：<strong>"<code>HDR</code> 对与光照叠加"应为"对于"；"无法在利用硬件的抗锯齿"应为"无法再利用"。</strong></li>
+<li>🎯🔥 <strong>"勾了 <code>HDR</code>"只是第一步，"加色调映射"是第二步 —— 缺第二步，超过 <code>1</code> 的值在写屏时被硬截断 → 一片惨白 → 你会以为"<code>HDR</code> 坏了"。</strong></li>
+<li>📌 <strong>完整链路三步</strong>：<strong>① <code>Camera</code> 勾 <code>HDR</code> → ② <code>Bloom</code>/<code>AA</code> 在线性 <code>HDR</code> 里做 → ③ 最后一个色调映射 <code>pass</code> 压回 <code>0~1</code>。</strong> <strong>这就是今天 <code>URP</code> 那几项后处理的"老祖宗"。</strong></li>
+<li>🎯🔥 <strong>18.4.4 是全书唯一"劝你别用"的一节</strong>：<strong>"很多游戏都不需要刻意追求照片级真实，玩家眼中的真实感大多也并不是如此。"</strong> <strong>玩家说的"真实"往往只是"一致"（光照方向、风格、高光与太阳对齐）。</strong></li>
+<li>📌 <strong>所以"该不该上 <code>PBR</code>"的正确问法不是"我的游戏够不够写实"，是"我的光照够不够复杂、材质种类够不够多"。</strong></li>
+<li>🎯 <strong>PBS 的两条优点都在"工程"上</strong>：<strong>① 一个万能 <code>shader</code> 替代一堆专用 <code>shader</code>（数量红利）；② 参数物理上有唯一答案，换光照不用重调（复用红利）。</strong></li>
+<li>📌 <strong>两条加起来真正的收益是"美术不用排队等程序写 <code>shader</code>"</strong> —— <strong>这才是 <code>PBR</code> 在工业上最大的贡献，不是"画质"。</strong></li>
+<li>🎯🔥 <strong>PBS 的四条代价，摊成一张"劝退表"</strong>：<strong>① 探针（摆/烘/给动态物体加）；② <code>HDR</code> + 后处理（浮点缓冲、<code>Bloom</code>、色调映射、后处理 <code>AA</code>）；③ 纹理集（两张图变五张图）；④ 工具链（<code>Substance Painter</code>/<code>Quixel</code> + 培训）。</strong></li>
+<li>📌 <strong>一句话判断</strong>：<strong>"材质种类多 + 光照复杂 + 平台不吃紧 + 美术有 <code>PBR</code> 工作流" → 上；否则"这套固定成本小项目摊不平"。</strong></li>
+<li>🎯 <strong>扩展阅读里那三个示例项目的"用法"不一样</strong>：<strong><code>Viking Village</code> 看"完整场景怎么配"；<code>Shader Calibration Scene</code> 是"标定板"（调材质的对照表）；<code>Corridor Lighting Example</code> 是"最小可用的室内 <code>GI</code> 样本"。</strong></li>
+<li>📌 <strong><code>The Blacksmith</code> 的价值不在"电影感"，在"头发 <code>shader</code> 和次表面散射被拆出来公开了"</strong> —— <strong>那是当年实时角色渲染的教科书。</strong></li>
+<li>🎯🔥🔥 <strong>整节扩展阅读里最重要的一句文献指引</strong>：<strong>"2012 年 Disney 公布了离线渲染使用的 <code>BRDF</code> 模型，这也是 Unity 等很多引擎的 <code>PBR</code> 理论基础"</strong> → <strong>就是参考文献 <code>[2]</code>，<code>Burley 2012</code>。</strong></li>
+<li>📌 <strong>读懂它，你就明白"<code>PBR</code> 的物理是老的（1967 的 <code>Torrance-Sparrow</code>/<code>Smith</code>、2007 的 <code>GGX</code>），<code>PBR</code> 的工程规范是新的（Disney 2012）"</strong> —— <strong>"五环 + 金属工作流 + 粗糙度"是为了"让美术能调"定下的约定，不是物理推导。</strong></li>
+<li>🎯 <strong>八篇参考文献 = 本章每个公式的"出生证明"</strong>：<strong><code>[1]</code> 总纲、<code>[2]</code> 五环、<code>[3]</code> <code>GGX</code>、<code>[4]</code> <code>Beckmann</code>、<code>[5]</code> 微表面与 <code>G</code>、<code>[6]</code> <code>Smith</code> 遮蔽、<code>[7]</code> <code>Blinn-Phong</code>、<code>[8]</code> <code>Schlick</code> 菲涅耳近似。</strong></li>
+<li>📌 <strong><code>Schlick</code> 的 <code>5</code> 次方不是物理常数，是 1994 年找的一条"拟合得还行的廉价曲线"；<code>GGX</code> 的 <code>α</code> 也不是物理量，是"让曲线像实测数据"的参数。</strong> <strong><code>PBR</code> 的"物理"是结构上的（能量守恒/微表面/菲涅耳），参数层面仍是拟合。</strong></li>
+<li>🎯 <strong>读文献的顺序</strong>：<strong>先 <code>[1]</code>（最好读）→ 再 <code>[2]</code>（最实用）→ 其余当字典。<code>[4]</code>（1963 <code>Beckmann</code>）不用读</strong> —— <strong>它是雷达散射论文，知道"这分布是借来的"就够了。</strong></li>
+<li>📌 <strong>第 18 章的一句话概括</strong>：<strong>"把前 17 章的所有零件，用一条物理定律重新组装"</strong> —— <strong>它不是新 <code>shader</code>，是一把尺子。</strong></li>
+<li>🎯🔥 <strong>这一章的三根钉子</strong>：<strong>① <code>π</code> 会抵消（过亮/过暗 3 倍先找 <code>π</code>）；② <code>PBR</code> 是"一整套"不是"一个 <code>Shader</code>"；③ <code>PBR</code> 的红利是"解耦"不是"写实"。</strong></li>
+<li>📌 <strong>"症状 → 病因"十行表已写进笔记</strong>（死黑/发灰/金属像塑料/反射糊/阴影死黑/角色全黑/高光与太阳不符/<code>Bloom</code> 满屏/远景变暗/模型揉皱）—— <strong>建议直接抄进项目 <code>wiki</code>，比读十篇文章快。</strong></li>
+<li>🎯 <strong>一章之后的"心态"变化</strong>：<strong>不是"会写 <code>PBR</code> 了"，是"看别人的游戏能看出他哪一环省了"</strong> —— <strong>省探针 → 室内金属发飘；省 <code>HDR</code> → <code>Bloom</code> 糊成雾；省线性空间 → 发灰+远景暗；省 <code>GI</code> → 阴影死黑、模型像贴上去。</strong></li>
+<li>🎯 <strong>"<code>PBR</code> 不是高级选项，是一份'要么全给、要么别给'的套餐"</strong> —— <strong>这句话是 18.4.4 那句"我们需要权衡"的通俗版。</strong></li>
+<li><strong>下一段（第 19 章：<code>Unity 5</code> 更新了什么）预告</strong>：<strong>从 <code>Unity 4</code> 升到 <code>Unity 5</code>，到底哪些东西"变了"</strong> —— <strong>新的 <code>Standard Shader</code> 与 <code>Shader</code> 编写接口的变化、<code>GI</code> 系统（<code>Enlighten</code> + <code>lightmap</code> 新流程）的重做、<code>Shader</code> 里那些"以前能跑、升级就报错"的地方（如 <code>#pragma surface</code>、<code>Unity 5</code> 的 <code>_LightColor0</code>/<code>UNITY_LIGHT_ATTENUATION</code> 那套宏）、以及作者对"要不要升级"的态度。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_84.html" rel="noopener noreferrer">上一篇：预计算全局光照与伽马校正</a>　·　<a href="posts-draft_unity_shader_86.html" rel="noopener noreferrer">下一篇：Unity 5 的光照、插值寄存器与固定管线变化</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_86.html">‹ <!-- -->Unity Shader 入门精要 · 86｜Unity 5 的光照、插值寄存器与固定管线变化</a><a href="posts-draft_unity_shader_84.html">Unity Shader 入门精要 · 84｜预计算全局光照与伽马校正<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

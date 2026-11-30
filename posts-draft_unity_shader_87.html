@@ -1,0 +1,386 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 87｜继续学习渲染的路线与全书回望 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_87"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 87｜继续学习渲染的路线与全书回望</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 87 段 · 原书第 20 章《还有更多内容吗（扩展阅读）》</p>
+<p>这是全书的最后一段。</p>
+<p>第 20 章只有<strong>两页纸（书页 368~369）</strong>，是作者的"书单 + 告别"。<strong>它没有技术内容，但它是整本书最"有人味"的一章</strong> —— 尤其是 <code>20.2</code> 那一节，讲的是所有中文技术读者都绕不过去的那堵墙。</p>
+<p><strong>我把它和"全书总回望"放在同一段里写</strong> —— 因为<strong>这两件事是一件事</strong>：<strong>"往哪儿走"和"走过哪些路"，放在一起看才有意义。</strong></p>
+<hr>
+<h2>一、20.1 如果你想深入了解渲染的话：一份"2016 年的书单"</h2>
+<p><strong>书（书页 368）的开场白，把"为什么这本书不够"说清楚了：</strong></p>
+<blockquote>
+<p>我们相信<strong>一本几十万字的书籍并不能满足一些读者对于渲染强烈的求知欲。在本书的最后，我们会给出许多优秀的学习资料来帮助读者进行下一步的学习。</strong></p>
+<p>🎯 <strong>这句"几十万字还不够"，不是客套。</strong> <strong>渲染这个领域的特点是"横跨三层"：</strong></p>
+<p><strong>最上层：引擎（<code>Unity</code>）</strong> —— 教你"怎么用"（这本书的主战场）；<br>
+<strong>中间层：图形 <code>API</code>（<code>OpenGL</code> / <code>DirectX</code>）</strong> —— 教你"引擎在调什么"；<br>
+<strong>最下层：渲染理论（辐射度量学、采样、光追）</strong> —— 教你"为什么可以这么算"。</p>
+<p>📌 <strong>这本书是"最上层 + 一点中间层"，所以作者必须告诉你"下面两层去哪儿补"。</strong></p>
+</blockquote>
+<h3>1.1 底层 <code>API</code>：红宝书与蓝宝书</h3>
+<blockquote>
+<p><code>Unity Shader</code> 实际上是<strong>建立在 <code>OpenGL</code>、<code>DirectX</code> 这样更加基础的图像编程接口上的。这样的封装可以为我们节省很多工作，但可能会影响我们对底层工作方式的理解。</strong></p>
+<p>这些图像编程接口都有各自非常出色的学习资料，例如 <strong><code>OpenGL</code> 有非常有名的红宝书《<code>OpenGL</code> 编程指南》<code>[1]</code> 和蓝宝书《<code>OpenGL</code> 超级宝典》<code>[2]</code>。</strong></p>
+<p><strong>更多的参考书可以在叶劲峰（网名：<code>Milo Yip</code>）的豆列"计算机图形：入门/<code>API</code> 类"中找到。</strong></p>
+<p>🎯 <strong>"封装省了工作，但影响了对底层的理解" —— 这句话是这本书的"自我定位"，也是所有引擎使用者的通病。</strong></p>
+<p><strong>你在 <code>Unity</code> 里写 <code>SV_POSITION</code>，<code>Unity</code> 替你做"顶点变换 → 裁剪 → 屏幕映射"</strong> —— <strong>你不知道"裁剪"是什么，也能出画面。</strong> <strong>但一旦要写"自定义裁剪/几何着色器/<code>compute shader</code>"，这层封装就会拦住你。</strong></p>
+<p>📌 <strong>红宝书（<code>OpenGL</code> 编程指南）讲"规范"、蓝宝书（超级宝典）讲"实战"</strong> —— <strong>两本的关系类似"词典"和"菜谱"，红宝书更该当参考书查。</strong></p>
+</blockquote>
+<h3>1.2 高级技术合集：<code>GPU 精粹</code> / <code>GPU Pro</code> / <code>ShaderX</code></h3>
+<blockquote>
+<p><strong><code>GPU</code> 精粹系列书籍 <code>[3][4][5]</code> 中包含许多游戏和其他实时渲染中使用的高级渲染技术。与之类似的还有 <code>GPU Pro</code> 系列书籍 <code>[6]</code> 和 <code>ShaderX</code> 系列书籍 <code>[7]</code>。</strong></p>
+<p><strong>这些内容相对比较高深，大都来源于行业内的精英对各种渲染技术的总结，希望深入了解渲染各个方面的读者一定不可以错过。</strong></p>
+<p><strong>叶劲峰在他的豆列"计算机图形：<code>Gems</code> 类"中总结了更多的图形学精粹系列书籍。</strong></p>
+<p>🎯 <strong><code>Gems</code> 系列的"性质"值得说清：</strong> <strong>它不是"教材"，是"论文集/菜谱集"</strong> —— <strong>每一章是一个团队讲"我们怎么解决了某个具体问题"</strong>（<strong>水、头发、皮肤、体积雾、后处理、移动端优化……</strong>）。</p>
+<p>📌 <strong>所以读它的正确姿势是"带着问题去翻"</strong> —— <strong>"我要做海洋" → 翻到 <code>GPU Gems 1</code> 的 <code>Effective Water Simulation</code>（那篇是经典）</strong>；<strong>而不是"从第一页读到最后一页"。</strong></p>
+<p>⚠️ <strong>而它的"代码"部分要打折看</strong>：<strong><code>GPU Gems 1</code>（2001）那会儿还是 <code>DX8</code>/<code>GL1.x</code>，很多写法今天直接抄会编译不过</strong> —— <strong>看"思路"，别抄"语法"。</strong></p>
+</blockquote>
+<h3>1.3 离线与理论：<code>PBRT</code></h3>
+<blockquote>
+<p>尽管本书关注的是<strong>游戏中使用的实时渲染技术</strong>，但<strong>一些基于光线追踪等方式的渲染方法同样是图形中的重点。</strong></p>
+<p>在<strong>《<code>Physically based rendering: From theory to implementation</code>》<code>[8]</code></strong> 一书中，<strong>作者介绍并实现了基于物理渲染的框架，这是学习光线追踪和 <code>PBS</code> 的非常好的资料。</strong></p>
+<p>🎯🔥 <strong><code>PBRT</code> 是"另一条路"的书，而且这条"另一条路"今天已经变成了主路。</strong></p>
+<p><strong>它讲的是"离线/光追"的物理渲染</strong> —— <strong>没有"近似"、没有"预计算"、没有"移动端优化"，只有"把渲染方程老老实实积分出来"。</strong></p>
+<p><strong>为什么它重要？</strong> <strong>因为 <code>Unity</code> 里那些公式（<code>BRDF</code>、<code>GGX</code>、<code>Fresnel</code>、重要性采样）在 <code>PBRT</code> 里都是"从头推导 + 完整实现"</strong> —— <strong>你在这里"知道怎么用"，在那里"知道为什么这么写"。</strong></p>
+<p>📌 <strong>今天的一个好消息（书里没有）：<code>PBRT</code> 第 4 版（2023）已经"在线免费"了</strong>（<code>pbr-book.org</code>），<strong>而且带"可交互的图"和"完整的源码"</strong> —— <strong>这是图形学里少数"顶级教材免费"的例子，强烈建议收藏。</strong></p>
+</blockquote>
+<h3>1.4 实时渲染的"圣经"：<code>Real-Time Rendering</code></h3>
+<blockquote>
+<p>最后，<strong>我们不得不提起被誉为图形程序员专著的《<code>Real-time Rendering, third Edition</code>》<code>[9]</code> 一书。</strong></p>
+<p><strong>在该书出版时，几乎涵盖了实时渲染中的所有相关技术，作者在书中给出了大量的参考文献，并在网上维护了一个专门的页面来总结实时渲染中使用的各种技术和资料。</strong></p>
+<p>🎯🔥🔥 <strong>这本书（圈内简称 <code>RTR</code>）的地位，用一个比喻说清：</strong> <strong>如果这本书是"教你做菜"，<code>RTR</code> 就是"食材百科全书 + 化学原理"。</strong></p>
+<p><strong>它的用法从来不是"读完"，而是"遇到问题去查"</strong> —— <strong>因为它的每一章后面都挂着几十篇论文引用，</strong>它真正的价值是"把你从'一个概念'带到'十篇原始文献'"<strong>。</strong></p>
+<p>📌 <strong>一个漂亮的巧合，值得单独指出来：</strong> <strong><code>RTR</code> 第三版的作者之一是 <code>Naty Hoffman</code></strong> —— <strong>而这个名字，正是第 18 章参考文献 <code>[1]</code> 的作者</strong>（<code>Hoffman N. Background: physics and math of shading</code>）。</p>
+<p><strong>也就是说：</strong> <strong>你在第 18 章读的那篇"<code>PBS</code> 的物理与数学"（<code>SIGGRAPH</code> 课程笔记），后来被写进了 <code>RTR</code> 这本书里。</strong> <strong>"课程 → 书 → 章节"这条链，是图形学知识传播的标准路径</strong> —— <strong>认清了这条链，你就知道"该追什么"。</strong></p>
+<p>⚠️ <strong>版本提醒（书里是第 3 版，2008）</strong>：<strong>今天已经出到第 4 版（2018）</strong>，<strong>第 4 版把"实时全局光照、<code>GPU</code> 架构、<code>TAA</code>、<code>cluster</code> 光照"这些 2010 年代的东西补了进去</strong>。<strong>如果你只买一本纸书，买它。</strong></p>
+</blockquote>
+<h3>1.5 会议与课程：<code>SIGGRAPH</code> / <code>SIGGRAPH Course</code> / <code>GDC</code></h3>
+<blockquote>
+<p>在学术方面，<strong>图形学相关的会议和论坛是开阔视野、学习前沿渲染技术的绝佳途径。</strong></p>
+<p><strong><code>SIGGRAPH</code> 会议是图形学领域最顶级的会议</strong>，每年来自世界各地的顶尖学者和行业精英都会汇聚一堂，<strong>展示这一年中他们在图形学领域的工作和进展。</strong></p>
+<p><strong>与之类似的会议还有 <code>SIGGRAPH Asia</code>、<code>Eurographics</code>、<code>Symposium on Interactive 3D Graphics and Games</code> 等</strong>，<strong>读者可以在 <code>Ke-Sen Huang</code> 的主页中找到历年在这些会议上发表的论文。</strong></p>
+<p>需要特别提出的是，<strong>每年 <code>SIGGRAPH</code> 上的 <code>SIGGRAPH Course</code> 中都会有很多来自游戏行业的技术人员分享他们在游戏图像方面的进展</strong>，<strong>除了在第 17 章中提到的课程 <code>Physically Based Shading in Theory and Practice</code> 外，<code>Advances in Real-Time Rendering</code> 系列课程同样是非常出色的学习资料。</strong></p>
+<p><strong>在这个课程中，来自艺电、育碧、<code>Epic</code> 等知名游戏公司的技术人员将阐述他们是如何在游戏中使用各种复杂的渲染技术来实现次世代游戏画面的。自 2006 年起，该课程已经在 <code>SIGGRAPH Course</code> 上连续举办了十届。</strong></p>
+<p>另一个与游戏息息相关的会议是<strong>游戏开发者会议（<code>Game Developers Conference</code>，<code>GDC</code>）</strong>，每年的 <code>GDC</code> 会议都会汇集全世界的游戏开发者。<strong>自 2009 年，中国也迎来了 <code>GDC China</code></strong>，给中国的游戏开发者提供了更多的行业交流机会。</p>
+<p>🎯🔥🔥 <strong>这一段里藏着全书最"实用"的一条建议，我怕你划过去：</strong></p>
+<p><strong>"<code>SIGGRAPH Course</code> 的 <code>PPT</code> 是免费的、最新的、且写给'从业者'看的"</strong> —— <strong>比论文好读、比书新、比博客权威。</strong></p>
+<p><strong>具体说：</strong><br>
+<strong><code>Advances in Real-Time Rendering</code>（<code>SIGGRAPH</code> 每年一场）</strong> = <strong>"今年 3A 游戏画面是怎么做出来的"</strong>（<strong>育碧、<code>EA</code>、<code>Epic</code>、<code>DICE</code> 轮流上台</strong>）；<br>
+<strong><code>Physically Based Shading in Theory and Practice</code></strong> = <strong>"<code>PBR</code> 的理论与工程"</strong>（<strong>第 17 章提过，第 18 章的参考文献就是从这儿来的</strong>）。</p>
+<p>📌 <strong>这两个课程的 <code>PPT</code>（<code>PDF</code>）都挂在网上，搜课程名 + 年份就能下到</strong> —— <strong>一份 <code>PPT</code> 一百多页，密度远高于任何书的一章。</strong></p>
+<p><strong>（<code>Ke-Sen Huang</code> 的主页 <code>ke-sen.github.io</code> 至今仍在维护，是"免费拿到 <code>SIGGRAPH</code> 论文 <code>PDF</code>"最快的路径 —— 这个人在中文图形圈里"功德无量"。）</strong></p>
+</blockquote>
+<h3>1.6 网站：<code>Shadertoy</code></h3>
+<blockquote>
+<p>除了上述提到的书籍和会议外，<strong>一些非常有趣的网站也可以帮助开阔我们的视野。</strong></p>
+<p><strong>在 <code>Shadertoy</code> 网站上，你可以看到来自全世界的人们是如何只用一个片元着色器来实现各种或恢弘壮丽、或经典怀旧的场景的。</strong> 与之类似的还有 <strong><code>GLSL Sandbox Gallery</code></strong> 网站。</p>
+<p><strong>我们相信，在浏览了这些网站后，你会再一次被 <code>Shader</code> 能实现的效果所震撼。</strong></p>
+<p>🎯🔥 <strong><code>Shadertoy</code> 是"这本书最好的课后练习场"，而且它的教学价值被严重低估了：</strong></p>
+<p><strong>它把 <code>Shader</code> 剥到"只剩一个片元函数"</strong> —— <strong>没有网格、没有光照贴图、没有引擎</strong>，<strong>只有一个全屏四边形 + <code>iTime</code> + <code>iResolution</code>。</strong></p>
+<p><strong>于是你能看到"纯数学能画出什么"</strong> —— <strong>分形、<code>SDF</code> 建模、光线步进（<code>raymarching</code>）、流体、云、甚至一个完整的 3D 场景。</strong></p>
+<p>📌 <strong>对读了这本书的人来说，<code>Shadertoy</code> 的三个用途：</strong><br>
+1. <strong>学 <code>SDF</code> / <code>raymarching</code></strong>（<strong>第 2 章那个"三角形怎么变成像素"的终点，就是这里</strong>）；<br>
+2. <strong>看"噪声"的实战</strong>（<strong>第 15 章那套 <code>Perlin</code>/<code>Worley</code>，在 <code>Shadertoy</code> 上有成百上千个变体</strong>）；<br>
+3. <strong>抄"一个片元里怎么组织代码"</strong>（<strong>函数拆分、宏、常量表 —— 这是"工程习惯"的免费教材</strong>）。</p>
+<p>⚠️ <strong>一个诚实提醒：</strong> <strong><code>Shadertoy</code> 上的代码是"艺术优先"的</strong>（<strong>性能、可维护性都不管</strong>）—— <strong>它教你"能画出什么"，不教你"怎么在项目里用"。</strong> <strong>两者别混。</strong></p>
+</blockquote>
+<hr>
+<h2>二、20.2 世界那么大：全书最"软"、也最"硬"的一节</h2>
+<p><strong>这一节没有一行代码，但它是整本书里我最想让你读三遍的地方。书（书页 369）：</strong></p>
+<blockquote>
+<p>我们曾听到很多声音，<strong>抱怨 <code>Unity Shader</code> 学习资料甚少</strong>，尽管我们希望通过这本书来改善这样的情况，但<strong>不可否认的是，仅靠一本书恐怕无法让一个人从技术"小白"成长为行业大牛。</strong></p>
+<p>对于渲染这样牵扯到很多复杂知识的领域来说，<strong>一本书更是无法详细地解释这其中的方方面面。</strong></p>
+<p><strong>实际上，网络上有许多关于这方面的英文资料，我们能够体会许多英语能力欠佳的开发者在这些方面的苦恼，但如果你永远不阅读英文资料，那么你将错过一大片"森林"。</strong></p>
+<p><strong>尽管有不少英文资料不断被引进国内，并有了中译版本，但是由于翻译质量问题等因素给初学者带来了不少的阅读障碍。更何况，还有数之不尽的优秀的英文资料是仍然没有被引入的。</strong></p>
+<p>🎯🔥 <strong>"你将错过一大片'森林'" —— 这句话不夸张。我把它量化一下：</strong></p>
+<p><strong>图形学的"第一手资料"，<code>90%</code> 以上是英文</strong>：<br>
+<strong><code>SIGGRAPH</code> 的论文</strong>（英文）、<strong><code>GDC</code> 的演讲</strong>（英文）、<strong><code>GPU Gems</code>/<code>GPU Pro</code></strong>（英文）、<br>
+<strong>引擎官方文档</strong>（<code>Unity</code>/<code>Unreal</code> 的一手文档，英文版永远最新最全）、<br>
+<strong><code>GitHub</code> 上的实现</strong>（注释和 <code>issue</code> 是英文）、<strong><code>Stack Overflow</code> / 官方论坛</strong>（英文）。</p>
+<p><strong>而中文资料的真实情况是：</strong> <strong>翻译滞后 3~5 年、术语不统一、二手转述容易失真</strong>（<strong>"高光反射"和"镜面反射"到底是不是一个东西，中文教程里能吵半天</strong>）。</p>
+<p>📌 <strong>所以"读英文"在这个领域不是"加分项"，是"基础设施"。</strong></p>
+</blockquote>
+<p><strong>然后是作者给出的"安慰"，这段写得很温柔，也很实在：</strong></p>
+<blockquote>
+<p><strong>事实上，很多英文资料中使用的英语大多是基础英语，在一些翻译软件的帮助下，阅读并理解这些内容并没有想象中的那么困难。</strong></p>
+<p><strong>在作者身边也有不少对学习英语十分苦恼的朋友，在经过一段时间的坚持后，他们普遍反映阅读英文书籍越来越轻松。</strong></p>
+<p><strong>世界那么大，不要让语言成为阻碍你前进的绊脚石。</strong></p>
+<p>🎯🔥 <strong>"很多英文资料中使用的英语大多是基础英语" —— 这句是对的，而且有个很具体的原因：</strong></p>
+<p><strong>图形学的英文写作，是"技术英语"里最简单的一类</strong> —— <strong>因为它的主语永远是"光/表面/像素/矩阵"，动词永远是"是/有/计算/采样/钳制"</strong>。<strong>句式短、少修辞、术语固定。</strong></p>
+<p><strong>你觉得难，往往不是因为"英语难"，是因为"术语不认识"</strong>（<code>albedo</code>、<code>roughness</code>、<code>specular</code>、<code>occlusion</code>、<code>attenuation</code>、<code>fresnel</code>、<code>interpolator</code>……）。<strong>而术语是"可以背的"，背完就读得动了。</strong></p>
+<p>📌 <strong>给一个"我自己觉得最有效"的做法：</strong> <strong>把这本书里出现的每个英文术语，抄成一张"中英对照表"</strong>（<strong>这本书其实已经帮你做了一大半 —— 它每个术语都写了中文 + 英文</strong>）。</p>
+<p><strong>然后你会发现一件有趣的事：</strong> <strong>中文教程里那些"讲不清"的地方，一换成英文原词，立刻清楚了。</strong> <strong>比如"高光反射" → <code>specular</code>（镜面） vs <code>gloss</code>（光泽） vs <code>smoothness</code>（光滑度）—— 三个词，三件事，中文一个词就糊在一起了。</strong></p>
+<p>🎯 <strong>作者写这段时（2016 年）说"在一些翻译软件的帮助下" —— 十年后的今天，这句话的份量完全变了。</strong></p>
+<p><strong>机翻从"能看懂大意"变成了"基本能读"</strong>（<strong>术语也认得越来越准</strong>）→ <strong>这堵墙确实矮了一大截。</strong></p>
+<p>📌 <strong>但有一件事机翻替代不了：</strong> <strong>"术语的英文原词"仍然必须由你记住</strong> —— <strong>因为"搜索"用的是原词</strong>。<strong>你搜"高光"搜不到答案，搜 <code>specular highlight</code> 才搜得到。</strong></p>
+</blockquote>
+<p><strong>最后是告别，这段我很喜欢，原样抄下来：</strong></p>
+<blockquote>
+<p><strong>最后，我们真心地希望，本书可以为你的 <code>Shader</code> 学习之旅打开一扇大门，让你离制作心目中优秀游戏的心愿更近一步。</strong></p>
+<p><strong>若是如此，那想必就是我们最大的欣慰了。</strong></p>
+<p>🎯 <strong>"打开一扇大门" —— 作者把这本书的定位说得很准，也很谦逊。</strong></p>
+<p><strong>它不是"手册"（查不到所有 <code>API</code>），不是"论文集"（推不出公式），它是"地图"</strong> —— <strong>告诉你"这个领域有哪些房间、门在哪儿"。</strong></p>
+<p>📌 <strong>所以"读完这本书"不等于"学会了 <code>Shader</code>"，等于"知道该学什么了"。</strong> <strong>这两件事差得很远 —— 但后者才是前者能被学会的前提。</strong></p>
+</blockquote>
+<hr>
+<h2>三、20.3 参考文献：九本/篇，一张"下一步读什么"的地图</h2>
+<p><strong>书（书页 369）列了九条。我把它们按"今天还值不值得读"排一遍</strong>（这一栏是我的判断，书里没有）：</p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>书</th>
+<th>定位</th>
+<th><code>2026</code> 年还值得读吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>[1]</code></strong></td>
+<td><strong>《<code>OpenGL</code> 编程指南》（红宝书，第 8 版，<code>GL 4.3</code>）</strong></td>
+<td><strong><code>API</code> 规范 + 用法</strong></td>
+<td><strong>概念仍值（管线/状态机/缓冲）；<code>API</code> 已老（今天 <code>Vulkan</code>/<code>WebGL2</code>/<code>Metal</code>）</strong></td>
+</tr>
+<tr>
+<td><strong><code>[2]</code></strong></td>
+<td><strong>《<code>OpenGL</code> 超级宝典》（蓝宝书，第 5 版）</strong></td>
+<td><strong><code>API</code> 实战</strong></td>
+<td><strong>同上 —— 当"历史读物"看</strong></td>
+</tr>
+<tr>
+<td><strong><code>[3][4][5]</code></strong></td>
+<td><strong><code>GPU Gems 1/2/3</code>（2001/2005/2007）</strong></td>
+<td><strong>高级技术合集</strong></td>
+<td><strong>经典仍在（水、皮肤、体积光），但代码过时；"看思路不看代码"</strong></td>
+</tr>
+<tr>
+<td><strong><code>[6]</code></strong></td>
+<td><strong><code>GPU Pro 5</code>（2014）</strong></td>
+<td><strong>同系列续作</strong></td>
+<td><strong>系列到 <code>GPU Pro 7</code>（2016）为止，之后基本停更</strong></td>
+</tr>
+<tr>
+<td><strong><code>[7]</code></strong></td>
+<td><strong><code>ShaderX7</code>（2009）</strong></td>
+<td><strong><code>DX</code>/<code>GL</code> 高级技巧</strong></td>
+<td><strong>最"时代限定"的一本，优先级最低</strong></td>
+</tr>
+<tr>
+<td><strong><code>[8]</code></strong></td>
+<td><strong><code>PBRT</code>（第 3 版，2016）</strong></td>
+<td><strong>物理渲染的"教科书 + 完整实现"</strong></td>
+<td><strong>🔥 最值得读，且第 4 版（2023）在线免费（<code>pbr-book.org</code>）</strong></td>
+</tr>
+<tr>
+<td><strong><code>[9]</code></strong></td>
+<td><strong><code>Real-Time Rendering</code>（第 3 版，2008）</strong></td>
+<td><strong>实时渲染的"圣经/字典"</strong></td>
+<td><strong>🔥 最该买的一本，已出第 4 版（2018）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>如果只让我推荐"两本 + 一个网站"，我会这么配：</strong></p>
+<p><strong><code>RTR</code>（当字典，遇到概念就查） + <code>PBRT</code>（当教材，把渲染方程吃透） + <code>Shadertoy</code>（当练手场，把想法写出来）。</strong></p>
+<p><strong>其余的书，等你在 <code>RTR</code> 的参考文献里"追到"了再去读</strong> —— <strong>那时候你是"带着问题去读"，效率高十倍。</strong></p>
+<p>📌 <strong>而"追参考文献"这个动作，本身就是图形学的学习方式：</strong> <strong>一篇论文的 <code>References</code> 就是"这个问题的历史"</strong> —— <strong>顺着追三代（论文 → 它的参考文献 → 参考文献的参考文献），你就成了这个小领域的"半个专家"。</strong></p>
+<p><strong>这本书的第 18 章，其实就是"追参考文献"的示范</strong>（<strong>八篇文献 = 八个公式的出处</strong>）。</p>
+</blockquote>
+<hr>
+<h2>四、全书总回望（20 章、87 段）</h2>
+<h3>4.1 全书的"五篇"</h3>
+<p><strong>书里分五个大篇，这个结构本身就是"学习路径"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>篇</th>
+<th>章</th>
+<th>解决什么问题</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>一、基础篇</strong></td>
+<td><strong>1~4</strong></td>
+<td><strong>"<code>Shader</code> 到底是什么"</strong></td>
+<td><strong>建立"流水线"的世界观 + 补齐数学</strong></td>
+</tr>
+<tr>
+<td><strong>二、初级篇</strong></td>
+<td><strong>5~8</strong></td>
+<td><strong>"怎么写出第一个能跑的"</strong></td>
+<td><strong>光照 + 纹理 + 透明，跑通最小闭环</strong></td>
+</tr>
+<tr>
+<td><strong>三、中级篇</strong></td>
+<td><strong>9~13</strong></td>
+<td><strong>"怎么做出'像样'的画面"</strong></td>
+<td><strong>多光源/阴影、<code>Cubemap</code>/渲染纹理、动画、后处理、深度法线</strong></td>
+</tr>
+<tr>
+<td><strong>四、高级篇</strong></td>
+<td><strong>14~17</strong></td>
+<td><strong>"怎么做出'有风格'和'跑得动'的"</strong></td>
+<td><strong><code>NPR</code>、噪声、优化、表面着色器（抽象）</strong></td>
+</tr>
+<tr>
+<td><strong>五、扩展篇</strong></td>
+<td><strong>18~20</strong></td>
+<td><strong>"怎么用物理重新组织一遍"</strong></td>
+<td><strong><code>PBR</code> + 版本变更 + 往哪儿走</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>这个"五篇"的顺序不是随意的，它是一条"能力曲线"：</strong></p>
+<p><strong>"知道有流水线"（1~4）→ "能写出一个 <code>Shader</code>"（5~8）→ "能做效果"（9~13）→ "能做风格/能优化/能抽象"（14~17）→ "能用物理统一它们"（18）→ "知道自己还差什么"（19~20）。</strong></p>
+<p><strong>每一篇都在回答"上一篇留下的问题"</strong> —— <strong>这就是为什么"跳着读"会卡住</strong>（<strong>很多人在第 8 章"透明"卡住，其实是第 2 章"流水线"没吃透</strong>）。</p>
+</blockquote>
+<h3>4.2 全书"十个必背结论"（我从 87 段里挑的最硬的十条）</h3>
+<ol>
+<li><strong><code>Shader</code> 不是"程序"，是"流水线的一个阶段"</strong> —— <strong>你写的 <code>vert</code>/<code>frag</code> 只是"顶点处理"和"片元处理"这两个环节，前后还有裁剪、光栅化、混合（第 2 章）。</strong></li>
+<li><strong>顶点着色器不能"创建/销毁顶点"，片元着色器不能"决定画在哪个像素"</strong> —— <strong>前者只能"改位置"，后者只能"改颜色"</strong>（第 2 章那个"为什么不能做几何变形"的经典困惑）。</li>
+<li><strong><code>Tags</code> 里的 <code>Queue</code> 决定"什么时候画"，<code>RenderType</code> 决定"给谁用"</strong> —— <strong>透明物体必须"从远到近"画，这就是 <code>Queue = Transparent</code> 的全部意义</strong>（第 3、8 章）。</li>
+<li><strong>光照模型是 <code>BRDF</code> 的近似；<code>Phong</code> 的"高光"不守恒，<code>GGX</code> 才守恒</strong> —— <strong>这就是为什么第 6 章的 <code>Phong</code> 在第 18 章被"换掉"</strong>（第 6 章 → 第 78 段）。</li>
+<li><strong>法线贴图 = "把几何细节编码进切线空间"</strong> —— <strong>切线空间是"以法线为 <code>z</code> 轴的局部坐标系"，所以它才能"跟着模型一起转"</strong>（第 7 章）。</li>
+<li><strong>透明是一个"排序问题"，不是一个"颜色问题"</strong> —— <strong>"透明度测试"能写深度但不能半透明；"混合"能半透明但必须排序</strong>（第 8 章）。</li>
+<li><strong>渲染路径决定"你能拿到什么数据"</strong> —— <strong>前向：每个物体、每盏灯跑一次；延迟：先写 <code>G-buffer</code>，再统一算光照</strong>（第 9 章）。</li>
+<li><strong><code>Cubemap</code> 反射是"以物体中心为视角"的近似</strong> —— <strong>所以它有"穿帮"（第 10 章），也所以需要反射探针（第 83 段）。</strong></li>
+<li><strong>后处理 = "把渲染结果当纹理，再画一个全屏四边形"</strong> —— <strong><code>OnRenderImage</code> + <code>Graphics.Blit</code>，一切后处理都是这个套路</strong>（第 12 章）。</li>
+<li><strong><code>PBR</code> = "能量守恒 + 微表面 + 菲涅耳"，而且"是一整套"</strong> —— <strong><code>Standard</code> + <code>GI</code> + 探针 + 线性空间 + <code>HDR</code> + 色调映射，少一环断一节</strong>（第 18 章）。</li>
+</ol>
+<h3>4.3 全书反复出现的"四条元规律"（比结论更值钱）</h3>
+<p><strong>这四条，是我在写这 87 段时反复撞见的</strong> —— <strong>它们不属于任何一章，但能解释所有章：</strong></p>
+<p><strong>① "优化 = 预计算"。</strong><br>
+<code>lightmap</code>（第 16/18 章）、反射探针 <code>Bake</code>（第 83 段）、<code>mipmap</code>（导入时生成，第 84 段）、<strong>固定管线"导入时翻译"（第 86 段）</strong>、<code>shader</code> 变体预生成（第 16 章）—— <strong>全是"把运行时的活搬到之前"。</strong></p>
+<p><strong>② "抽象是单向的"。</strong><br>
+<strong>表面着色器 ⊂ 顶点/片元</strong>（第 17 章）—— <strong>"反过来并不成立"</strong>；<strong>而"上层每一次便利，都是下层替你写了代码"</strong>（<strong>所以引擎一升级，浮动的合同就露馅了</strong>，第 86 段 19.2）。</p>
+<p><strong>③ "魔法数字必有历史"。</strong><br>
+<strong><code>× 2</code>（<code>Unity 4</code> 的 <code>_LightColor0</code> 只有一半，第 86 段）、<code>_SpecularScale</code>（默认 <code>0</code> 是关高光，第 14 章）、<code>_BurnAmount</code> 的 <code>step(epsilon, x)</code>（第 15 章）、<code>unity_Scale.w</code>（<code>Unity 4</code> 的 CPU 预处理，第 86 段）、<code>Schlick</code> 的 <code>5</code> 次方（1994 年的拟合，第 85 段）</strong> —— <strong>每一个都对应"某个当年的补丁"。</strong></p>
+<p><strong>④ "<code>0</code> 是特殊的"。</strong><br>
+<strong>在乘法里，<code>0</code> 天然是"关闭"</strong>（<strong><code>_SpecularScale = 0</code> → 高光消失</strong>）；<br>
+<strong>在加法/<code>smoothstep</code> 里，<code>0</code> 必须用 <code>step(epsilon, x)</code> 兜底</strong>（<strong>第 14 章的高光、第 15 章的消融，两次"同病同药"</strong>）。<br>
+<strong>推论：写"可开关的效果"，先想清楚"<code>0</code> 会走哪条路径"。</strong></p>
+<p><strong>（再补三条"局部规律"，也很好用：）</strong><br>
+- <strong>"噪声只改三样：存亡 / 方向 / 强度"</strong>（第 15 章的 <code>clip</code> / 法线 / 系数）；<br>
+- <strong>"<code>π</code> 会抵消"</strong>（第 79 段，过亮/过暗 3 倍先找 <code>π</code>）；<br>
+- <strong>"混合 = 平均 → 平均必须在线性空间"</strong>（第 84 段，伽马空间混合必然接缝发黑）。</p>
+<h3>4.4 这本书"过时"了吗？（<code>2026</code> 年的诚实回答）</h3>
+<p><strong>结论：原理没过时，代码大面积过时。</strong></p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>渲染流水线 / 坐标变换 / 光照模型 / 阴影 / 后处理 / <code>PBR</code> / 优化思路</strong></td>
+<td><strong>✅ 完全有效</strong></td>
+<td><strong>这些是"图形学"，不是"<code>Unity</code> 版本特性"</strong></td>
+</tr>
+<tr>
+<td><strong>内置渲染管线的写法</strong></td>
+<td><strong>⚠️ 部分过时</strong></td>
+<td><strong><code>Unity</code> 已转向 <code>URP</code>/<code>HDRP</code>，内置管线进入维护状态</strong></td>
+</tr>
+<tr>
+<td><strong>表面着色器（<code>#pragma surface</code>）</strong></td>
+<td><strong>❌ <code>URP</code> 不支持</strong></td>
+<td><strong>第 17 章那套"30 行"在 <code>URP</code> 里写不了，要手写 <code>vert</code>/<code>frag</code> 或 <code>Shader Graph</code></strong></td>
+</tr>
+<tr>
+<td><strong>固定管线着色器</strong></td>
+<td><strong>❌ 已彻底退场</strong></td>
+<td><strong>第 19.4 说"没必要用了"，今天连"化石"都没有</strong></td>
+</tr>
+<tr>
+<td><strong><code>unity_Scale</code> / <code>_Object2World</code> / <code>_World2Object</code></strong></td>
+<td><strong>❌ 已移除/改名</strong></td>
+<td><strong>改用 <code>UnityObjectToWorldNormal</code> / <code>unity_ObjectToWorld</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>_LightColor0</code> / <code>UNITY_LIGHT_ATTENUATION</code></strong></td>
+<td><strong>⚠️ 内置管线有效，<code>URP</code> 换了一套</strong></td>
+<td><strong><code>URP</code> 是 <code>_MainLightColor</code> / <code>GetAdditionalLight</code> / <code>TransformWorldToShadowCoord</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>给"读完这本书、今天要用 <code>URP</code>"的你一张"术语对照表"（书里没有，我补上）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>这本书（内置管线）</th>
+<th><code>URP</code>（今天）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Standard</code> / <code>Standard (Specular setup)</code></strong></td>
+<td><strong><code>Universal Render Pipeline/Lit</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>ForwardBase</code> / <code>ForwardAdd</code></strong></td>
+<td><strong><code>UniversalForward</code>（一个 <code>pass</code> 处理主光 + 附加光）</strong></td>
+</tr>
+<tr>
+<td><strong><code>_LightColor0</code> / <code>_WorldSpaceLightPos0</code></strong></td>
+<td><strong><code>_MainLightColor</code> / <code>_MainLightPosition</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>UNITY_LIGHT_ATTENUATION(atten, i, worldPos)</code></strong></td>
+<td><strong><code>GetMainLight()</code> / <code>GetAdditionalLight()</code> 结构体</strong></td>
+</tr>
+<tr>
+<td><strong><code>unity_SHAr/unity_SHAg/unity_SHAb</code></strong></td>
+<td><strong><code>SampleSH()</code> / <code>unity_SHAr</code> 仍在（<code>URP</code> 保留）</strong></td>
+</tr>
+<tr>
+<td><strong><code>#pragma surface ...</code>（表面着色器）</strong></td>
+<td><strong>手写 <code>vert</code>/<code>frag</code>，或用 <code>Shader Graph</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>OnRenderImage</code> + <code>Graphics.Blit</code>（后处理）</strong></td>
+<td><strong><code>ScriptableRendererFeature</code> + <code>RenderPass</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>所以这本书的正确用法是：把"原理"当教材，把"<code>URP</code> 官方文档"当 <code>API</code> 手册。</strong> <strong>两者不冲突</strong> —— <strong>你在这里学"为什么要算 <code>Fresnel</code>"，在 <code>URP</code> 文档里查"<code>Fresnel</code> 的节点叫什么"。</strong></p>
+<h3>4.5 最后一句</h3>
+<p><strong>作者在第 20 章说"本书可以为你的 <code>Shader</code> 学习之旅打开一扇大门"</strong> —— <strong>这 87 段，就是我陪你走到门口的过程。</strong></p>
+<p><strong>接下来是"你自己读第二遍"</strong> —— <strong>第二遍会快十倍，因为你已经有世界观了：</strong> <strong>你知道"第 8 章卡住"该回第 2 章补，"第 18 章不懂"该回第 4 章补，"第 16 章没感觉"该等你真的卡过一次再回来看。</strong></p>
+<p><strong>而"世界那么大，不要让语言成为阻碍你前进的绊脚石"这句话</strong> —— <strong>放到今天更值得说一遍：</strong> <strong>工具变了（机翻/AI），但那片"森林"还在，只是门变矮了。</strong></p>
+<p><strong>全书完。</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>第 20 章只有两页（书页 368~369），没有技术内容，是"书单 + 告别"</strong> —— <strong>但它是整本书最"有人味"的一章。</strong></li>
+<li>📌 <strong>20.1 的书单可以按"三层"来记</strong>：<strong>上层（引擎，本书）→ 中间层（<code>API</code>，红宝书/蓝宝书）→ 下层（理论，<code>PBRT</code>/<code>RTR</code>）。</strong></li>
+<li>🎯 <strong>红宝书讲"规范"、蓝宝书讲"实战"</strong> —— <strong>两本都是 <code>OpenGL</code> 时代的，今天当"历史读物 + 概念参考"。</strong></li>
+<li>📌 <strong><code>Gems</code> 系列（<code>GPU Gems</code>/<code>GPU Pro</code>/<code>ShaderX</code>）不是教材，是"论文集/菜谱"</strong> —— <strong>正确姿势是"带着问题去翻"，而且"看思路别抄语法"（代码全是 <code>DX8</code>/<code>GL1.x</code> 时代的）。</strong></li>
+<li>🎯🔥 <strong><code>PBRT</code> 是"另一条路"的书，而那条路今天变成了主路</strong> —— <strong>离线/光追的物理渲染，没有近似、没有预计算，把渲染方程老老实实积出来。</strong> <strong>好消息：第 4 版（2023）在线免费（<code>pbr-book.org</code>）。</strong></li>
+<li>🎯🔥🔥 <strong><code>Real-Time Rendering</code> 是"字典"，不是"读物"</strong> —— <strong>它的价值是"每章后面挂着几十篇论文引用"，把你从"一个概念"带到"十篇原始文献"。</strong> <strong>今天已出第 4 版（2018），如果你只买一本纸书，买它。</strong></li>
+<li>📌 <strong>一个漂亮的巧合：<code>RTR</code> 第三版的作者之一是 <code>Naty Hoffman</code></strong> —— <strong>就是第 18 章参考文献 <code>[1]</code>（<code>Background: physics and math of shading</code>）的作者。</strong> <strong>"<code>SIGGRAPH</code> 课程 → 书 → 章节"是图形学知识传播的标准路径。</strong></li>
+<li>🎯🔥🔥 <strong>20.1 里最实用的建议是"<code>SIGGRAPH Course</code> 的 <code>PPT</code> 免费、最新、写给从业者"</strong> —— <strong><code>Advances in Real-Time Rendering</code>（每年一场，育碧/<code>EA</code>/<code>Epic</code>/<code>DICE</code> 轮流讲"今年 3A 画面怎么做"）+ <code>Physically Based Shading in Theory and Practice</code>（<code>PBR</code> 的理论与工程）。</strong> <strong>一份 <code>PPT</code> 一百多页，密度高于任何书的一章。</strong></li>
+<li>📌 <strong><code>Ke-Sen Huang</code> 的论文主页（<code>ke-sen.github.io</code>）至今仍在维护</strong> —— <strong>"免费拿到 <code>SIGGRAPH</code> 论文 <code>PDF</code>"最快的路径，中文图形圈"功德无量"。</strong></li>
+<li>🎯 <strong><code>Shadertoy</code> 是"这本书最好的课后练习场"</strong> —— <strong>它把 <code>Shader</code> 剥到"只剩一个片元函数"，你能看到"纯数学能画出什么"（分形/<code>SDF</code>/<code>raymarching</code>/流体/云）。</strong></li>
+<li>📌 <strong><code>Shadertoy</code> 的三个用途</strong>：<strong>学 <code>SDF</code>/<code>raymarching</code>、看噪声实战（第 15 章那套有上千个变体）、学"一个片元里怎么组织代码"。</strong> ⚠️ <strong>但它是"艺术优先"的（不管性能和维护性），别直接搬进项目。</strong></li>
+<li>🎯🔥 <strong>20.2 是全书最"软"也最"硬"的一节</strong> —— <strong>"如果你永远不阅读英文资料，那么你将错过一大片'森林'"</strong>：<strong>图形学第一手资料 <code>90%</code> 以上是英文</strong>（论文/<code>GDC</code>/<code>GPU Gems</code>/引擎文档/<code>GitHub</code>/<code>Stack Overflow</code>）。</li>
+<li>📌 <strong>中文资料的真实状况</strong>：<strong>翻译滞后 3~5 年、术语不统一、二手转述易失真</strong>（"高光反射" vs "镜面反射"能在中文教程里吵半天）。</li>
+<li>🎯🔥 <strong>"很多英文资料里用的都是基础英语"是对，而且有原因</strong>：<strong>图形学的技术英语句式极短</strong>（主语永远是"光/表面/像素/矩阵"，动词永远是"是/有/计算/采样"），<strong>你觉得难 90% 是"术语不认识"，不是"语法不懂"。</strong></li>
+<li>📌 <strong>最有效的做法：把本书里每个术语抄成"中英对照表"</strong> —— <strong>这本书本来就每个术语都给了英文，等于帮你做了一大半。</strong> <strong>而"换成英文原词，讲不清的地方立刻清楚了"</strong>（<code>specular</code> / <code>gloss</code> / <code>smoothness</code> 三个词三件事，中文一个词糊住）。</li>
+<li>🎯 <strong>机翻/AI 把这堵墙"矮了一大截"，但替代不了一件事</strong>：<strong>术语的英文原词必须记住</strong> —— <strong>因为"搜索"用的是原词</strong>（搜"高光"搜不到，搜 <code>specular highlight</code> 才搜得到）。</li>
+<li>📌 <strong>作者那句"本书可以为你的 <code>Shader</code> 学习之旅打开一扇大门"定位很准</strong>：<strong>它不是手册、不是论文集，是"地图"</strong> —— <strong>告诉你"有哪些房间、门在哪儿"。</strong> <strong>所以"读完"≠"学会了"，是"知道该学什么了"。</strong></li>
+<li>🎯 <strong>20.3 那九条文献，我按"今天还值不值得读"重排了</strong> —— <strong>最该读的两本：<code>RTR</code>（字典）+ <code>PBRT</code>（教材，免费在线）；最不该花时间的是 <code>ShaderX7</code>（时代限定最强）。</strong></li>
+<li>📌 <strong>"追参考文献"本身就是图形学的学习方式</strong>：<strong>一篇论文的 <code>References</code> 就是"这个问题的历史"，追三代你就成了小半个专家</strong> —— <strong>第 18 章那八篇文献就是这个动作的示范。</strong></li>
+<li>🎯 <strong>全书的"五篇"是一条能力曲线</strong>：<strong>知道有流水线（1~4）→ 能写出一个 <code>Shader</code>（5~8）→ 能做效果（9~13）→ 能做风格/优化/抽象（14~17）→ 能用物理统一（18）→ 知道还差什么（19~20）。</strong> <strong>所以"跳着读"一定会卡</strong>（第 8 章卡住，往往是第 2 章没吃透）。</li>
+<li>🎯🔥 <strong>全书"十个必背结论"已写进笔记</strong>（<code>Shader</code> 是流水线阶段 / 顶点片元各自的边界 / <code>Queue</code> 与 <code>RenderType</code> / <code>Phong</code> 不守恒而 <code>GGX</code> 守恒 / 切线空间 / 透明是排序问题 / 渲染路径决定数据 / <code>Cubemap</code> 是中心视角近似 / 后处理是全屏四边形 / <code>PBR</code> 是一整套）。</li>
+<li>🎯🔥 <strong>四条"元规律"比结论更值钱</strong>：<strong>① 优化 = 预计算；② 抽象是单向的（上层便利 = 下层替你写代码）；③ 魔法数字必有历史；④ <code>0</code> 是特殊的（乘法里是关闭，加法里要 <code>step(epsilon, x)</code> 兜底）。</strong></li>
+<li>📌 <strong>三条"局部规律"也收进笔记</strong>：<strong>"噪声只改存亡/方向/强度"、"<code>π</code> 会抵消"、"混合 = 平均 → 必须线性"。</strong></li>
+<li>🎯 <strong>"这本书过时了吗？"—— 原理没过时，代码大面积过时</strong>：<strong>流水线/光照/阴影/后处理/<code>PBR</code>/优化 ✅；表面着色器、固定管线、<code>unity_Scale</code>、<code>_Object2World</code> ❌；<code>_LightColor0</code> 那套 ⚠️（<code>URP</code> 换了一套）。</strong></li>
+<li>📌 <strong>一张"内置管线 → <code>URP</code>"术语对照表已写进笔记</strong>（<code>Standard</code>→<code>Lit</code>、<code>ForwardBase/Add</code>→<code>UniversalForward</code>、<code>_LightColor0</code>→<code>_MainLightColor</code>、<code>UNITY_LIGHT_ATTENUATION</code>→<code>GetMainLight/GetAdditionalLight</code>、表面着色器→手写 <code>vert/frag</code> 或 <code>Shader Graph</code>、<code>OnRenderImage</code>→<code>ScriptableRendererFeature</code>）。</li>
+<li>🎯 <strong>正确用法：把"原理"当教材，把"<code>URP</code> 文档"当 <code>API</code> 手册</strong> —— <strong>两者不冲突："为什么要算 <code>Fresnel</code>"在这里学，"<code>Fresnel</code> 节点叫什么"去文档查。</strong></li>
+<li>🎯🔥 <strong>最后一句</strong>：<strong>"第二遍会快十倍，因为你已经有世界观了"</strong> —— <strong>第 8 章卡住就回第 2 章，第 18 章不懂就回第 4 章，第 16 章没感觉就等你真的卡过一次再回来看。</strong></li>
+<li><strong>全书完（20 章 / 87 段 / 27,600+ 行）。下一句"继续"如果还有，那就是"第二遍"或"换一本书"了。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_86.html" rel="noopener noreferrer">上一篇：Unity 5 的光照、插值寄存器与固定管线变化</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-17497687.html">‹ <!-- -->计算机系统结构复习笔记（五）</a><a href="posts-draft_unity_shader_86.html">Unity Shader 入门精要 · 86｜Unity 5 的光照、插值寄存器与固定管线变化<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,324 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 09｜矩阵运算与特殊矩阵 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_09"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 09｜矩阵运算与特殊矩阵</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 9 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<p>这一节的开头，作者引了一句电影台词，我觉得非常妙：</p>
+<blockquote>
+<p><strong>不幸的是，没有人能告诉你母体（matrix）究竟是什么。你需要自己去发现它。</strong><br>
+——电影《黑客帝国》（英文名：The Matrix）</p>
+</blockquote>
+<p>作者解释了这个梗：</p>
+<blockquote>
+<p>矩阵，英文名是 matrix。如果你用翻译软件去查 matrix 这个单词的翻译，就会发现它还有一个意思就是<strong>母体</strong>。事实上，很多人都不知道，那部具有跨时代意义的电影《黑客帝国》的英文名就是 <strong>The Matrix</strong>。在电影《黑客帝国》中，母体是一个庞大的虚拟系统，它看似虚无缥缈，但又连接万物。这一点和矩阵有异曲同工之妙。</p>
+</blockquote>
+<p><strong>矩阵为什么这么重要？</strong></p>
+<blockquote>
+<p>没有人敢否认矩阵在三维数学中的重要性，事实上<strong>矩阵在整个线性代数的世界中都扮演了举足轻重的角色</strong>。在三维数学中，<strong>我们通常会使用矩阵来进行变换。一个矩阵可以把一个矢量从一个坐标空间转换到另一个坐标空间</strong>。</p>
+</blockquote>
+<p>而且这不是新东西——第 2 章讲渲染流水线时就已经见过了：</p>
+<blockquote>
+<p>在第 2 章渲染流水线中，我们就看到了很多坐标变换，例如在顶点着色器中我们需要把顶点坐标从模型空间变换到齐次裁剪坐标系中。</p>
+</blockquote>
+<p>作者的收尾很有意思：</p>
+<blockquote>
+<p>那么，现在我们再来看一下，这些放在一个小括号里的数字<strong>怎么就这么重要呢？为什么数学家们都喜欢用这个小东西来搞出这么多名堂呢？</strong></p>
+</blockquote>
+<hr>
+<h2>4.4.1 矩阵的定义</h2>
+<blockquote>
+<p>相信很多读者都见过矩阵的真容，例如像下面这个样子：</p>
+</blockquote>
+<pre><code>[ 1    0.5   3    2  ]
+[ 2.3  5    √3   10  ]
+[ 4    8    11    5  ]
+</code></pre>
+<blockquote>
+<p>从它的外观看上来，<strong>就是一个长方形的网格，每个格子里放了一个数字</strong>。的确，<strong>矩阵就是这么简单：它是由 m×n 个标量组成的长方形数组</strong>。在上面的式子中，我们是用<strong>方括号</strong>来围住矩阵中的数字，而<strong>一些其他的资料中可能会使用圆括号或花括号来表示，这都是等价的</strong>。</p>
+</blockquote>
+<p>几个术语：</p>
+<ul>
+<li><strong>行（row）</strong>、<strong>列（column）</strong>：形如 3×4 的矩阵，它有<strong>三行四列</strong>；</li>
+<li>一般式里，<code>mij</code> 表示这个元素在矩阵 M 的<strong>第 i 行、第 j 列</strong>。</li>
+</ul>
+<p>作者的评语我很喜欢：</p>
+<blockquote>
+<p>这样看来矩阵也没什么神秘的嘛。但是，<strong>越简单的东西往往越厉害，这也是数学的魅力所在。</strong></p>
+</blockquote>
+<hr>
+<h2>4.4.2 和矢量联系起来</h2>
+<blockquote>
+<p>前面说到，<strong>矢量其实就是一个数组，而矩阵也是一个数组</strong>。既然都是数组，那就是一家人了！我们很容易想到，我们可以<strong>用矩阵来表示矢量</strong>。</p>
+</blockquote>
+<p>具体来说：</p>
+<blockquote>
+<p>实际上，矢量可以看成是 <strong>n×1 的列矩阵（column matrix）</strong> 或 <strong>1×n 的行矩阵（row matrix）</strong>，其中 n 对应了矢量的维度。</p>
+</blockquote>
+<p>例如矢量 <strong>v</strong>=(3,8,6) 可以写成<strong>行矩阵</strong>：</p>
+<pre><code>[ 3  8  6 ]
+</code></pre>
+<p>或<strong>列矩阵</strong>：</p>
+<pre><code>[ 3 ]
+[ 8 ]
+[ 6 ]
+</code></pre>
+<p><strong>为什么要把两者联系在一起？</strong></p>
+<blockquote>
+<p>这是为了<strong>可以让矢量像一个矩阵一样一起参与矩阵运算</strong>。这在<strong>空间变换中将非常有用</strong>。</p>
+</blockquote>
+<p><strong>行矩阵还是列矩阵，有区别吗？</strong></p>
+<blockquote>
+<p>到现在，使用行矩阵还是列矩阵来表示矢量看起来是没什么分别的。的确，我们可以根据自己的喜好来选择表示方法，但是，<strong>如果要和矩阵一起参与乘法运算时，这种选择会影响我们的书写顺序和结果。这正是我们下面要讲到的。</strong></p>
+</blockquote>
+<hr>
+<h2>4.4.3 矩阵运算</h2>
+<blockquote>
+<p>矩阵这个家伙看起来比矢量要庞大很多，那么它的运算是不是很复杂呢？<strong>答案是肯定的。</strong> 但是，幸运的是<strong>在写 Shader 的过程中，我们只需要和很简单的一部分运算打交道</strong>。</p>
+</blockquote>
+<p>（这句话可以让你松一口气——本节后面那些看起来很吓人的性质，真正在 Shader 里用到的只有一小撮。）</p>
+<h3>1. 矩阵和标量的乘法</h3>
+<blockquote>
+<p>和矢量类似，矩阵也可以和标量相乘，它的结果<strong>仍然是一个相同维度的矩阵</strong>。它们之间的乘法非常简单，就是<strong>矩阵的每个元素和该标量相乘</strong>。</p>
+</blockquote>
+<pre><code>kM = Mk = [ k·m11  k·m12  k·m13 ]
+          [ k·m21  k·m22  k·m23 ]
+          [ k·m31  k·m32  k·m33 ]
+</code></pre>
+<h3>2. 矩阵和矩阵的乘法（重点）</h3>
+<blockquote>
+<p>两个矩阵的乘法也很简单，<strong>它们的结果会是一个新的矩阵，并且这个矩阵的维度和两个原矩阵的维度都有关系</strong>。<br>
+一个 <strong>r×n</strong> 的矩阵 <strong>A</strong> 和一个 <strong>n×c</strong> 的矩阵 <strong>B</strong> 相乘，它们的结果 <strong>AB</strong> 将会是一个 <strong>r×c</strong> 大小的矩阵。</p>
+</blockquote>
+<p>⚠️ <strong>铁律</strong>：</p>
+<blockquote>
+<p>请读者注意它们的行列关系，<strong>第一个矩阵的列数必须和第二个矩阵的行数相同</strong>。<br>
+例如，如果矩阵 A 的维度是 3×4、矩阵 B 的维度是 3×6，那么 <strong>AB 的维度就是 4×6</strong>。</p>
+</blockquote>
+<p><strong>如果维度对不上呢？</strong></p>
+<blockquote>
+<p>那么很抱歉，<strong>这两个矩阵就不能相乘，因为它们之间的乘法是没有被定义的</strong>（当然，读者完全可以自己定义一种新的乘法，但是数学家们会不会买账就不一定了）。</p>
+</blockquote>
+<p><strong>怎么算？（一句话记住）</strong></p>
+<blockquote>
+<p><strong>C 中的每一个元素 cij 等于 A 的第 i 行所对应的矢量和 B 的第 j 列所对应的矢量进行矢量点积的结果。</strong></p>
+</blockquote>
+<p>公式：</p>
+<pre><code>cij = ai1b1j + ai2b2j + ... + ainbnj = Σ(k=1..n) aikbkj
+</code></pre>
+<p>作者给了个更直观的说法：</p>
+<blockquote>
+<p>我们可以用一个更简单的方式来解释：<strong>对于每个元素 cij，我们找到 A 中的第 i 行和 B 中的第 j 列，然后把它们的对应元素相乘后再加起来，这个和就是 cij。</strong></p>
+</blockquote>
+<p>比如算 <code>c23</code>：找到 A 的<strong>第 2 行</strong>、B 的<strong>第 3 列</strong>，点积：</p>
+<pre><code>c23 = a21b13 + a22b23
+</code></pre>
+<p>📌 一个实践提示：</p>
+<blockquote>
+<p><strong>在 Shader 的计算中，我们更多的是使用 4×4 矩阵来运算的。</strong></p>
+</blockquote>
+<h3>矩阵乘法的两条性质</h3>
+<blockquote>
+<p><strong>性质一：矩阵乘法并不满足交换律。</strong> 也就是说，通常情况下：<br>
+<strong>AB ≠ BA</strong></p>
+<p><strong>性质二：矩阵乘法满足结合律。</strong> 也就是说：<br>
+<strong>(AB)C = A(BC)</strong></p>
+<p>矩阵乘法的结合律可以扩展到更多矩阵的相乘。例如，<br>
+<strong>ABCDE = ((A(BC))D)E = (AB)(CD)E</strong></p>
+</blockquote>
+<p>⚠️ <strong>AB ≠ BA 这条，是初学者最容易付出代价的地方</strong>。你以为"先缩放后旋转"和"先旋转后缩放"一样？不一样，而且差别很大。（下一段讲变换时会具体看到。）</p>
+<hr>
+<h2>4.4.4 特殊的矩阵</h2>
+<blockquote>
+<p>有一些特殊的矩阵类型在 Shader 中经常见到。<strong>这些特殊的矩阵往往具有一些重要的性质。</strong></p>
+</blockquote>
+<h3>1. 方块矩阵</h3>
+<blockquote>
+<p><strong>方块矩阵（square matrix），简称方阵</strong>，是指那些<strong>行和列数目相等</strong>的矩阵。<strong>在三维渲染里，最常使用的就是 3×3 和 4×4 的方阵。</strong></p>
+</blockquote>
+<p>为什么单独拿出来讲？</p>
+<blockquote>
+<p>是因为<strong>矩阵的一些运算和性质是只有方阵才具有的</strong>。例如，<strong>对角元素（diagonal elements）</strong>。</p>
+<p>方阵的对角元素指的是<strong>行号和列号相等</strong>的元素，例如 m11、m22、m33 等。如果<strong>把方阵看成一个正方形的话，这些元素排列在正方形的对角线上，这也是它们名字的由来</strong>。</p>
+<p>如果一个矩阵<strong>除了对角元素外的所有元素都为 0</strong>，那么这个矩阵就叫做<strong>对角矩阵（diagonal matrix）</strong>。例如：</p>
+</blockquote>
+<pre><code>[ 3   0   0   0 ]
+[ 0  -2   0   0 ]
+[ 0   0   1   0 ]
+[ 0   0   0   7 ]
+</code></pre>
+<h3>2. 单位矩阵</h3>
+<blockquote>
+<p>一个特殊的对角矩阵是<strong>单位矩阵（identity matrix）</strong>，用 <strong>In</strong> 来表示。一个 3×3 的单位矩阵如下：</p>
+</blockquote>
+<pre><code>I3 = [ 1  0  0 ]
+     [ 0  1  0 ]
+     [ 0  0  1 ]
+</code></pre>
+<p><strong>为什么要给它单独起个名字？</strong></p>
+<blockquote>
+<p>这是因为，<strong>任何矩阵和它相乘的结果还是原来的矩阵</strong>。也就是说：<br>
+<strong>MI = IM = M</strong></p>
+<p><strong>这就跟标量中的数字 1 一样！</strong></p>
+</blockquote>
+<p>（所以以后看到"单位矩阵"，脑子里换成"矩阵世界的 1"就行。）</p>
+<h3>3. 转置矩阵</h3>
+<blockquote>
+<p><strong>转置矩阵（transposed matrix）</strong> 实际是对原矩阵的一种运算，即<strong>转置运算</strong>。<br>
+给定一个 r×c 的矩阵 M，它的转置可以表示成 <strong>Mᵀ</strong>，这是一个 <strong>c×r</strong> 的矩阵。</p>
+<p>转置矩阵的计算非常简单，我们<strong>只需要把原矩阵翻转一下即可</strong>。也就是说，<strong>原矩阵的第 i 行变成了第 i 列，而第 j 列变成了第 j 行</strong>。</p>
+</blockquote>
+<p>公式：<code>Mᵀij = Mji</code></p>
+<p>举例：</p>
+<pre><code>[ 6  2  10  3 ]ᵀ   [ 6   7 ]
+[ 7  5   4  9 ]  = [ 2   5 ]
+                   [ 10  4 ]
+                   [ 3   9 ]
+</code></pre>
+<p><strong>对行/列矩阵来说，转置就是用来互换两者的</strong>：</p>
+<pre><code>[ x  y  z ]ᵀ = [ x ]
+               [ y ]
+               [ z ]
+</code></pre>
+<p>两条性质：</p>
+<blockquote>
+<p><strong>性质一：矩阵转置的转置等于原矩阵。</strong><br>
+我们<strong>把一个矩阵翻转一下后再翻转一下，等于没有对矩阵做任何操作</strong>。<br>
+<strong>(Mᵀ)ᵀ = M</strong></p>
+<p><strong>性质二：矩阵串接的转置，等于反向串接各个矩阵的转置。</strong><br>
+<strong>(AB)ᵀ = BᵀAᵀ</strong>（可扩展到更多矩阵）</p>
+</blockquote>
+<h3>4. 逆矩阵（本书最难的一节）</h3>
+<blockquote>
+<p><strong>逆矩阵（inverse matrix）大概是本书讲到的关于矩阵最复杂的一种操作了。</strong></p>
+<p><strong>不是所有的矩阵都有逆矩阵</strong>，第一个前提就是，<strong>该矩阵必须是一个方阵</strong>。</p>
+<p>给定一个方阵 M，它的逆矩阵用 <strong>M⁻¹</strong> 来表示。<strong>逆矩阵最重要的性质就是，如果我们把 M 和 M⁻¹ 相乘，那么它们的结果将会是一个单位矩阵</strong>。</p>
+<p><strong>MM⁻¹ = M⁻¹M = I</strong></p>
+</blockquote>
+<p><strong>哪些矩阵没有逆矩阵？</strong></p>
+<blockquote>
+<p>前面说了，<strong>并非所有的方阵都有对应的逆矩阵</strong>。一个明显的例子就是<strong>一个所有元素都为 0 的矩阵</strong>，很显然，<strong>任何矩阵和它相乘都会得到一个零矩阵</strong>，即所有的元素仍然都是 0。</p>
+</blockquote>
+<p>术语：</p>
+<blockquote>
+<p>如果一个矩阵有对应的逆矩阵，我们就说这个矩阵是<strong>可逆的（invertible）</strong> 或者说是<strong>非奇异的（nonsingular）</strong>；<br>
+相反，<strong>如果一个矩阵没有对应的逆矩阵，我们就说它是不可逆的（noninvertible）</strong> 或者说是<strong>奇异的（singular）</strong>。</p>
+</blockquote>
+<p><strong>怎么判断可逆？</strong></p>
+<blockquote>
+<p>简单来说，<strong>如果一个矩阵的行列式（determinant）不为 0，那么它就是可逆的</strong>。</p>
+<p>关于矩阵的行列式是什么以及如何求解一个矩阵的逆矩阵，可以参考本章的扩展阅读部分。由于这部分内容涉及较多计算和其他定义，本书不再赘述。<br>
+<strong>在写 Shader 的过程中，这些矩阵通常可以通过调用第三方库（如 C++ 数学库 Eigen）来直接求得，不需要开发者手动计算。在 Unity 中，重要变换矩阵的逆矩阵 Unity 也提供了相应的变量供我们使用。</strong></p>
+</blockquote>
+<p><strong>四条性质</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>性质</th>
+<th>公式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逆矩阵的逆矩阵是原矩阵本身</td>
+<td><strong>(M⁻¹)⁻¹ = M</strong></td>
+</tr>
+<tr>
+<td>单位矩阵的逆矩阵是它本身</td>
+<td><strong>I⁻¹ = I</strong></td>
+</tr>
+<tr>
+<td>转置矩阵的逆矩阵是逆矩阵的转置</td>
+<td><strong>(Mᵀ)⁻¹ = (M⁻¹)ᵀ</strong></td>
+</tr>
+<tr>
+<td>串接相乘后的逆矩阵 = 反向串接各矩阵的逆</td>
+<td><strong>(AB)⁻¹ = B⁻¹A⁻¹</strong>，可扩展为 <strong>(ABCD)⁻¹ = D⁻¹C⁻¹B⁻¹A⁻¹</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🔥 <strong>逆矩阵的几何意义（这条最重要）</strong>：</p>
+<blockquote>
+<p><strong>我们知道一个矩阵可以表示一个变换（详见 4.5 节），而逆矩阵允许我们还原这个变换，或者说是计算这个变换的反向变换。</strong><br>
+因此，如果我们使用变换矩阵 M 对矢量 v 进行了一次变换，<strong>然后再使用它的逆矩阵 M⁻¹ 进行另一次变换，那么我们会得到原来的矢量</strong>。</p>
+</blockquote>
+<pre><code>M⁻¹(Mv) = (M⁻¹M)v = Iv = v
+</code></pre>
+<p>（这里顺便用上了前面说的结合律——你看，性质不是白背的。）</p>
+<h3>5. 正交矩阵（后面 Chapter 4.7 法线变换的伏笔）</h3>
+<blockquote>
+<p>另一个特殊的方阵是<strong>正交矩阵（orthogonal matrix）</strong>。<strong>正交是矩阵的一种属性</strong>。<br>
+如果一个方阵 M 和它的转置矩阵的乘积是单位矩阵的话，我们就说这个矩阵是<strong>正交的（orthogonal）</strong>。反过来也是成立的。</p>
+</blockquote>
+<pre><code>MMᵀ = MᵀM = I
+</code></pre>
+<p><strong>注意到这个公式和逆矩阵的公式很像了吗？</strong></p>
+<blockquote>
+<p>读者可能已经看出来，<strong>上式和我们上一节讲到的逆矩阵时遇到的公式很像</strong>。把这两个公式结合起来，我们就可以得到一个重要的性质：<br>
+<strong>即如果一个矩阵是正交的，那么它的转置矩阵和逆矩阵是一样的。</strong></p>
+</blockquote>
+<pre><code>Mᵀ = M⁻¹
+</code></pre>
+<p>🔥 <strong>这个式子为什么"非常有用"？</strong></p>
+<blockquote>
+<p>因为<strong>在三维变换中我们经常需要使用逆矩阵来求解反向的变换。而逆矩阵的求解往往计算量很大，但转置矩阵却非常容易求解：我们只需要把矩阵翻转一下就可以了。</strong></p>
+</blockquote>
+<p><strong>那怎么提前判断一个矩阵是不是正交呢？</strong></p>
+<blockquote>
+<p>读者可能会说，判断 MMᵀ = I 是否成立就可以了嘛！但是，<strong>求解这样一个表达式无疑是需要一定计算量的</strong>，这些计算量可能和直接求解逆矩阵无异。而且，<strong>如果我们判断出来这不是一个正交矩阵，那么这些花在验证是否是正交矩阵上的计算就浪费了</strong>。<br>
+因此，<strong>我们更想不需要计算，而仅仅根据一个矩阵的构造过程来判断这个矩阵是否是正交矩阵</strong>。为此，我们需要来了解正交矩阵的几何意义。</p>
+</blockquote>
+<p><strong>从构造上看（以 3×3 为例）</strong>：把 <code>MᵀM</code> 展开后，会得到 9 个等式：</p>
+<pre><code>c1·c1 = 1，c1·c2 = 0，c1·c3 = 0
+c2·c1 = 0，c2·c2 = 1，c2·c3 = 0
+c3·c1 = 0，c3·c2 = 0，c3·c3 = 1
+</code></pre>
+<p>由此得出两个结论：</p>
+<blockquote>
+<ul>
+<li><strong>矩阵的每一行，即 c1、c2 和 c3 是单位矢量</strong>，因为<strong>只有这样它们与自己的点积才能是 1</strong>；</li>
+<li><strong>矩阵的每一行，即 c1、c2 和 c3 之间互相垂直</strong>，因为<strong>只有这样它们之间的点积才能是 0</strong>。</li>
+<li><strong>上述两条结论对矩阵的每一列同样适用</strong>，因为如果 M 是正交矩阵的话，<strong>Mᵀ 也会是正交矩阵</strong>。</li>
+</ul>
+</blockquote>
+<p><strong>结论</strong>：</p>
+<blockquote>
+<p>也就是说，<strong>如果一个矩阵满足上面的条件，那么它就是一个正交矩阵</strong>。读者可以注意到，<strong>一组标准正交基（定义详见 4.2.2 节）可以精确地满足上述条件</strong>。<br>
+<strong>因此，如果我们用一组标准正交基来构建用于空间变换的矩阵，那么这个矩阵就是一个正交矩阵</strong>（例如只有旋转变换的情况）。</p>
+</blockquote>
+<p><strong>作者还预判了一个问题（这个解释很清晰）：</strong></p>
+<blockquote>
+<p>读者：我被标准正交、正交这些概念搞混了，可以再说明一下是什么意思吗？<br>
+我们：读者应该已经知道，<strong>一个坐标空间需要指定一组基矢量，也就是我们理解的坐标轴</strong>。<br>
+但是<strong>如果这些基矢量之间是互相垂直的，那么我们就把它称为一组正交基（orthogonal basis）</strong>。但是，<strong>它们的长度并不要求一定是 1</strong>。<br>
+<strong>如果它们的长度确实是 1 的话，我们就说它们是一组标准正交基（orthonormal basis）</strong>。<br>
+因此，<strong>一个正交矩阵的行和列之间分别构成了一组标准正交基</strong>。但是，<strong>如果我们使用一组正交基来构建一个矩阵的话，这个矩阵可能就不是一个正交矩阵，因为这些基矢量的长度可能不为 1，也就是说它们不是标准正交基。</strong></p>
+</blockquote>
+<p>👉 用大白话说：<strong>"正交"只看角度（垂直），"标准正交"还要求长度是 1。正交矩阵 = 行列都恰好是标准正交基的矩阵。纯旋转矩阵就是正交矩阵，所以它的逆 = 转置，省掉一大堆计算。</strong></p>
+<hr>
+<h2>4.4.5 行矩阵还是列矩阵？</h2>
+<blockquote>
+<p>我们已经了解了足够的数学概念，但在学习矩阵的几何意义之前，我们有必要说明一下行矩阵和列矩阵的问题。</p>
+<p>在前面的章节中我们讲到，可以把一个矢量转换成行矩阵或是列矩阵。<strong>它们本身是没有区别的，但是，当我们需要把它和另一个矩阵相乘时，就会出现一些差异。</strong></p>
+</blockquote>
+<p>假设矢量 <strong>v</strong>=(x,y,z)，写成行矩阵 <code>v = (x y z)</code> 或列矩阵 <code>v = (x y z)ᵀ</code>（这里使用转置符号来避免列矩阵在行文里显得太高）。</p>
+<p><strong>和行矩阵相乘</strong>（行矩阵必须放在 M 的<strong>左边</strong>）：</p>
+<pre><code>vM = [ x·m11 + y·m21 + z·m31   x·m12 + y·m22 + z·m32   x·m13 + y·m23 + z·m33 ]
+</code></pre>
+<p><strong>和列矩阵相乘</strong>：</p>
+<pre><code>Mv = [ x·m11 + y·m12 + z·m13 ]
+     [ x·m21 + y·m22 + z·m23 ]
+     [ x·m31 + y·m32 + z·m33 ]
+</code></pre>
+<p>作者的提醒：</p>
+<blockquote>
+<p><strong>读者认真比对就会发现，结果矩阵除了行列矩阵的区别外，里面的元素也是不一样的。</strong><br>
+这就意味着，<strong>在和矩阵相乘时选择行矩阵还是列矩阵来表示矢量是非常重要的，因为这决定了矩阵乘法的书写次序和结果值。</strong></p>
+</blockquote>
+<p>📌 实践层面补一句（书里后面的章节会默认这个约定）：<strong>Unity 里通常用列矩阵 + 右乘</strong>，也就是你以后写 Shader 时看到的 <code>mul(M, v)</code> 这种写法。<strong>所以看到"先缩放再旋转"这种顺序时，矩阵的连乘方向是"从右往左"读的</strong>——这个约定不搞清楚，后面所有变换代码都会看反。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>矩阵 = m×n 个标量组成的长方形数组</strong>；它在三维数学里的核心用途是：<strong>一个矩阵可以把矢量从一个坐标空间变换到另一个坐标空间</strong>。</li>
+<li><strong>矢量可以看成 n×1 列矩阵或 1×n 行矩阵</strong>；选哪种<strong>决定了乘法顺序和结果</strong>（Unity 用列矩阵、右乘）。</li>
+<li><strong>矩阵相乘</strong>：r×n 乘 n×c → r×c，<strong>第一个的列数必须等于第二个的行数</strong>；元素 cij = <strong>A 的第 i 行和 B 的第 j 列的点积</strong>。</li>
+<li><strong>AB ≠ BA（不满足交换律）</strong>，但 <strong>(AB)C = A(BC)</strong>（满足结合律）——顺序不能随便换。</li>
+<li><strong>几个特殊矩阵</strong>：方阵/对角矩阵、<strong>单位矩阵（矩阵里的 1）</strong>、<strong>转置（翻转，行变列）</strong>、<strong>逆矩阵（撤销变换）</strong>、<strong>正交矩阵（转置 = 逆，纯旋转矩阵就属于这类，省计算）</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_08.html" rel="noopener noreferrer">上一篇：点、矢量、点积与叉积</a>　·　<a href="posts-draft_unity_shader_10.html" rel="noopener noreferrer">下一篇：用矩阵描述平移、旋转和缩放</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_10.html">‹ <!-- -->Unity Shader 入门精要 · 10｜用矩阵描述平移、旋转和缩放</a><a href="posts-draft_unity_shader_08.html">Unity Shader 入门精要 · 08｜点、矢量、点积与叉积<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,276 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 48｜搭建屏幕后处理的脚本框架 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_48"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 48｜搭建屏幕后处理的脚本框架</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 48 段 · 原书第 12 章《屏幕后处理效果》</p>
+<h2>第 11 章到此结束（第四次没有本章小结）</h2>
+<p>📌 <strong>记录事实</strong>：<strong>第 11 章到 11.3.3 的"注意事项"就结束了，没有"11.4 本章小结"。</strong> 翻过 p241 之后是一张<strong>空白页</strong>，再往后直接是<strong>「第 4 篇 高级篇」</strong>的篇章扉页。</p>
+<p>⚠️ <strong>这已经是第四次"没有章节小结"了</strong>（<strong>第 8、9、10、11 章连续</strong>）。<strong>规律非常稳定</strong>：<strong>从中级篇开始，作者彻底把"总结"交给了读者。</strong> <strong>所以后面我也会继续在章末自己做"回望"。</strong></p>
+<h2>第 11 章回望：一整章其实只讲了一个字——"动"</h2>
+<p>🔥 <strong>第 11 章看起来讲了三样东西（时间变量、纹理动画、顶点动画），但它其实只有一个核心</strong>：</p>
+<blockquote>
+<p><strong>"让一个静态的东西，跟着时间变化。"</strong></p>
+</blockquote>
+<p>我把它整理成一张"三层递进"的表：</p>
+<table>
+<thead>
+<tr>
+<th>层次</th>
+<th>动什么</th>
+<th>代表</th>
+<th>成本</th>
+<th>局限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第一层：动 UV</strong></td>
+<td><strong>图案在走/在跳</strong></td>
+<td><strong>序列帧、滚动背景</strong></td>
+<td><strong>几乎为零</strong></td>
+<td><strong>永远是"平的"</strong></td>
+</tr>
+<tr>
+<td><strong>第二层：动顶点</strong></td>
+<td><strong>形状在变</strong></td>
+<td><strong>河流、广告牌</strong></td>
+<td><strong>每个顶点都要算</strong></td>
+<td><strong>碰撞体不跟着动</strong></td>
+</tr>
+<tr>
+<td><strong>第三层：动"数据来源"</strong></td>
+<td><strong>整张图都在变</strong></td>
+<td><strong>（下一章的屏幕后处理）</strong></td>
+<td><strong>全屏像素</strong></td>
+<td><strong>只能"事后修"</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>而这三层，靠的都是同一个变量：<code>_Time</code>。</strong> <strong>一个 <code>_Time.y</code>，就把"静止的世界"变成了"活的世界"。</strong></p>
+<p>🎯 <strong>这一章我个人觉得最值钱的三个"认知升级"</strong>：</p>
+<blockquote>
+<p><strong>① "不动物体、动 UV"</strong> —— <strong>滚动和序列帧的本质</strong>，也是最省钱的动画。<br>
+<strong>② "<code>sin(时间)</code> 是抖动，<code>sin(时间+位置)</code> 才是波"</strong> —— <strong>加了"位置"，才有"空间相位差"，才是行波。</strong><br>
+<strong>③ "顶点动画 ≠ 只改主 Pass"</strong> —— <strong>阴影、碰撞、批处理，三处都得跟着改</strong>（<strong><code>DisableBatching</code>、自定义 <code>ShadowCaster</code>、顶点色烘数据</strong>）。</p>
+</blockquote>
+<h2>第 4 篇 高级篇：扉页说了什么</h2>
+<blockquote>
+<p>（第 4 篇扉页）<strong>高级篇涵盖了一些 Shader 的高级用法，例如，如何实现屏幕特效、利用法线和深度缓冲，以及非真实感渲染等，同时，我们还会介绍一些针对移动平台的优化技巧。</strong></p>
+<p><strong>第 12 章 屏幕后处理效果</strong>：这一章将介绍如何在 Unity 中实现一个基本的屏幕后处理脚本系统，并给出一些基本的屏幕特效的实现原理，如<strong>高斯模糊、边缘检测</strong>等。<br>
+<strong>第 13 章 使用深度和法线纹理</strong>：本章将介绍如何在 Unity 中获取这些特殊的纹理来实现屏幕特效。<br>
+<strong>第 14 章 非真实感渲染</strong>：这一章将会给出常见的非真实感渲染的算法，如<strong>卡通渲染、素描风格的渲染</strong>等。<br>
+<strong>第 15 章 使用噪声</strong>：很多时候<strong>噪声是我们实现特效的"救星"</strong>。本章给出了噪声在游戏渲染中的一些应用。<br>
+<strong>第 16 章 Unity 中的渲染优化技术</strong>：优化往往是游戏渲染中的重点。这一章介绍了 <strong>Unity 中针对移动平台常见的优化技巧</strong>。</p>
+</blockquote>
+<p>🔥 <strong>"噪声是救星"这句话，是第 15 章最好的预告，也是全书很妙的一句比喻</strong>：</p>
+<blockquote>
+<p><strong>因为"数学算出来的东西"太规整</strong> —— <strong><code>sin</code> 波一眼就是"数学"</strong>，<strong>格子就是"格子"</strong>。<br>
+<strong>加点噪声，它立刻"脏"了、"活"了、"像真的"了</strong> —— <strong>火焰、云、石头表面、水面、布料褶皱、地形起伏，全都靠它。</strong><br>
+📌 <strong>所以"噪声"不是"一个特效"，是"一种让程序化效果变得自然的手段"。</strong></p>
+</blockquote>
+<hr>
+<h2>12.1 建立一个基本的屏幕后处理脚本系统</h2>
+<blockquote>
+<p><strong>屏幕后处理效果（screen post-processing effects）是游戏中实现屏幕特效的常见方法。</strong><br>
+在本章中，我们将学习如何在 Unity 中利用渲染纹理来实现各种常见的屏幕后处理效果。<strong>在 12.1 节中，我们首先会解释在 Unity 中实现屏幕后处理效果的原理，并建立一个基本的屏幕后处理脚本系统。</strong><br>
+<strong>随后在 12.2 节中，我们会使用这个系统实现一个简单的调整画面亮度、饱和度和对比度的屏幕特效。</strong><br>
+<strong>在 12.3 节中，我们会接触到图像滤波的概念，并利用 Sobel 算子在屏幕空间中对图像进行边缘检测，实现描边效果。</strong><br>
+<strong>在此基础上，12.4 节将会介绍如何实现一个高斯模糊的屏幕特效。</strong><br>
+<strong>在 12.5 和 12.6 节中，我们会分别介绍如何实现 Bloom 和运动模糊效果。</strong></p>
+</blockquote>
+<p>📌 <strong>这六节其实是一条"从简单到复杂"的学习曲线，我先把地图画出来</strong>：</p>
+<blockquote>
+<p><strong>12.1 建框架</strong> → <strong>12.2 最简单的调色（亮度/饱和/对比）</strong> → <strong>12.3 边缘检测（Sobel，第一次"看邻居像素"）</strong> → <strong>12.4 高斯模糊（卷积的经典）</strong> → <strong>12.5 Bloom（模糊 + 相加，光的溢出）</strong> → <strong>12.6 运动模糊（把多帧混在一起）</strong>。<br>
+🎯 <strong>看出规律了吗？</strong> <strong>"后面的效果 = 前面的技术 + 一点点新花样"</strong>。<strong>学会 12.1~12.4，剩下的都是"组装"。</strong></p>
+</blockquote>
+<h3>屏幕后处理的本质</h3>
+<blockquote>
+<p><strong>屏幕后处理，顾名思义，通常指的是在渲染完整个场景得到屏幕图像后，再对这个图像进行一系列操作，实现各种屏幕特效。</strong><br>
+<strong>使用这种技术，可以为游戏画面添加更多的艺术效果，例如景深（Depth of Field）、运动模糊（Motion Blur）等。</strong></p>
+</blockquote>
+<p>🔥 <strong>"渲染完整个场景之后，再对这个图像进行操作"——这句话听起来平淡，但它是"思维方式的转向"</strong>：</p>
+<blockquote>
+<p><strong>之前 40 多段我们一直在想</strong>：<strong>"我怎么把这个物体画对？"</strong>（<strong>逐物体、逐顶点、逐片元</strong>）。<br>
+<strong>从这里开始，问题变成了</strong>：<strong>"这整块屏幕已经画好了，我怎么"修"它？"</strong><br>
+📌 <strong>这就是"物体空间思维" → "屏幕空间思维"的转变。</strong><br>
+🎯 <strong>而且它是"后期"的</strong> —— <strong>好处是"不用改任何物体的 Shader"</strong>，<strong>一个后处理脚本能统一影响全场景</strong>（<strong>调色、加暗角、加泛光，全场景通用</strong>）。<br>
+⚠️ <strong>代价是"你只能基于'已经画出来的东西'动手"</strong> —— <strong>比如"模糊"之后，你拿不回"这个像素原来是哪个物体的"。</strong>（<strong>第 13 章会用"深度/法线纹理"把这份信息补回来。</strong>）</p>
+<p><strong>因此，想要实现屏幕后处理的基础在于得到渲染后的屏幕图像，即抓取屏幕，而 Unity 为我们提供了这样一个方便的接口——OnRenderImage 函数。它的函数声明如下：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">MonoBehaviour.OnRenderImage (RenderTexture src, RenderTexture dest)
+</code></pre>
+<blockquote>
+<p><strong>当我们在脚本中声明此函数后，Unity 会把当前渲染得到的图像存储在第一个参数对应的源渲染纹理中，通过函数中的一系列操作后，再把目标渲染纹理，即第二个参数对应的渲染纹理显示到屏幕上。</strong><br>
+<strong>在 OnRenderImage 函数中，我们通常是利用 Graphics.Blit 函数来完成对渲染纹理的处理。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>OnRenderImage(src, dest)</code> 这个"两个参数"的设计，是整个后处理系统的"插座"</strong>，我把它讲清楚：</p>
+<blockquote>
+<p><strong><code>src</code></strong> → <strong>"Unity 已经把'刚才画好的整屏画面'塞进这张纹理了，你拿去用。"</strong><br>
+<strong><code>dest</code></strong> → <strong>"你处理完了，把结果写到这里，Unity 会负责显示。"</strong><br>
+📌 <strong>所以你的工作流永远是</strong>：<strong>"读 <code>src</code> → 处理 → 写 <code>dest</code>"</strong>。<br>
+🎯 <strong>而"你不需要自己创建纹理、不需要自己清屏、不需要自己显示"</strong> —— <strong>Unity 把这一整套"管线接驳"都替你做了。</strong><br>
+⚠️ <strong>但也因此有个前提</strong>：<strong>这个函数只对"挂在摄像机上的脚本"生效</strong>（<strong>因为"整屏画面"是"这台摄像机画的"</strong>）。<strong>挂在普通物体上，它根本不会被调用</strong> —— <strong>这是新手第一个坑。</strong></p>
+<p>它有 3 种函数声明：</p>
+</blockquote>
+<pre><code class="language-csharp">public static void Blit(Texture src, RenderTexture dest);
+public static void Blit(Texture src, RenderTexture dest, Material mat, int pass = -1);
+public static void Blit(Texture src, Material mat, int pass = -1);
+</code></pre>
+<blockquote>
+<p>其中，<strong>参数 src 对应了源纹理</strong>，在屏幕后处理技术中，这个参数通常就是当前屏幕的渲染纹理或是上一步处理后的渲染纹理。<br>
+<strong>参数 dest 是目标渲染纹理，如果它的值为 null 就会直接将结果显示在屏幕上。</strong><br>
+<strong>参数 mat 是我们使用的材质，这个材质使用的 Unity Shader 将会进行各种屏幕后处理操作，而 src 纹理将会被传递给 Shader 中名为 _MainTex 的纹理属性。</strong><br>
+<strong>参数 pass 的默认值为 -1，表示将会依次调用 Shader 内的所有 Pass。否则，只会调用给定索引的 Pass。</strong></p>
+</blockquote>
+<p>🔥 <strong>这三种重载，把"屏幕后处理"的三种典型用法全包了，我逐个说一下</strong>：</p>
+<p><strong>① <code>Blit(src, dest)</code></strong> → <strong>"只是复制一下"</strong>（<strong>没有任何材质参与</strong>）。</p>
+<blockquote>
+<p><strong>用途</strong>：<strong>"把上一步的结果搬到下一步的缓冲里"</strong> —— <strong>做多步处理时，用来"倒腾中转"</strong>。</p>
+</blockquote>
+<p><strong>② <code>Blit(src, dest, mat, pass)</code></strong> → <strong>"用材质处理，结果写进 dest"</strong>。</p>
+<blockquote>
+<p><strong>这是最常用的</strong> —— <strong>"拿 src 当 <code>_MainTex</code>，跑一遍你的 Shader，输出到 dest"。</strong></p>
+</blockquote>
+<p><strong>③ <code>Blit(src, mat, pass)</code></strong> → <strong>"处理完直接上屏"</strong>（<strong>因为没给 dest，等价于 <code>dest = null</code></strong>）。</p>
+<blockquote>
+<p><strong>这是"最后一步"的写法</strong> —— <strong>处理完就显示，不用再找一张中转纹理。</strong></p>
+</blockquote>
+<p>📌 <strong><code>dest = null</code> 这个细节很关键</strong>：<strong>它意味着"输出到后备缓冲（back buffer）"，也就是"屏幕"。</strong></p>
+<blockquote>
+<p>🎯 <strong>所以"最后一步的 Blit 不传 dest"，是整个流程的收尾动作。</strong> <strong>书里后面那些例子，基本都是"中间步骤写 RT、最后一步传 null"。</strong></p>
+</blockquote>
+<p>⚠️ <strong><code>src</code> 会传给 Shader 里名为 <code>_MainTex</code> 的属性——这又是一个"命名契约"</strong>（<strong>和第 43 段那个 <code>SetTexture("_MainTex", ...)</code> 是同一个东西</strong>）。</p>
+<blockquote>
+<p><strong>如果你的屏幕后处理 Shader 里，源纹理叫别的名字（比如 <code>_ScreenTex</code>）</strong> → <strong><code>Blit</code> 塞不进去</strong> → <strong>画面全黑或全白</strong>。<br>
+📌 <strong>所以写屏幕后处理 Shader，"<code>_MainTex</code> 这个名字是必须的"</strong>（<strong>除非你用"自己传纹理"的方式来绕</strong>）。</p>
+</blockquote>
+<h3>什么时候"只处理不透明物体"</h3>
+<blockquote>
+<p><strong>在默认情况下，OnRenderImage 函数会在所有的不透明和透明的 Pass 执行完毕后被调用，以便对场景中所有游戏对象都产生影响。</strong><br>
+<strong>但有时，我们希望在不透明的 Pass（即渲染队列小于等于 2500 的 Pass，内置的 Background、Geometry 和 AlphaTest 渲染队列均在此范围内）执行完毕后立即调用 OnRenderImage 函数，从而不对透明物体产生任何影响。</strong><br>
+<strong>此时，我们可以在 OnRenderImage 函数前添加 ImageEffectOpaque 属性来实现这样的目的。</strong><br>
+<strong>13.4 节展示了这样一个例子，在 13.4 节中，我们会利用深度和法线纹理进行边缘检测从而实现描边的效果，但我们不希望透明物体也被描边。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>[ImageEffectOpaque]</code> 这个特性，解决的是一个很具体的"美学问题"</strong>：</p>
+<blockquote>
+<p><strong>默认情况下，后处理是"最后一道工序"</strong> —— <strong>所有东西（包括半透明的玻璃、粒子、UI）都画完了</strong>，<strong>再统一处理。</strong><br>
+<strong>所以"描边"会把"半透明的烟"也描出来</strong> → <strong>烟出现"硬轮廓"</strong> → <strong>很假</strong>（<strong>烟本来就没有边</strong>）。<br>
+📌 <strong>加了 <code>[ImageEffectOpaque]</code> 之后</strong>：<strong>"在不透明物体画完、透明物体还没画"的这个时刻就处理</strong> → <strong>描边只描"实体"</strong>，<strong>透明物体"躲过一劫"。</strong><br>
+🎯 <strong>注意那个"2500"</strong>：<strong>它是 <code>AlphaTest</code> 队列的值</strong>（<strong><code>Background</code>=1000、<code>Geometry</code>=2000、<code>AlphaTest</code>=2450、<code>Transparent</code>=3000</strong>）。<br>
+<strong>所以"队列 ≤ 2500" 就是"不透明 + 裁剪类"，不含透明</strong> —— <strong>这个阈值不是随便定的，是"队列编号的天然分界"。</strong></p>
+</blockquote>
+<h3>完整流程</h3>
+<blockquote>
+<p><strong>因此，要在 Unity 中实现屏幕后处理效果，过程通常如下：</strong><br>
+<strong>我们首先需要在摄像机中添加一个用于屏幕后处理的脚本。在这个脚本中，我们会实现 OnRenderImage 函数来获取当前屏幕的渲染纹理。</strong><br>
+<strong>然后，再调用 Graphics.Blit 函数使用特定的 Unity Shader 来对当前图像进行处理，再把返回的渲染纹理显示到屏幕上。</strong><br>
+<strong>对于一些复杂的屏幕特效，我们可能需要多次调用 Graphics.Blit 函数来对上一步的输出结果进行下一步处理。</strong></p>
+</blockquote>
+<p>📌 <strong>这三句话就是"模板"，我把它写成"伪代码"给你，以后所有后处理都是它</strong>：</p>
+<pre><code class="language-csharp">void OnRenderImage(RenderTexture src, RenderTexture dest) {
+    // 第一步：把 src 用材质处理一遍，结果写到 dest（最后一步，直接上屏）
+    Graphics.Blit(src, dest, material);
+    // 复杂效果就变成：
+    // Graphics.Blit(src, tempA, materialPass1);
+    // Graphics.Blit(tempA, tempB, materialPass2);
+    // Graphics.Blit(tempB, dest, materialPass3);
+}
+</code></pre>
+<p>🎯 <strong>"多次 Blit"的原因</strong>：<strong>一个 Pass 只能做一件"局部"的事</strong>（<strong>比如"横向模糊"</strong>），<strong>要做"完整的高斯模糊"就得"先横后竖"两个 Pass</strong>（<strong>12.4 节会看到</strong>）。<br>
+📌 <strong>所以"后处理的复杂度"往往体现在"Blit 了几次"和"用了几张中转 RT"上。</strong></p>
+<h3>那个"基类"：为什么要有 PostEffectsBase</h3>
+<blockquote>
+<p><strong>但是，在进行屏幕后处理之前，我们需要检查一系列条件是否满足，例如当前平台是否支持渲染纹理和屏幕特效，是否支持当前使用的 Unity Shader 等。</strong><br>
+<strong>为此，我们创建了一个用于屏幕后处理效果的基类，在实现各种屏幕特效时，我们只需要继承自该基类，再实现派生类中不同的操作即可。</strong><br>
+<strong>读者可在本书资源的 <code>Assets/Scripts/Chapter12/PostEffectsBase.cs</code> 中找到该脚本。</strong></p>
+<p>（1）首先，<strong>所有屏幕后处理效果都需要绑定在某个摄像机上，并且我们希望希望在编辑器状态下也可以执行该脚本来查看效果：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">[ExecuteInEditMode]
+[RequireComponent (typeof(Camera))]
+public class PostEffectsBase : MonoBehaviour {
+</code></pre>
+<p>🔥 <strong>这两个特性，一个管"什么时候跑"，一个管"必须挂在谁身上"，正好对应上面说的两个前提</strong>：</p>
+<blockquote>
+<p><strong><code>[ExecuteInEditMode]</code></strong> → <strong>"编辑器里也执行"</strong>（<strong>你能"调参数、立刻看效果"</strong>，<strong>同第 43 段那个程序纹理</strong>）。<br>
+<strong><code>[RequireComponent(typeof(Camera))]</code></strong> → <strong>"必须挂在有 <code>Camera</code> 的物体上"</strong> —— <strong>Unity 会自动帮你加一个摄像机组件</strong>（<strong>如果物体现有没有</strong>），<strong>并且</strong>不允许<strong>你删掉它。<br>
+📌 <strong>这行代码等于"把'必须挂在摄像机上'这条规则写进了代码里"</strong> —— <strong>比写在文档里可靠得多。</strong><br>
+🎯 <strong>这也是个好习惯</strong>：</strong>"我的脚本依赖什么组件"，就用 <code>RequireComponent</code> 声明出来<strong>，</strong>别指望别人记得住。**</p>
+<p>（2）<strong>为了提前检查各种资源和条件是否满足，我们在 Start 函数中调用 CheckResources 函数：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">// Called when start
+protected void CheckResources() {
+    bool isSupported = CheckSupport();
+
+    if (isSupported == false) {
+        NotSupported();
+    }
+}
+
+// Called in CheckResources to check support on this platform
+protected bool CheckSupport() {
+    if (SystemInfo.supportsImageEffects == false || SystemInfo.supportsRenderTextures == false) {
+        Debug.LogWarning("This platform does not support image effects or render textures.");
+        return false;
+    }
+
+    return true;
+}
+
+// Called when the platform doesn't support this effect
+protected void NotSupported() {
+    enabled = false;
+}
+
+protected void Start() {
+    CheckResources();
+}
+</code></pre>
+<blockquote>
+<p><strong>一些屏幕特效可能需要更多的设置，例如设置一些默认值等，可以重载 Start、CheckResources 或 CheckSupport 函数。</strong></p>
+</blockquote>
+<p>🔥 <strong>注意 <code>NotSupported()</code> 里那句 <code>enabled = false</code>——它是"优雅地自我了断"</strong>：</p>
+<blockquote>
+<p><strong>平台不支持时，它没有"报错崩溃"，而是</strong>把自己关掉<strong>。</strong><br>
+<strong>这样游戏依然能跑</strong>（<strong>只是没有这个特效</strong>），<strong>而不是"打开就黑屏"。</strong><br>
+📌 <strong>这是"健壮的移动端代码"的基本素养</strong>：<strong>任何"可能不支持"的特性，都要有"关掉它继续跑"的退路。</strong><br>
+🎯 <strong>对比一下</strong>：<strong>如果直接 <code>Debug.LogError</code> 然后什么都不做</strong>，<strong>Shader 可能拿到 <code>null</code>，然后一堆空引用异常刷屏</strong> —— <strong>那才是灾难。</strong></p>
+</blockquote>
+<p>📌 <strong><code>SystemInfo.supportsImageEffects</code> / <code>supportsRenderTextures</code> 这两个开关，是"2016 年移动端现实"的化石</strong>：</p>
+<blockquote>
+<p><strong>那时候不少低端机/某些图形 API 不支持"渲染到纹理"或"图像特效"</strong> —— <strong>所以必须检查。</strong><br>
+📌 <strong>今天（新版 Unity + 现代设备）这两个基本都 <code>true</code> 了</strong>，<strong>但"检查 + 降级"这个结构依然值得学</strong> —— <strong>因为它适用于任何"可选特性"</strong>（<strong>HDR、MRT、计算着色器、某些纹理格式</strong>）。</p>
+<p>（3）<strong>由于每个屏幕后处理效果通常都需要指定一个 Shader 来创建一个用于处理渲染纹理的材质，因此基类中也提供了这样的方法：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">// Called when need to create the material used by this effect
+protected Material CheckShaderAndCreateMaterial(Shader shader, Material material) {
+    if (shader == null) {
+        return null;
+    }
+</code></pre>
+<blockquote>
+<p>（后面还有"检查 <code>shader.isSupported</code>、创建并缓存材质"等逻辑，我们下一段接着看。）</p>
+</blockquote>
+<p>📌 <strong>为什么"每个效果都要自己建材质"，而不是"共用"？</strong></p>
+<blockquote>
+<p><strong>因为"每个后处理 = 一个 Shader"</strong>，<strong>而"材质"是"<code>Shader</code> + 参数"的组合</strong> —— <strong><code>_Brightness</code>、<code>_Saturation</code> 这些滑条值，是存在材质里的。</strong><br>
+📌 <strong>所以"一个效果一份材质"是自然的</strong>；<strong>基类里那个函数，就是"帮你把这件事做对"（检查、创建、缓存）。</strong><br>
+🎯 <strong>而"缓存"是为了避免"每帧 <code>new Material(...)</code>"</strong> —— <strong>那样会疯狂产生垃圾、拖垮 GC</strong>。<strong>这也是个经典坑：<code>new Material</code> 一定要在 <code>Start</code>/<code>OnEnable</code> 里做，绝不能在 <code>OnRenderImage</code> 里做。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong>第 11 章也没有本章小结（第四次，第 8~11 章连续）</strong>——<strong>中级篇起，总结彻底交给读者</strong>，<strong>所以章末回望由我来做。</strong></li>
+<li>🎯 <strong>第 11 章只讲一个字："动"</strong>，而且是"三层递进"：<strong>动 UV（最便宜，但永远是平的）→ 动顶点（能真起伏，但碰撞不跟着动）→ 动数据来源（整屏，下一章）</strong>；<strong>三层全靠同一个 <code>_Time</code>。</strong></li>
+<li><strong>第 11 章三个最值钱的认知</strong>：<strong>"不动物体、动 UV"</strong>、<strong>"<code>sin(时间)</code> 是抖动，<code>sin(时间+位置)</code> 才是波"</strong>、<strong>"顶点动画 ≠ 只改主 Pass"（阴影/碰撞/批处理三处都得跟着改）</strong>。</li>
+<li><strong>"噪声是救星"</strong>：<strong>数学算出来的东西太规整</strong>，<strong>加点噪声就"脏了、活了、像真的了"</strong>——<strong>它不是"一个特效"，是"让程序化效果变自然的手段"。</strong></li>
+<li>🔥 <strong>屏幕后处理的本质是"思维转向"</strong>：<strong>从"我怎么把这个物体画对"（物体空间）→ "这整块屏幕已经画好了，我怎么修它"（屏幕空间）</strong>；<strong>好处是"不改任何物体 Shader，一个脚本影响全场景"，代价是"拿不回'这个像素原来是谁'的信息"（第 13 章用深度/法线纹理补回来）。</strong></li>
+<li><strong><code>OnRenderImage(src, dest)</code> 就是"插座"</strong>：<strong><code>src</code> = Unity 把"刚画好的整屏"塞给你，<code>dest</code> = 你写完 Unity 负责显示</strong>；<strong>你只做"读 src → 处理 → 写 dest"。</strong></li>
+<li>⚠️ <strong>它只对"挂在摄像机上的脚本"生效</strong>——<strong>挂在普通物体上根本不会被调用</strong>，<strong>这是新手第一个坑</strong>。</li>
+<li><strong><code>Graphics.Blit</code> 三种重载对应三种用法</strong>：<strong><code>Blit(src,dest)</code> 纯复制（中转）</strong>、<strong><code>Blit(src,dest,mat,pass)</code> 处理并写目标（最常用）</strong>、<strong><code>Blit(src,mat,pass)</code> 直接上屏（最后一步）</strong>；<strong><code>dest = null</code> 就是"输出到屏幕（back buffer）"。</strong></li>
+<li>⚠️ <strong><code>src</code> 会塞进 Shader 里名为 <code>_MainTex</code> 的属性</strong>——<strong>又一个"命名契约"</strong>（<strong>同第 43 段 <code>SetTexture("_MainTex")</code></strong>），<strong>名字不对 → 全黑/全白。</strong></li>
+<li>🔥 <strong><code>[ImageEffectOpaque]</code> 解决"美学问题"</strong>：<strong>默认后处理是"最后一道工序"（透明物体也画完了）</strong>，<strong>所以描边会把"半透明的烟"也描出硬轮廓</strong>；<strong>加上它之后"在不透明画完、透明还没画"时处理</strong>，<strong>透明物体躲过一劫</strong>。</li>
+<li>📌 <strong>那个"2500"是队列编号的天然分界</strong>：<strong><code>Background</code>=1000、<code>Geometry</code>=2000、<code>AlphaTest</code>=2450、<code>Transparent</code>=3000</strong>，<strong>所以"≤2500"就是"不透明 + 裁剪类"。</strong></li>
+<li><strong>"多次 Blit"的原因</strong>：<strong>一个 Pass 只能做一件局部的事</strong>（<strong>比如"横向模糊"</strong>），<strong>要做完整高斯模糊就得"先横后竖"两个 Pass</strong>——<strong>后处理的复杂度往往体现在"Blit 几次、用几张中转 RT"。</strong></li>
+<li>🔥 <strong><code>[ExecuteInEditMode]</code> + <code>[RequireComponent(typeof(Camera))]</code> 正好对应两个前提</strong>：<strong>"编辑器里也跑"（能实时调参）</strong> + <strong>"必须挂在摄像机上"</strong>——<strong>把"依赖什么组件"写进代码，比写在文档里可靠。</strong></li>
+<li>🔥 <strong><code>NotSupported()</code> 里 <code>enabled = false</code> 是"优雅地自我了断"</strong>：<strong>平台不支持就"关掉自己继续跑"</strong>，<strong>而不是"崩溃/黑屏/空引用刷屏"</strong>——<strong>这是健壮的移动端代码的基本素养，也适用于任何"可选特性"（HDR、MRT、计算着色器）。</strong></li>
+<li>📌 <strong><code>supportsImageEffects</code> / <code>supportsRenderTextures</code> 是"2016 年移动端现实"的化石</strong>（<strong>当时不少低端机不支持</strong>），<strong>今天基本都 true</strong>，<strong>但"检查 + 降级"这个结构依然值得学。</strong></li>
+<li>⚠️ <strong><code>new Material(...)</code> 必须放在 <code>Start</code>/<code>OnEnable</code>，绝不能放在 <code>OnRenderImage</code> 里</strong>——<strong>否则每帧造垃圾、拖垮 GC</strong>；<strong>基类那个 <code>CheckShaderAndCreateMaterial</code> 就是"检查 + 创建 + 缓存"的标准做法。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_47.html" rel="noopener noreferrer">上一篇：广告牌的实现与顶点动画的三个坑</a>　·　<a href="posts-draft_unity_shader_49.html" rel="noopener noreferrer">下一篇：后处理基类与亮度、饱和度、对比度</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_49.html">‹ <!-- -->Unity Shader 入门精要 · 49｜后处理基类与亮度、饱和度、对比度</a><a href="posts-draft_unity_shader_47.html">Unity Shader 入门精要 · 47｜广告牌的实现与顶点动画的三个坑<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

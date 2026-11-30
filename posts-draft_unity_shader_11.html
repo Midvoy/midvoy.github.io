@@ -1,0 +1,288 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 11｜模型、世界与坐标空间 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_11"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 11｜模型、世界与坐标空间</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 11 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<h2>4.6 坐标空间</h2>
+<blockquote>
+<p>我们已经学会了如何使用矩阵来表示基本的变换，如平移、旋转和缩放。而在本节中，我们将关注如何使用这些变换来对坐标空间进行变换。</p>
+<p>我们在第 2 章渲染流水线中就接触了坐标空间的变换。例如，在学习顶点着色器流水线阶段时，我们说过，<strong>顶点着色器最基本的功能就是把模型的顶点坐标从模型空间转换到齐次裁剪坐标空间中</strong>。</p>
+<p><strong>渲染游戏的过程可以理解成是把一个个顶点经过层层处理最终转化到屏幕上的过程</strong>，那么本节我们就将学习这个转换的过程是如何实现的。<strong>更具体来说，顶点是经过了哪些坐标空间后，最后被画在了我们的屏幕上。</strong></p>
+</blockquote>
+<h3>4.6.1 为什么要使用这么多不同的坐标空间</h3>
+<p>这一小节是在安抚读者，我觉得很有必要原样抄下来：</p>
+<blockquote>
+<p>我们先要回答读者的一个疑问。在编写 Shader 的过程中，<strong>很多看起来很难理解和复杂的数学运算都是为了在不同坐标空间之间转换点和矢量</strong>。<br>
+<strong>看起来，这么多的坐标空间就是"万恶之源"啊！</strong> 很多人都有这样的疑问：<strong>"为什么我们不能只使用一个坐标空间来做所有的事情呢？这样我们就不需要学习这些烦人的数学公式了吗？这样世界将变得多美好啊！"</strong></p>
+<p>事情看起来虽然是这样——<strong>在只有一个坐标空间的世界里，Shader 的开发者会生活得更加美好</strong>。但事实是，<strong>一旦你真的这么做了，就会发现理想和现实之间的差距：我们不可以也不愿意抛弃这些不同的坐标空间。</strong></p>
+</blockquote>
+<p><strong>为什么？因为生活中我们本来就是这么干的：</strong></p>
+<blockquote>
+<p>事实上，<strong>在我们的生活中，我们也总是使用不同的坐标空间来交流</strong>。现在正在读这本书的你，很可能正坐在办公室或书房中。<br>
+如果问你："<strong>办公室的饮水机在哪里？</strong>"你大概会回答："<strong>在办公室门的左方 3 米处。</strong>"这里，你很自然地使用了<strong>以门为原点的坐标空间</strong>。<br>
+现在，公司的前台小姐走进来，你非常惊讶地看到她脸上还残留有中午吃饭的米粒！我们假设正在读这本书的你是一个好心且不喜欢看别人笑话的人，这时你可能会提醒她："<strong>嘿，你左脸上有些东西没有擦掉！</strong>"<br>
+此时，<strong>你又使用了以前台小姐的嘴巴为原点的坐标空间</strong>。如果只有一个坐标系会怎么样呢？<strong>你可以尝试一下使用以你的办公室的门为原点的坐标空间来描述前台小姐脸上的一粒饭粒。</strong></p>
+</blockquote>
+<p>再一个例子：</p>
+<blockquote>
+<p>再比如，<strong>我们每个人所生活的城市可以看成是一个世界坐标系</strong>（三维渲染里的世界坐标系将在 4.6.5 节中讲到），<strong>这个坐标系的坐标轴可以由是东南西北这些方向的定义</strong>。<br>
+如果一个陌生人问你路，你很可能会说："<strong>向东走 800 米上桥，然后再向南走 50 米就到了。</strong>"但是我们知道，<strong>现实生活中有很多人是分不清东南西北的</strong>（在作者小时候，经常使用"上北下南左西右东"来傻傻地判断东南西北，因此总是得到错误方位）。<br>
+如果现在有一个饥肠辘辘又分不清东南西北的路人来问你最近的餐厅怎么走，你可能会说："<strong>你先往前走过 50 米，到了路口向左拐 100 米就有一家非常好吃的烤鸭店。</strong>"此时，<strong>你使用的是以这个路人为原点的坐标空间</strong>。<br>
+<strong>想象一下，如果在这个世界上我们只能使用东南西北来描述所有东西的话，该会有多少人会被饿死。</strong></p>
+</blockquote>
+<p><strong>结论：</strong></p>
+<blockquote>
+<p>由此可见，<strong>我们需要在不同的情况下使用不同的坐标空间，因为一些概念只有在特定的坐标空间下才有意义，才更容易理解。这也正是为什么在渲染中我们要使用这么多坐标空间。</strong></p>
+</blockquote>
+<p>⚠️ 但作者也提醒了（这句很重要，能让你少一点"坐标系崇拜"）：</p>
+<blockquote>
+<p>在开始介绍一些不同的坐标空间之前，读者需要注意，<strong>所有的坐标空间在理论上都是平等的，没有谁优谁劣之分，不会因为我们从一个坐标空间转换到另一个坐标空间计算就出错了</strong>。<br>
+但是，在特定的情况下，<strong>一些坐标空间的确比另一些坐标空间更加吸引人</strong>。</p>
+</blockquote>
+<h3>4.6.2 坐标空间的变换</h3>
+<blockquote>
+<p>我们先要为后面的内容做些数学铺垫。在渲染流水线中，<strong>我们往往需要把一个点或方向矢量从一个坐标空间转换到另一个坐标空间。这个过程到底是怎么实现的呢？</strong></p>
+<p>我们把问题一般化。我们知道，<strong>要想定义一个坐标空间，必须指明其原点位置和 3 个坐标轴的方向</strong>。<strong>而这些数值实际上是相对于另一个坐标空间的（读者需要记住，所有的都是相对的）。</strong><br>
+也就是说，<strong>坐标空间会形成一个层次结构——每个坐标空间都是另一个坐标空间的子空间，反过来，每个空间都有一个父（parent）坐标空间</strong>。<strong>对坐标空间的变换实际上就是在父空间和子空间之间对点和矢量进行变换。</strong></p>
+</blockquote>
+<p><strong>符号约定：</strong></p>
+<blockquote>
+<p>假设，现在有父坐标空间 P 以及一个子坐标空间 C。我们知道在父坐标空间中子坐标空间的原点位置以及 3 个单位坐标轴。<br>
+我们一般会有两种需求：<strong>一种需求是把子坐标空间下表示的点或矢量 Ac 转换到父坐标空间下的表示 Ap</strong>，另一个需求是反过来，<strong>即把父坐标空间下表示的点或矢量 Bp 转换到子坐标空间下的表示 Bc</strong>。我们可以使用下面的公式来表示这两种需求：</p>
+</blockquote>
+<pre><code>Ap = Mc→p · Ac
+Bc = Mp→c · Bp
+</code></pre>
+<blockquote>
+<p>其中，<strong>Mc→p 表示的是从子坐标空间变换到父坐标空间的变换矩阵</strong>，而 <strong>Mp→c 是其逆矩阵（即反向变换）</strong>。<br>
+那么，现在的问题就是，<strong>如何求解这些变换矩阵？</strong> 事实上，<strong>我们只需要解出两者之一即可，另一个矩阵可以通过求逆矩阵的方式来得到。</strong></p>
+</blockquote>
+<h4>推导 Mc→p（书上这段推得很漂亮）</h4>
+<blockquote>
+<p>下面，我们就来讲解如何求出从子坐标空间到父坐标空间的变换矩阵 Mc→p。<br>
+首先，我们来回顾一个看似很简单的问题：<strong>当给定一个坐标空间以及其中一点 (a,b,c) 时，我们是如何知道该点的位置的呢？</strong> 我们可以通过 <strong>4 个步骤</strong>来确定它的位置：<br>
+（1）从坐标空间的原点开始；<br>
+（2）向 x 轴方向移动 a 个单位；<br>
+（3）向 y 轴方向移动 b 个单位；<br>
+（4）向 z 轴方向移动 c 个单位。</p>
+<p>需要说明的是，<strong>上面的步骤只是我们的想象，这个点实际上并没有发生移动</strong>。上面的步骤看起来再简单不过了，<strong>但坐标空间的变换就蕴含在上面的 4 个步骤中</strong>。</p>
+</blockquote>
+<p>现在已知子坐标空间 C 的 3 个坐标轴在父坐标空间 P 中的表示 <strong>xc、yc、zc</strong>，以及其原点位置 <strong>Oc</strong>。给定子坐标空间中的一点 Ac=(a,b,c)，按 4 步走：</p>
+<pre><code>1. 从原点开始          →  Oc
+2. 向 x 轴移动 a 个单位  →  Oc + a·xc
+3. 向 y 轴移动 b 个单位  →  Oc + a·xc + b·yc
+4. 向 z 轴移动 c 个单位  →  Oc + a·xc + b·yc + c·zc
+</code></pre>
+<blockquote>
+<p>现在，我们已经求出了 Mc→p！什么？<strong>你没看出来吗？</strong> 我们再来看一下最后得到的式子：</p>
+</blockquote>
+<pre><code>Ap = Oc + a·xc + b·yc + c·zc
+</code></pre>
+<blockquote>
+<p>读者可能会问，<strong>这个式子里根本没有矩阵啊！</strong> 其实<strong>我们只要稍微使用一点"魔法"，矩阵就会出现在上面的式子中</strong>：</p>
+</blockquote>
+<pre><code>Ap = Oc + a·xc + b·yc + c·zc
+   = (xc, yc, zc) + a(xc, yc, zc) + b(xc, yc, zc) + c(xc, yc, zc)
+   = (xc, yc, zc) + [ |  |  | ] [ a ]
+                    [ xc yc zc ] [ b ]
+                    [ |  |  | ] [ c ]
+</code></pre>
+<blockquote>
+<p>其中"|"符号表示是按列展开的。上面的式子实际上就是使用了我们之前所学的公式而已。<strong>但这最后的表达式还不是很漂亮，因为还存在加法表达式，即平移变换</strong>。<br>
+我们已经知道 <strong>3×3 的矩阵无法表示平移变换</strong>，因此<strong>为了得到一个更漂亮的结果，我们把上面的式子扩展到齐次坐标空间中</strong>，得：</p>
+</blockquote>
+<pre><code>Ap = (xc, yc, zc, 1) + [ |  |  |  0 ] [ a ]
+                        [ xc yc zc  0 ] [ b ]
+                        [ |  |  |  0 ] [ c ]
+                        [ 0  0  0   1 ] [ 1 ]
+
+   = [ 1 0 0 xoc ] [ |  |  |  0 ] [ a ]
+     [ 0 1 0 yoc ] [ xc yc zc  0 ] [ b ]
+     [ 0 0 1 zoc ] [ |  |  |  0 ] [ c ]
+     [ 0 0 0  1  ] [ 0  0  0   1 ] [ 1 ]
+
+   = [ |  |  | xoc ] [ a ]
+     [ xc yc zc yoc ] [ b ]
+     [ |  |  | zoc ] [ c ]
+     [ 0  0  0  1  ] [ 1 ]
+</code></pre>
+<blockquote>
+<p>那么现在，<strong>你看到 Mc→p 在哪里了吧？没错</strong>，</p>
+</blockquote>
+<pre><code>Mc→p = [ |  |  |      ]
+       [ xc yc zc  Oc  ]
+       [ |  |  |      ]
+       [ 0  0  0   1   ]
+</code></pre>
+<p>作者的互动：</p>
+<blockquote>
+<p>读者：<strong>这个看起来太神奇了！怎么就变着变着就出现了矩阵呢？</strong><br>
+我们：<strong>上面只是运用了一些基础的矢量和矩阵运算，一旦你真正理解了这些运算就会发现上面的过程只是简单地推导了一下而已。</strong></p>
+</blockquote>
+<p><strong>怎么记住这个结论？（这是本节最实用的一句）</strong></p>
+<blockquote>
+<p>可以看出，<strong>变换矩阵 Mc→p 实际上可以通过坐标空间 C 在坐标空间 P 中的原点和坐标轴的矢量表示来构建出来：把 3 个坐标轴依次放入矩阵的前 3 列，把原点矢量放到最后一列，再用 0 和 1 填充最后一行即可。</strong></p>
+</blockquote>
+<p>⚠️ 一个容易忽略的细节：</p>
+<blockquote>
+<p>需要注意的是，<strong>这里我们并没有要求 3 个坐标轴 xc、yc 和 zc 是单位矢量</strong>，事实上，<strong>如果存在缩放的话，这 3 个矢量很可能不是单位矢量。</strong></p>
+</blockquote>
+<h4>反过来用（这个"反向思维"很实用）</h4>
+<blockquote>
+<p>更加令人振奋的是，<strong>我们可以利用反向思维，从这个变换矩阵反推来获取子坐标空间的原点和坐标轴方向</strong>！<br>
+例如，<strong>当我们已知从模型空间到世界空间的一个 4×4 的变换矩阵，可以提取它的第一列再进行归一化后（为了消除缩放的影响）来得到模型空间的 x 轴在世界空间下的单位矢量表示。同样的方法可以提取 y 轴和 z 轴。</strong></p>
+</blockquote>
+<p>作者举了个验证方法：</p>
+<blockquote>
+<p>我们可以从另一个角度来理解这个提取过程。因为矩阵 Mc→p 可以把一个方向矢量从坐标空间 C 变换到坐标空间 P，那么，<strong>我们只需要用它来变换坐标空间 C 中的 x 轴 (1,0,0,0)，即使用矩阵乘法 Mc→p[1,0,0,0]ᵀ，得到的结果正是 Mc→p 的第一列</strong>。</p>
+</blockquote>
+<h4>变换方向矢量时：3×3 就够了</h4>
+<blockquote>
+<p>另一个有趣的情况是，<strong>对方向矢量的坐标空间变换</strong>。我们知道，<strong>矢量是没有位置的，因此坐标空间的原点变换是可以忽略的</strong>。<br>
+也就是说，<strong>我们仅仅平移坐标系的原点是不会对矢量造成任何影响的</strong>。那么，<strong>对矢量的坐标空间变换就可以使用 3×3 的矩阵来表示，因为我们不需要表示平移变换</strong>。</p>
+</blockquote>
+<p>也就是：</p>
+<pre><code>Mc→p = [ |  |  | ]
+       [ xc yc zc ]
+       [ |  |  | ]
+</code></pre>
+<p>🔥 <strong>这句话解释了一个 Shader 里天天见的现象</strong>：</p>
+<blockquote>
+<p><strong>在 Shader 中，我们常常会看到截取变换矩阵的前 3 行 3 列来对法线方向、光照方向来进行空间变换，这已是原因所在。</strong></p>
+</blockquote>
+<p>（以后你写 <code>UnityObjectToWorldNormal</code> 这类东西，就不会再问"为什么只取 3×3 了"。）</p>
+<h4>什么时候不用求逆？正交矩阵！</h4>
+<blockquote>
+<p>现在，我们再来关注 Mp→c。我们前面讲到，<strong>可以通过求 Mc→p 的逆矩阵的方式来求解出反向变换 Mp→c</strong>。<br>
+<strong>但有一种情况我们不需要求解逆矩阵就可以得到 Mp→c，这种情况就是 Mc→p 是一个正交矩阵</strong>。<br>
+<strong>如果它是一个正交矩阵的话，Mc→p 的逆矩阵就等于它的转置矩阵。这意味着我们不需要进行复杂的求逆操作就可以得到反向变换。</strong> 也就是说，</p>
+</blockquote>
+<pre><code>Mp→c = [ |  |  | ] = Mc→p⁻¹ = Mc→pᵀ = [ - xc - ]
+       [ xp yp zp ]                   [ - yc - ]
+       [ |  |  | ]                    [ - zc - ]
+</code></pre>
+<h4>一个"能救命"的验证技巧</h4>
+<blockquote>
+<p>而现在，我们不仅可以<strong>根据变换矩阵 Mc→p 反推出子坐标空间的坐标轴方向在父坐标空间中的表示 xc、yc 和 zc</strong>，还可以<strong>反推出父坐标空间的坐标轴方向在子坐标空间中的表示 xp、yp 和 zp</strong>，<strong>这些坐标轴对应的就是 Mp→c 的每一行</strong>！<br>
+也就是说，<strong>如果我们知道坐标空间变换矩阵 MA→B 是一个正交矩阵，那么我们可以提取它的第一列来得到坐标空间 A 的 x 轴在坐标空间 B 下的表示</strong>，还可以<strong>提取它的第一行来得到坐标空间 B 的 x 轴在坐标空间 A 下的表示</strong>。<br>
+反过来，<strong>如果我们知道坐标空间 B 的 x 轴、y 轴和 z 轴（必须是单位矢量，否则构建出来的就不是正交矩阵了）在坐标空间 A 下的表示，就可以把它们依次放在矩阵的每一行就可以得到 A 到 B 的变换矩阵了。</strong></p>
+</blockquote>
+<p><strong>作者预判了你的崩溃（我读到这里也笑了，太真实）：</strong></p>
+<blockquote>
+<p>读者：<strong>天呐，我的脑袋已经完全乱掉了，一会从 P 到 C，一会又从 C 到 P，一会是行，一会又是列，我自己写的时候一定会搞不清楚！</strong><br>
+我们：<strong>我们知道这个过程很容易造成思维的混乱，因此才要花费大量的篇幅来解释背后的数学原理。只有知道了这些原理，遇到疑问时你才知道怎样去验证结果的正确性。</strong> 比如像下面这样。</p>
+</blockquote>
+<p><strong>实用的"试错法"</strong>：</p>
+<blockquote>
+<p>当你不知道把坐标轴的表示是按行放还是按列放的时候，<strong>不妨先选择一种摆放方式来得到变换矩阵</strong>。<br>
+例如，现在我们把一个矢量从坐标空间 A 变换到坐标空间 B，而且我们已经知道坐标空间 B 的 x 轴、y 轴、z 轴在空间 A 下的表示，即 xB、yB 和 zB。<strong>那么想要得到从 A 到 B 的变换矩阵 MA→B，我们是把它们按列放呢还是按行放呢？如果读者实在想不起来正确答案，我们不妨先随便选择一种方式，例如按列摆放。</strong></p>
+</blockquote>
+<pre><code>MA→B = [ |  |  | ]   ← 注意，这个矩阵是不对的
+       [ xB yB zB ]
+       [ |  |  | ]
+</code></pre>
+<blockquote>
+<p>现在，我们可以<strong>非常快速地来验证它是否是正确的</strong>。方法就是，<strong>用 MA→B 来变换 xB</strong>。<br>
+在计算前我们先想一下这个结果，<strong>如果我们用变换矩阵来变换 B 的 x 轴的话，那么结果应该是 (1,0,0) 才对</strong>。因为当变换到空间 B 时，x 轴的指向就是 (1,0,0)。好了，我们可以来进行真正的计算来验证它了：</p>
+</blockquote>
+<pre><code>MA→B · xB = [ |  |  | ] [ xB ]   ← 结果不对
+            [ xB yB zB ] [    ]
+</code></pre>
+<blockquote>
+<p>读者看到这里会有疑问，"<strong>我不知道这个结果是什么啊</strong>"。没错，<strong>这不是你的计算有问题，而是上式的计算结果的确不可知</strong>。<br>
+这种时候你就会发现<strong>我们的摆放方式选择错了</strong>。现在，<strong>我们使用正确的摆放方式，即按行来摆放</strong>，那么就有：</p>
+</blockquote>
+<pre><code>MA→B · xB = [ - xB - ]         [ xB·xB ]   [ 1 ]
+            [ - yB - ] [ xB ] = [ yB·xB ] = [ 0 ]
+            [ - zB - ]         [ zB·xB ]   [ 0 ]
+</code></pre>
+<blockquote>
+<p>这次结果就和我们预期的一样了。<br>
+<strong>理解上面的原理和过程非常重要。我们在本书的后面也会经常遇到坐标空间的变换。</strong></p>
+</blockquote>
+<p>（这个技巧真的很值：<strong>不确定行列就问自己"用这个矩阵变换目标空间的 x 轴，应该得到 (1,0,0)"，一验就知道对不对</strong>。）</p>
+<h3>4.6.3 顶点的坐标空间变换过程</h3>
+<blockquote>
+<p>我们知道，<strong>在渲染流水线中，一个顶点要经过多个坐标空间的变换才能最终被画在屏幕上</strong>。<br>
+一个顶点最开始是在模型空间（见 4.6.4 节）中定义的，<strong>最后它将会变换到屏幕空间中，得到真正的屏幕像素坐标</strong>。因此，接下来的内容我们将解释顶点要进行的各种空间变换的过程。</p>
+<p>为了帮助读者理解这个过程，<strong>我们将建立在农场游戏的实例背景下，每讲到一种空间变换，我们会解释如何应用到这个案例中</strong>。</p>
+<p>在我们的农场游戏中，<strong>姐姐很好奇自己是如何被渲染到屏幕上的。它只知道自己和一群小伙伴在农场里快乐地吃草，而前面有一个摄像机一直在观察它们</strong>。<br>
+<strong>姐姐特别喜欢自己的鼻子，它想知道鼻子是怎么被画到屏幕上的？</strong></p>
+</blockquote>
+<p>（后面所有的空间变换，都会围绕"姐姐的鼻子"展开——这大概是全书最可爱的一条叙事线。）</p>
+<h3>4.6.4 模型空间</h3>
+<blockquote>
+<p><strong>模型空间（model space）</strong>，如它的名字所暗示的那样，<strong>是和某个模型或者说是对象有关的</strong>。有时<strong>模型空间也被称为对象空间（object space）或局部空间（local space）</strong>。</p>
+<p><strong>每个模型都有自己独立的坐标空间，当它移动或旋转的时候，模型空间也会跟着它移动和旋转。</strong><br>
+<strong>把我们自己当成游戏中的话，当我们在办公室里移动时，我们的模型空间也在跟着移动，当我们转身时，我们本身的前后左右方向也在跟着改变。</strong></p>
+<p>在模型空间中，<strong>我们经常使用一些方向概念，例如"前（forward）""后（back）""左（left）""右（right）""上（up）""下（down）"</strong>。在本书中，<strong>我们把这些方向称为自然方向</strong>。</p>
+</blockquote>
+<p>🔥 <strong>Unity 的约定</strong>：</p>
+<blockquote>
+<p>模型空间中的坐标轴通常会使用这些自然方向。在 4.2.4 节中我们讲过，<strong>Unity 在模型空间中使用的是左手坐标系</strong>，因此<strong>在模型空间中，+x 轴、+y 轴、+z 轴分别对应的是模型的右、上和前向</strong>。<br>
+需要注意的是，<strong>模型坐标空间中的 x 轴、y 轴、z 轴和自然方向的对应不一定是上述这种关系</strong>，但由于 <strong>Unity 使用的是这样的约定，因此本书将使用这种方式</strong>。</p>
+<p>我们可以在 Hierarchy 视图中单击任意对象就可以看见它们对应的模型空间的 3 个坐标轴。</p>
+<p><strong>模型空间的原点和坐标轴通常是由美术人员在建模软件里确定好的</strong>。当导入到 Unity 中后，<strong>我们可以在顶点着色器中访问到模型的顶点信息，其中包含了每个顶点的坐标</strong>。<strong>这些坐标都是相对于模型空间中的原点（通常位于模型的重心）定义的。</strong></p>
+<p>当我们把姐姐放到场景中时，<strong>就会有一个模型坐标空间时刻跟随着它</strong>。姐姐鼻子的位置可以通过访问顶点属性来得到。<br>
+<strong>假设这个位置是 (0,2,4)，由于顶点变换中往往包含了平移变换，因此需要把其扩展到齐次坐标系下，得到顶点坐标是 (0,2,4,1)。</strong></p>
+</blockquote>
+<h3>4.6.5 世界空间</h3>
+<blockquote>
+<p><strong>世界空间（world space）是一个特殊的坐标系，因为它建立了我们所关心的最大的空间。</strong><br>
+一些读者可能会指出，<strong>空间可以是无限大的，怎么会有"最大"这一说呢？这里说的最大指的是一个宏观的概念，也就是说它是我们所关心的最外层的坐标空间</strong>。<br>
+以我们的农场游戏为例，<strong>在这个游戏里世界空间指的就是农场，我们不关心这个农场是在什么地方，在这个虚拟的游戏世界里，农场就是最大的空间概念。</strong></p>
+<p><strong>世界空间可以被用于描述绝对位置</strong>（较真的读者可能会再一次提醒我，没有绝对的位置。没错，但我相信读者可以明白这里绝对的意思）。<strong>在本书中，绝对位置指的就是在世界坐标系中的位置。通常，我们会把世界空间的原点放置在游戏空间的中心。</strong></p>
+<p>在 Unity 中，<strong>世界空间同样使用了左手坐标系。但它的 x 轴、y 轴、z 轴是固定不变的</strong>。</p>
+</blockquote>
+<p><strong>Transform 组件在这里的意义（很多新手其实没搞清）：</strong></p>
+<blockquote>
+<p>在 Unity 中，我们可以通过调整 <strong>Transform 组件中的 Position 属性</strong>来改变模型的位置，<strong>这里的位置值都是相对于这个 Transform 的父节点（parent）的模型坐标空间中的原点定义的</strong>。<br>
+<strong>如果一个 Transform 没有任何父节点，那么这个位置就是在世界坐标系中的位置。</strong></p>
+<p>我们可以想象成<strong>还有一个虚拟的根模型，这个根模型的模型空间就是世界空间，所有的游戏对象都附属于这个根模型</strong>。<br>
+同样，<strong>Transform 中的 Rotation 和 Scale 也是同样的道理</strong>。</p>
+<p><strong>顶点变换的第一步，就是将顶点坐标从模型空间变换到世界空间中。这个变换通常叫做模型变换（model transform）。</strong></p>
+</blockquote>
+<h4>姐姐鼻子的模型变换（完整算例）</h4>
+<blockquote>
+<p>现在，我们来对姐姐的鼻子进行模型变换。为此，<strong>我们首先需要知道姐姐在世界坐标系中进行了哪些变换，这可以通过面板中的 Transform 组件来得到相关的变换信息。</strong></p>
+<p>根据 Transform 组件上的信息，我们知道<strong>在世界空间中，姐姐进行了(2, 2, 2)的缩放，又进行了(0, 150, 0)的旋转以及(5, 0, 25)的平移</strong>。<br>
+<strong>注意这里的变换顺序是不能互换的，即先进行缩放，再进行旋转，最后是平移。</strong></p>
+</blockquote>
+<p>据此构建模型变换矩阵：</p>
+<pre><code>Mmodel = [ 1 0 0 tx ] [ cosθ  0  sinθ  0 ] [ kx  0   0   0 ]
+         [ 0 1 0 ty ] [   0   1    0   0 ] [ 0   ky  0   0 ]
+         [ 0 0 1 tz ] [ -sinθ 0  cosθ  0 ] [ 0   0   kz  0 ]
+         [ 0 0 0 1  ] [   0   0    0   1 ] [ 0   0   0   1 ]
+
+       = [ 1 0 0  5 ] [ -0.866  0   0.5  0 ] [ 2 0 0 0 ]
+         [ 0 1 0  0 ] [    0    1    0   0 ] [ 0 2 0 0 ]
+         [ 0 0 1 25 ] [  -0.5   0  -0.866 0 ] [ 0 0 2 0 ]
+         [ 0 0 0  1 ] [    0    0    0   1 ] [ 0 0 0 1 ]
+
+       = [ -1.732  0    1     5    ]
+         [   0     2    0     0    ]
+         [  -1     0  -1.732  25   ]
+         [   0     0    0     1    ]
+</code></pre>
+<blockquote>
+<p>现在我们可以用它来对姐姐的鼻子进行模型变换了：</p>
+</blockquote>
+<pre><code>Pworld = Mmodel · Pmodel
+       = [ -1.732  0    1     5  ]   [ 0 ]   [  9     ]
+         [   0     2    0     0  ] · [ 2 ] = [  4     ]
+         [  -1     0  -1.732  25 ]   [ 4 ]   [ 18.072 ]
+         [   0     0    0     1  ]   [ 1 ]   [  1     ]
+</code></pre>
+<blockquote>
+<p>也就是说，<strong>在世界空间下，姐姐鼻子的位置是 (9, 4, 18.072)</strong>。<br>
+注意，这里的浮点数都是近似值，这里近似到小数点后 3 位。<strong>实际数值和 Unity 采用的浮点值精度有关。</strong></p>
+</blockquote>
+<p>（这段算例值得你亲手算一遍：<strong>它把"缩放→旋转→平移"的顺序、4×4 矩阵的乘法、以及 w=1 的齐次坐标，一次全用上了。</strong>）</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>为什么要这么多坐标空间？</strong> 因为<strong>有些概念只在特定空间里才有意义</strong>（饮水机在"门左方 3 米"、饭粒在"前台小姐左脸"、陌生人问路用"往前、左拐"）。<strong>所有坐标空间在理论上是平等的</strong>，只是各有各的方便。</li>
+<li><strong>坐标空间是层层嵌套的</strong>：每个空间都有一个<strong>父空间</strong>，<strong>定义子空间需要"原点 + 3 个坐标轴方向"，而这些值都是相对于父空间的</strong>。</li>
+<li>🔥 <strong>构造 Mc→p 的口诀</strong>：<strong>把子空间的 3 个坐标轴依次放进矩阵前 3 列，原點矢量放进最后一列，最后一行用 0 和 1 补齐</strong>。</li>
+<li><strong>变换方向矢量时可以忽略平移</strong>（矢量没有位置），所以<strong>只用 3×3</strong> ——这就是 Shader 里"截取矩阵前 3×3 变换法线/光照方向"的原因。</li>
+<li><strong>Mc→p 是正交矩阵时，Mp→c = 转置</strong>，省掉求逆；<strong>不确定行列怎么摆，就用"变换目标空间的 x 轴应得到 (1,0,0)"来验证</strong>。</li>
+<li><strong>模型空间</strong>（对象/局部空间，随模型移动，Unity 里 +x/+y/+z = 右/上/前）、<strong>世界空间</strong>（最外层、绝对位置、Transform 无父节点时 Position 就是世界坐标）；<strong>模型空间 → 世界空间 = 模型变换</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_10.html" rel="noopener noreferrer">上一篇：用矩阵描述平移、旋转和缩放</a>　·　<a href="posts-draft_unity_shader_12.html" rel="noopener noreferrer">下一篇：观察空间、投影与裁剪空间</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_12.html">‹ <!-- -->Unity Shader 入门精要 · 12｜观察空间、投影与裁剪空间</a><a href="posts-draft_unity_shader_10.html">Unity Shader 入门精要 · 10｜用矩阵描述平移、旋转和缩放<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

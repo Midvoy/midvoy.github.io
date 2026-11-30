@@ -1,0 +1,309 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 83｜反射探针、材质调整与线性空间 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_83"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 83｜反射探针、材质调整与线性空间</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 83 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>上一段停在一个"反直觉现象"上：<strong>关掉所有灯，场景里还有光</strong>，因为默认的反射源就是 <code>Skybox</code>；还讲完了烘焙的三种模式（<code>Realtime</code> / <code>Baked</code> / <code>Mix</code>）。</p>
+<p>这一段接着往下走三步：</p>
+<ol>
+<li><strong>18.3.2 放置反射探针</strong> —— "一个天空盒走天下"必然穿帮，所以得在场景里"摆相机"；</li>
+<li><strong>18.3.3 调整材质</strong> —— 书里给了整章最"祛魅"的一句话；</li>
+<li><strong>18.3.4 线性空间</strong> —— 埋下一颗雷，18.4 的答疑解惑再花一整节拆开。</li>
+</ol>
+<hr>
+<h2>一、先看"穿帮"是怎么发生的</h2>
+<p><strong>书（书页 355）从第 10 章的老朋友讲起：</strong></p>
+<blockquote>
+<p>回忆我们在 10.1 节中讲到的环境映射，在实时渲染中，我们经常会使用 <code>Cubemap</code> 来模拟物体的反射效果。例如，在赛车游戏中，我们需要对车身或车窗使用反射映射的技术来模拟它们的反光材质。</p>
+<p><strong>然而，如果我们永远使用同一个 <code>Cubemap</code>，那么，当赛车周围的场景发生较大变化时，就很容易出现"穿帮镜头"，因为车身或车窗的环境反射并没有随着环境变化而变化。</strong></p>
+<p>🎯 <strong>这个"穿帮"用大白话讲就是：</strong></p>
+<p><strong>你给车身贴了一张"天空的全身照"，让它在任何地方都反射这片天空。</strong></p>
+<p><strong>车停在草原上 —— 完美</strong>（车身反射蓝天白云，符合预期）；<br>
+<strong>车开进隧道里 —— 完了</strong>（车窗还在反射"蓝天白云"，可周围是水泥墙）。</p>
+<p><strong>而且这种穿帮特别"扎眼"</strong> —— 因为<strong>金属的反射是"清晰的图像"</strong>（第 78 段讲的高光/粗糙度那套），<strong>观众的脑子会自动去"核对反射里的世界"和"真实的世界"是否一致</strong>。<strong>一旦不一致，立刻出戏。</strong></p>
+</blockquote>
+<p><strong>书里给了两种解法：</strong></p>
+<blockquote>
+<p>一种解决方法是可以在脚本中控制何时生成从当前位置观察到的 <code>Cubemap</code>，而 Unity 5 为我们提供了一种更加方便的途径，即<strong>使用反射探针（<code>Reflection Probes</code>）</strong>。</p>
+<p>📌 <strong>"脚本控制"这条路为什么不好走？</strong> <strong>因为它要你自己回答三个问题</strong>：<strong>什么时候拍</strong>（进隧道那一刻？）、<strong>在哪儿拍</strong>（车身中心？）、<strong>拍完给谁用</strong>（这一段路的所有车？）。<strong>三个问题里任何一个答错，效果就废。</strong> 所以<strong>引擎把它做成了"内置组件"</strong> —— 这就是反射探针。</p>
+</blockquote>
+<hr>
+<h2>二、反射探针的原理：本质是"在场景里放一台相机"</h2>
+<p><strong>书（书页 355）：</strong></p>
+<blockquote>
+<p>反射探针的工作原理和光照探针（<code>Light Probes</code>）类似，<strong>它允许我们在场景中的特定位置上对整个场景的环境反射进行采样，并把采样结果存储在每个探针上。</strong></p>
+<p>当游戏中包含反射效果的物体从这些探针附近经过时，<strong>Unity 会把这些邻近探针存储的反射结果传递给物体使用的反射纹理。</strong> 如果物体周围存在多个反射探针，<strong>Unity 还会在这些反射结果之间进行插值</strong>，来得到平滑渐变的反射效果。</p>
+<p>🎯🔥 <strong>"反射探针"这个名字起得特别有误导性。</strong> 听到"探针"，你会以为它"探测"什么物理量；<strong>其实它干的事非常粗暴：在那个位置上放一台 6 面相机，把周围 360° 拍成一张 <code>Cubemap</code>，存起来。</strong></p>
+<p><strong>所以"探针"= "环境贴图的采样点"。</strong> 你可以把它理解成"<strong>全景相机 + 一张存下来的照片</strong>"。</p>
+<p>📌 <strong>这也是为什么书里后面会说"这些探针实际上也是通过在它的位置上放置一个摄像机，来渲染得到一个 <code>Cubemap</code>"</strong> —— <strong>它不是魔法，就是一次场景渲染。</strong></p>
+</blockquote>
+<p><strong>书里接着点破了一件"你可能已经在用、但不知道"的事：</strong></p>
+<blockquote>
+<p>实际上，<strong>Unity 会在场景中放置一个默认的反射探针，这个反射探针存储了对场景使用的 <code>Skybox</code> 的反射结果，来作为场景的环境光照</strong>（见 18.3.1 节）。<strong>如果我们需要让场景中的物体包含额外的反射效果，就需要放置更多的反射探针。</strong></p>
+<p>🎯🔥 <strong>"默认的那个反射探针" —— 这就是上一段"关掉所有灯还有光"的真正来源！</strong></p>
+<p><strong>上一段我们说"反射源是 <code>Skybox</code>"</strong>；<strong>这一句说得更底层：<code>Skybox</code> 是被"塞进一个默认的反射探针"里的</strong>，<code>Standard</code> 采样的是"探针"这个抽象层，<strong>不是直接去采样天空盒的贴图</strong>。</p>
+<p><strong>这个抽象带来一个巨大的好处</strong>：<strong>"天空盒反射"和"你自己摆的探针"走的是同一条代码路径</strong>（同一个 <code>UNITY_BRDF_GI</code> / <code>unity_SpecCube0</code>），<strong>所以它们能"混在一起"</strong> —— 这就是下一节"重叠区域混合"能成立的前提。</p>
+<p>📌 <strong>实用推论：</strong> <strong>"我场景里明明放了探针，怎么反射还是天空？"</strong> —— <strong>先查"物体进没进探针的影响区域"</strong>（下面第四节讲），<strong>没进就退回默认探针（天空）。</strong></p>
+</blockquote>
+<hr>
+<h2>三、三种类型：<code>Baked</code> / <code>Realtime</code> / <code>Custom</code></h2>
+<p><strong>书（书页 355）把三种类型讲得很清楚，我原样搬过来：</strong></p>
+<blockquote>
+<p>反射探针同样有 3 种类型：</p>
+<p><strong><code>Baked</code></strong>，这种类型的反射探针是通过提前烘焙来得到该位置使用的 <code>Cubemap</code> 的，<strong>在游戏运行时反射探针中存储的 <code>Cubemap</code> 并不会发生变化。</strong> 需要注意的是，<strong>这种类型的反射探针在烘焙时同样只会处理那些静态物体</strong>（即那些被标识为 <code>Reflection Probe Static</code> 的物体）；</p>
+<p><strong><code>Realtime</code></strong>，这种类型则会<strong>实时更新当前的 <code>Cubemap</code>，并且不受静态物体还是动态物体的影响。</strong> 当然，<strong>这种类型的反射探针需要花费更多的处理时间</strong>，因此，在使用时应当非常小心它们的性能。<strong>幸运的是，Unity 允许我们从脚本中触发来精确控制反射探针的更新</strong>；</p>
+<p>最后一种是 <strong><code>Custom</code></strong>，这种类型的探针<strong>既可以让我们从编辑器中烘焙它，也可以让我们使用一个自定义的 <code>Cubemap</code> 来作为反射映射</strong>，但<strong>自定义的 <code>Cubemap</code> 不会被实时更新。</strong></p>
+</blockquote>
+<p><strong>整理成一张表：</strong></p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th><code>Cubemap</code> 从哪来</th>
+<th>运行时会变吗</th>
+<th>处理哪些物体</th>
+<th>性能</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Baked</code></strong></td>
+<td>编辑器<strong>烘焙</strong>（预计算）</td>
+<td><strong>❌ 永远不变</strong></td>
+<td><strong>只处理 <code>Reflection Probe Static</code> 的静态物体</strong></td>
+<td><strong>最省</strong>（运行时零开销）</td>
+<td><strong>静止场景</strong>（室内、关卡、建筑）</td>
+</tr>
+<tr>
+<td><strong><code>Realtime</code></strong></td>
+<td><strong>运行时实时渲染</strong></td>
+<td><strong>✅ 每帧 / 脚本触发</strong></td>
+<td><strong>静态 + 动态全都算</strong></td>
+<td><strong>最贵</strong>（等于每帧多渲一遍场景）</td>
+<td><strong>会变的反射</strong>（可破坏物、水、镜子走廊）</td>
+</tr>
+<tr>
+<td><strong><code>Custom</code></strong></td>
+<td>编辑器烘焙<strong>或</strong>你塞一张 <code>Cubemap</code></td>
+<td><strong>❌</strong>（自定义的不更新）</td>
+<td>看烘焙时的设置</td>
+<td>中等</td>
+<td><strong>风格化/假反射</strong>（想控制反射长什么样）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>这张表里最容易被忽略、也最要命的一格是 <code>Baked</code> 的"只处理静态物体"。</strong></p>
+<p><strong>"静态"这两个字，是"预计算"的通行证。</strong> 第 16 章的烘焙、18.3.1 的 <code>Baked</code> 光照、这里的 <code>Baked</code> 探针 —— <strong>全都是"你把物体标成 <code>Static</code>，我才能在编辑器里提前算好"</strong>。</p>
+<p><strong>所以"Baked 探针拍不到你的角色"不是 bug，是定义。</strong> 角色是动态的，<strong>没人能提前知道它明天站在哪儿</strong>。</p>
+<p>📌 <strong>推论（工程上很重要）</strong>：<strong>一个 <code>Baked</code> 探针 + 一个会动的物体 = 这个物体永远反射"没人"的场景。</strong> 如果场景里必须"有人/有车"出现在镜子里，<strong>那个探针就得是 <code>Realtime</code>，或者用"反射探针 + 把角色也标成 <code>Reflection Probe Static</code>（角色不动才行）"。</strong></p>
+<p>🎯 <strong><code>Realtime</code> 探针"贵"到什么程度？</strong> <strong>书里只说了"需要花费更多的处理时间"，我把账算给你听：</strong></p>
+<p><strong>一个 <code>Cubemap</code> 是 6 个面</strong> → <strong>等于"在那个位置用一台 90° FOV 的相机渲 6 次"</strong> → 如果分辨率是 256，<strong>就是 6 张 256² 的渲染</strong>。</p>
+<p><strong>所以 <code>Realtime</code> 探针的"单位"不是"一个"，是"六次场景渲染"。</strong> 场景里有 10 个，理论上是 60 次。这就是为什么<strong>Unity 允许"脚本触发更新"</strong> —— <strong>别每帧都渲，只在"真的需要"的时候渲一次。</strong></p>
+<p>📌 <strong>"从脚本中触发"具体是什么？</strong> <strong>Unity 5 里是 <code>ReflectionProbe.RenderProbe()</code></strong>（书里没给函数名，只说了"允许从脚本触发"，我补上）。<strong>用法就是：玩家走进大厅的那一刻调一次，而不是每帧调。</strong></p>
+<p><strong>这一招在"镜子/水面"场景里非常实用</strong>：<strong>水面不用每帧精确反射</strong>，<strong>每 2~3 帧渲一次，肉眼基本看不出来。</strong></p>
+</blockquote>
+<hr>
+<h2>四、<code>Baked</code> 也不省心：它"拍什么"和"摆哪儿"是两件事</h2>
+<p><strong>书（书页 355）先说本书的例子：</strong></p>
+<blockquote>
+<p>我们在本节使用的场景中放置了 <strong>3 个反射探针</strong>，它们的类型都是 <code>Baked</code>（<strong>前提是我们把场景中的物体标识成了 <code>Static</code></strong>）。使用反射探针前后的对比效果如图 18.15 所示。</p>
+</blockquote>
+<p><strong>图 18.15</strong>（书页 356）并排两张：</p>
+<ul>
+<li><strong>左</strong>：<strong>没放反射探针</strong> —— 木屋里的盾牌/金属件反射的是"外面的天空"，<strong>跟周围环境不搭</strong>；</li>
+<li><strong>右</strong>：<strong>放了两个反射探针</strong> —— <strong>墙上盾牌的反射变了</strong>（能看到木屋内部的结构），<strong>书里特意提示"注意墙上的盾牌与左图的差别"。</strong></li>
+</ul>
+<blockquote>
+<p>🎯 <strong>看图的方法：</strong> <strong>这种"前后对比图"永远先看"最反光的那块"</strong> —— 本例就是盾牌。<strong>因为反射探针的效果只体现在"光滑/金属"的表面</strong>，<strong>哑光的木头、石头你盯半天也看不出区别。</strong></p>
+<p>📌 <strong>这也是一个"调试顺序"</strong>：<strong>"探针有没有生效" → 找场景里最亮的金属看一眼</strong>，比对着墙看快十倍。</p>
+</blockquote>
+<p><strong>然后是这段最"实战"的部分 —— 探针该摆哪儿：</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>在放置反射探针时，我们选取的位置并不是任意的。</strong></p>
+<p><strong>通常来说，反射探针应该被放置在那些具有明显反射现象的物体的旁边，或是一些墙角等容易发生遮挡的物体周围。</strong></p>
+<p>在本例使用的场景中，<strong>木屋内的盾牌具有比较明显的反射效果，而盾牌本身又被木屋遮挡</strong>，因此，<strong>其中一个反射探针的位置就在盾牌附近。</strong></p>
+<p>🎯🔥 <strong>"摆哪儿"的两条原则，书里一句话给了，但值得展开：</strong></p>
+<p><strong>原则一："谁反光，就摆在谁旁边"</strong> —— 反射是"空间局部"的（<strong>同一个房间里，反射都差不多</strong>），<strong>所以探针的作用是"给这个区域一个代表性视角"</strong>。</p>
+<p><strong>原则二："视野被遮挡的地方，要单独摆"</strong> —— 这是<strong>书上那句"墙角等容易发生遮挡的物体周围"的真正含义</strong>。</p>
+<p><strong>为什么？</strong> <strong>因为"遮挡"会改变"你看到的世界"。</strong> 站在木屋门口往外看，<strong>左半边是墙、右半边是院子</strong>；站在院子中间看，<strong>四面都是院子</strong>。<strong>这两处的反射图像完全不同，一个探针代表不了另一个。</strong></p>
+<p>📌 <strong>所以摆探针的直觉是："假想我就站在这里，我看到的世界，和隔壁房间看到的一样吗？"</strong> <strong>不一样 → 就得再来一个。</strong></p>
+</blockquote>
+<p><strong>接着是"影响区域"和"重叠混合"：</strong></p>
+<blockquote>
+<p>当我们放置好探针后，<strong>我们还需要为它们定义每个探针的影响区域</strong>，当反射物体进入到这个区域后，<strong>反射探针就会对物体的反射产生影响。</strong></p>
+<p>通常情况下，<strong>反射探针的影响区域之间往往会有所重叠</strong>，例如，本例中盾牌附近的反射探针和另外两个（一个在木屋前方，一个在木屋后方）的影响区域都有所重叠。</p>
+<p>此时，<strong>Unity 会计算反射物体的包围盒与这些重叠区域的交叉部分，并据此来选择使用的反射映射。</strong></p>
+<p><strong>如果当前的目标平台使用的是 SM 3.0 及以上的话，Unity 还可以允许我们在这些互相重叠的反射探针之间进行混合，来实现平缓的反射过渡效果。</strong></p>
+<p>🎯🔥 <strong>"包围盒 × 重叠区域求交" —— 这句话是"探针怎么选"的全部机制，很值得记住：</strong></p>
+<p><strong>不是"按物体中心点选最近探针"</strong>，而是<strong>把物体的 <code>Bounds</code>（包围盒）拿去和每个探针的"影响区域"（<code>Box</code> 或 <code>Sphere</code>）求交集</strong> → <strong>交集大的探针"权重大"</strong> → <strong>多个探针都有交集时，就按比例混。</strong></p>
+<p><strong>为什么用包围盒而不是中心点？</strong> <strong>因为物体可能很大</strong>（一栋楼、一节车厢）—— <strong>"中心点"落在 A 探针区域，但"半个身子"在 B 探针区域</strong>，<strong>光按中心点选，接缝处会"跳变"。</strong></p>
+<p>📌⚠️ <strong>这里书里有个表述容易让人读糊涂，我提醒一下：</strong></p>
+<p><strong>前面说"如果物体周围存在多个反射探针，Unity 还会在这些反射结果之间进行插值"</strong>，<strong>后面又说"SM 3.0 及以上才可以混合"</strong>。<strong>两句读下来像"先说默认会插值、又说需要 SM 3.0 才行"，自相矛盾。</strong></p>
+<p><strong>实际是两件不同层次的事：</strong><br>
+- <strong>"插值/平滑过渡"是能力</strong>（硬件够 → 能混）；<br>
+- <strong>"这个物体到底混不混"是开关</strong> —— <strong>在 <code>Mesh Renderer</code> 的 <code>Reflection Probes</code> 下拉框里选</strong>：<strong><code>Simple</code>（只用最近的一个）/ <code>Blend Probes</code>（混两个）/ <code>Blend Probes and Skybox</code>（连天空一起混）。</strong></p>
+<p><strong>所以书里后面那个例子里说"把 <code>Reflection Probes</code> 设置为 <code>Simple</code>，这样保证它们只会使用离它们最近的一个反射探针"</strong> —— <strong>这才是"控制混不混"的地方</strong>。<strong><code>Simple</code> = 不混，<code>Blend</code> = 混。</strong></p>
+<p>📌 <strong>书里没提、但工程上必用的一个参数：<code>Blend Distance</code>（混合距离）。</strong> <strong>它决定"在两个探针的影响区域边界上，多宽的一条带子里做渐变"。</strong></p>
+<p><strong><code>Blend Distance = 0</code></strong> → <strong>硬切</strong>（走过边界，反射"啪"地换一张）；<br>
+<strong><code>Blend Distance</code> 稍大</strong> → <strong>在边界附近平滑过渡</strong>（走过边界，反射"缓缓"换成另一张）。</p>
+<p><strong>坑在于：<code>Blend Distance</code> 太大会让"两个房间的反射互相污染"</strong>（你站在客厅里，反射里却带着卧室的窗帘）。<strong>经验值：设成"房间尺寸的 10%~20%"，别超过墙厚。</strong></p>
+</blockquote>
+<hr>
+<h2>五、<code>interreflections</code>（互相反射）：两面镜子对着照</h2>
+<p><strong>书（书页 355~356）：</strong></p>
+<blockquote>
+<p>使用 Unity 内置的反射探针的<strong>另一个好处是，我们可以模拟互相反射（<code>interreflections</code>）</strong>。我们曾在 10.1 节中讲到<strong>使用传统的 <code>Cubemap</code> 方法无法模拟互相反射的效果</strong>。</p>
+<p>例如，<strong>假设场景中有两面互相面对面的镜子，在理想情况下，它们不仅会反射自己对面的那面镜子，也会反射那面镜子里反射的图像。只要反射光线没有被完全吸收，反射就会一直进行下去。</strong></p>
+<p><strong>要实现这种效果，就需要追踪光线的反射轨迹，这是传统的反射方法所无法实现的。Unity 5 引入的 GI 系统让这种效果变成了可能</strong>，我们在本书资源的 <code>Scene_18_3_2</code> 场景中展示了这样的一个例子，如图 18.16 所示。</p>
+</blockquote>
+<p><strong>图 18.16</strong>（书页 356）右边那张：<strong>两个金属球左右并排，每个球里都能看到"另一个球 + 另一个球里的自己"</strong> —— <strong>书里说"两个金属反射的图像包含了两次互相反射的效果"。</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>"互相反射"就是"反射的反射"</strong> —— 用递归的话说：<strong><code>R₀</code> = 直接看到的世界；<code>R₁</code> = 看到"别人反射的世界"；<code>R₂</code> = 看到"别人反射的、别人反射的世界"……</strong></p>
+<p><strong>传统 <code>Cubemap</code> 只能给你 <code>R₀</code></strong>（因为拍那张照片的时候，"镜子里的镜子"还是空的/错的）。<br>
+<strong>要做 <code>R₁</code>，就得"拍一张照片，把上一张照片贴到镜子上，再拍一张"</strong> —— <strong>这就是"迭代"</strong>。<strong>所以它天然是"烘焙"的活</strong>（时间可以慢慢花）。</p>
+</blockquote>
+<p><strong>书（书页 356）接着讲了具体做法，这一段是"操作级"的：</strong></p>
+<blockquote>
+<p>在图 18.16 所示的场景中，<strong>我们在每个金属球的位置处放置了一个反射探针，并把每个金属球上的 <code>Mesh Renderer</code> 组件中的 <code>Reflection Probes</code> 设置为 <code>Simple</code>，这样保证它们只会使用离它们最近的一个反射探针。</strong></p>
+<p>默认情况下，<strong>反射探针只会捕捉一次反射</strong>，也就是说，<strong>左边金属球使用的反射探针只会捕捉到由右边的金属球第一次反射过来的光线。</strong></p>
+<p>但在理想情况下，<strong>反射过来的光线会继续被左边的金属球反射，并对右边的金属球造成影响。Unity 允许我们控制物体之间这样来回反射的次数</strong>，这可以通过改变图 18.11 中的 <strong><code>Reflection Bounces</code></strong> 参数来实现。<strong>在图 18.16 所示的场景中，我们把这个值设为了 2。</strong></p>
+<p>🎯🔥 <strong><code>Reflection Bounces</code> = "递归深度"。</strong> <strong>上一段我们把它当成"光照设置里的一个参数"讲过（默认 1），这里终于给了它的"用途"：</strong></p>
+<p><strong><code>1</code></strong> → <strong>只能看到"一次反射"</strong>（镜子 A 里有镜子 B，但 B 里没有 A）；<br>
+<strong><code>2</code></strong> → <strong>能看到"两次"</strong>（A 里有 B，B 里有 A，A 的 A 里没了）；<br>
+<strong><code>n</code></strong> → <strong>能看到 n 次</strong>（理论上无限，实际上 2~3 次之后"能量已经很弱、肉眼看不出"）。</p>
+<p><strong>为什么"次数"不能太高？</strong> 因为<strong>每一次 bounce = 把整个场景的探针再渲一遍</strong> —— <strong><code>Bounces = 3</code> + 10 个探针 = 30 次 <code>Cubemap</code> 渲染。</strong></p>
+</blockquote>
+<p><strong>书（书页 356）紧接着给了"性能警告"：</strong></p>
+<blockquote>
+<p>然而，<strong>正如本节一开始所提到的，使用反射探针往往需要更多的计算时间。这些探针实际上也是通过在它的位置上放置一个摄像机，来渲染得到一个 <code>Cubemap</code>。</strong></p>
+<p><strong>如果我们把反弹次数设置的很大，或是使用实时渲染，那么这些探针很可能会造成性能瓶颈。</strong></p>
+<p>🎯 <strong>把"三笔账"放在一起看，就明白为什么"探针"是 PBR 的"隐形大头"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>开销来源</th>
+<th>倍数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>探针数量</strong></td>
+<td>× N</td>
+<td>每个探针 = 一个位置</td>
+</tr>
+<tr>
+<td><strong><code>Cubemap</code> 六面</strong></td>
+<td>× 6</td>
+<td>每个探针 = 6 次渲染</td>
+</tr>
+<tr>
+<td><strong><code>Reflection Bounces</code></strong></td>
+<td>× B</td>
+<td>每次反弹 = 全部重渲</td>
+</tr>
+</tbody>
+</table>
+<p><strong>总账 = N × 6 × B 次场景渲染。</strong> <strong>N=3、B=2 → 36 次。</strong> <strong>这就是为什么"室外大场景 + 一堆实时探针"会卡死。</strong></p>
+<p>📌 <strong>而这也解释了 Unity 的一个默认值：<code>Bounces</code> 默认是 1</strong> —— <strong>因为绝大多数场景"一次反射"就够看了</strong>，<strong>"两面镜子对照"是特例</strong>（要专门为它掏钱）。</p>
+</blockquote>
+<hr>
+<h2>六、18.3.3 调整材质：整章最"祛魅"的一句话</h2>
+<p>这一节很短（书页 356），<strong>但它是"讲 PBR 的人最容易讲错"的地方，作者一句话说清了：</strong></p>
+<blockquote>
+<p>要得到真实可信的渲染效果，我们需要为场景中的物体指定合适的材质。<strong>需要再次提醒读者的是，基于物理的渲染并不意味着一定要模拟像照片真实的效果。</strong></p>
+<p><strong>基于物理的渲染更多的好处在于，可以让我们的场景在各种光照条件下都能得到令人满意的效果，同时不需要频繁地调整材质参数。</strong></p>
+<p>🎯🔥🔥 <strong>这句话是全章"最该划红线"的一句，因为它把 PBR 的价值从"画质"挪到了"工程"：</strong></p>
+<p><strong>很多人以为 PBR = "看起来像照片"。</strong> <strong>错。</strong></p>
+<p><strong>PBR 真正的红利是：材质参数和光照解耦。</strong></p>
+<p><strong>非 PBR 时代最痛的事是什么？</strong> <strong>"这个金属在 A 场景调好了，搬到 B 场景就发灰"</strong> —— 因为 <code>Phong</code> 的高光强度、环境光反射强度，<strong>都是"凭感觉填的数字"，它们其实是"对某个特定光照的补偿"</strong>。<strong>一换光照，补偿就失效，你就得重调。</strong></p>
+<p><strong>PBR 把"补偿"删掉了</strong>：<strong><code>Albedo</code> 是"表面颜色"、<code>Metallic</code> 是"是不是金属"、<code>Smoothness</code> 是"多光滑"，它们在物理上有唯一答案</strong>，<strong>换到任何光照下都还是那个答案</strong> → <strong>所以"不用反复调"。</strong></p>
+<p>📌 <strong>一句话记：</strong> <strong>"PBR 不是'更真实'，是'更省事' —— 顺手才更真实。"</strong></p>
+<p><strong>书里那句"并不意味着一定要模拟像照片真实的效果"还有一层现实意义：</strong> <strong>风格化游戏（卡通、Low Poly、像素）也能用 PBR</strong> —— <strong>你要的是"光照一致"，不是"照片"</strong>。<strong>《原神》就是 PBR + 卡通着色（第 14 章那套）。</strong></p>
+</blockquote>
+<p><strong>书里接着讲了本例的材质"用了哪些图"：</strong></p>
+<blockquote>
+<p>在 Unity 中，<strong>要想和全局光照、反射探针等内置功能良好地配合来得到出色的渲染结果，就需要使用 Unity 内置的 <code>Standard Shader</code>。</strong> 我们已经在 18.2.2 节中学习了如何针对不同类别的物体来调整它们使用的材质属性。</p>
+<p>在本例中，<strong>我们使用了更复杂的纹理和模型，它们都来自于 Unity 官方的示例项目 <code>Viking Village</code>。</strong> 这些材质可以为读者制作自己的材质提供一些参考，例如，<strong>场景中所有物体都使用了高光反射纹理（<code>Specular Texture</code>）、遮挡纹理（<code>Occlusion Texture</code>）、法线纹理（<code>Normal Texture</code>），一些材质还使用了细节纹理来提供更多的细节表现。</strong></p>
+<p>🎯 <strong>"所有物体都用了三张图" —— 这句话其实在说"PBR 的成本结构变了"：</strong></p>
+<p><strong>以前一个材质 = 一张 <code>Diffuse</code>（+ 可选 <code>Normal</code>）</strong>；<strong>现在一个 PBR 材质 = <code>Albedo</code> + <code>Metallic/Smoothness</code> + <code>Normal</code> + <code>Occlusion</code>（+ <code>Detail</code>）</strong>。</p>
+<p><strong>这不是"美工变懒了"，是"信息量变多了"</strong>：<strong>"这层漆磨花到什么程度、这块铁锈得多厉害、这个凹槽有多深"，以前靠"打光 + 手绘阴影"糊过去</strong>，<strong>现在必须"老老实实画出来"，因为光照会变，糊不过去了。</strong></p>
+<p>📌 <strong>书里没提、但值得知道的两个"补充"：</strong><br>
+- <strong><code>Occlusion</code>（AO）为什么在 PBR 里特别重要？</strong> <strong>因为 PBR 的间接光（<code>GI</code>）"不分场合地照亮一切"</strong>（第 18.3.1 那套），<strong>墙角、缝隙本来该"照不到"，<code>GI</code> 却会硬塞光进去</strong> → <strong><code>AO</code> 就是"手动把不该亮的地方压暗"的补丁。</strong><br>
+- <strong><code>Detail</code> 纹理为什么出现？</strong> <strong>因为 <code>Albedo</code> 的分辨率被"贴图预算"卡着</strong>（一章讲过的带宽问题），<strong>大面积的表面（地板、石墙）近看就糊</strong> → <strong><code>Detail</code> 是一张"高频平铺的小图"，乘在 <code>Albedo</code> 上补细节</strong>，<strong>不需要把 <code>Albedo</code> 做到 4K。</strong></p>
+</blockquote>
+<hr>
+<h2>七、18.3.4 线性空间：一句话埋雷，一整节来拆</h2>
+<p>这一节（书页 356~357）只有三小段，<strong>但它埋了整章最大的一个坑，作者自己也没在这一节解释，只标了一句"见 18.4.2"。</strong></p>
+<p><strong>书（书页 356）：</strong></p>
+<blockquote>
+<p>在使用基于物理的渲染方法渲染整个场景时，<strong>我们应该使用线性空间（<code>Linear Space</code>）来得到最好的渲染效果。</strong> 默认情况下，<strong>Unity 会使用伽马空间（<code>Gamma Space</code>）</strong>，如果要使用线性空间的话，<strong>我们需要在 <code>Edit → Project Settings → Player → Other Settings → Color Space</code> 中选择 <code>Linear</code> 选项。</strong> 图 18.17 显示了分别在线性空间和伽马空间下场景的渲染结果。</p>
+</blockquote>
+<p><strong>图 18.17</strong>（书页 356）并排两张：</p>
+<ul>
+<li><strong>左</strong>：<strong>线性空间下的渲染结果</strong>；</li>
+<li><strong>右</strong>：<strong>伽马空间下的渲染结果</strong>。</li>
+</ul>
+<p><strong>书里没细说"差在哪"，我按图说一句</strong>：<strong>伽马空间那张"整体偏闷、暗部糊死、亮部发灰"</strong>；<strong>线性空间那张"暗部有层次、亮部不过曝、对比更透气"</strong> —— <strong>尤其是木头的暗面、屋檐下的阴影，线性那张能看到纹理。</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>"默认是伽马空间"这件事，是 PBR 在 Unity 5 里最大的"隐藏坑"：</strong></p>
+<p><strong>你按 18.2 的教程调好了材质，光照也对齐了，<code>Skybox</code> 太阳也对上了</strong> —— <strong>结果整个场景"灰蒙蒙、发闷、怎么说都不对"</strong> → <strong>八成是 <code>Color Space</code> 还是 <code>Gamma</code>。</strong></p>
+<p><strong>这个坑的恶劣之处在于：它看起来像"美术问题"，其实是"数学问题"。</strong> <strong>你会去调 <code>Exposure</code>、调 <code>Intensity</code>、调 <code>Albedo</code></strong>，<strong>调到天亮也调不对</strong>，<strong>因为"错的不是参数，是坐标系"。</strong></p>
+<p>📌 <strong>所以"做 PBR 场景的第一件事"（比调材质还早）：<code>Edit → Project Settings → Player → Other Settings → Rendering → Color Space = Linear</code>。</strong></p>
+<p><strong>⚠️ 书里路径少写了一层：<code>Color Space</code> 在 <code>Other Settings</code> 下面的 <code>Rendering</code> 分组里</strong>（Unity 5.3 之后都是这样）。<strong>照着书找会找不到那一项。</strong></p>
+</blockquote>
+<p><strong>然后是"缺点"，书（书页 357）说得很实在：</strong></p>
+<blockquote>
+<p>从图 18.17 中可以看出，<strong>使用线性空间可以得到更加真实的效果。但它的缺点在于，需要一些硬件支持来实现线性计算，但一些移动平台对它的支持并不好。</strong> 这种情况下，<strong>我们往往只能退而求其次，选择伽马空间进行渲染和计算。</strong></p>
+<p>📌 <strong>这句话书里有两个"但"字连用</strong>（"但它的缺点在于……但一些移动平台……"），<strong>读起来有点绕，意思其实很简单：</strong></p>
+<p><strong>"线性空间要好硬件"</strong>（要支持 <code>sRGB</code> 纹理自动采样、要 <code>float</code> 精度的缓冲、要能"写入前自动编码"）<strong>，2016 年那会儿的中低端手机 / <code>OpenGL ES 2.0</code> 设备撑不住</strong> → <strong>只能退回伽马空间。</strong></p>
+<p>🎯 <strong>那"退回伽马空间"是不是就"放弃 PBR"了？</strong> <strong>不是。</strong> <strong>书在 18.4.2 会给出"手动版伽马校正"</strong> —— <strong>在 <code>shader</code> 里自己写 <code>pow(tex, 2.2)</code> 和 <code>pow(color, 1/2.2)</code></strong>。<strong>这就是"用 <code>shader</code> 的成本换硬件的缺失"。</strong> <strong>（下一段细讲，这里先记住"有这么个补丁"。）</strong></p>
+</blockquote>
+<p><strong>最后一段，书里把"为什么"直接推给了后面：</strong></p>
+<blockquote>
+<p>那么，<strong>线性空间、伽马空间到底是什么意思？为什么线性空间可以得到更加真实的效果呢？这就需要介绍伽马校正（<code>Gamma Correction</code>）的相关内容了。</strong></p>
+<p>实际上，<strong>当我们在默认的伽马空间下进行渲染计算时，由于使用了非线性的输入数据，导致很多计算都是在非线性空间下进行的，这意味着我们得到的结果并不符合真实的物理期望。</strong></p>
+<p>除此之外，<strong>由于输出时没有考虑显示器的显示伽马的影响，会导致渲染出来的画面整体偏暗，总是和真实世界不像。</strong></p>
+<p>尽管在 Unity 中我们可以通过之前所说的步骤直接选择在线性空间进行渲染，<strong>Unity 会在背后为我们照顾好一切，但了解伽马校正的原理对我们理解渲染计算有很大帮助。</strong></p>
+<p>🎯🔥 <strong>这三句话，其实是"伽马校正"这一整节的"目录"：</strong></p>
+<ol>
+<li><strong>"输入是错的"</strong> → <strong>纹理是 <code>sRGB</code> 编码的</strong>（<code>0.5</code> 的像素值，对应的物理亮度只有 <code>0.22</code>）；</li>
+<li><strong>"算也是错的"</strong> → <strong>在非线性空间里做"加法/乘法/插值"，结果不符合物理</strong>（第 80 段讲的"混合时出现蓝色渐变"就是它）；</li>
+<li><strong>"输出还是错的"</strong> → <strong>显示器有 2.2 的显示伽马</strong>，<strong>你不补偿，它就把画面压暗</strong>。</li>
+</ol>
+<p><strong>"Unity 会在背后为我们照顾好一切"</strong> —— <strong>这句话是"能用就行"的态度</strong>；<strong>但它紧接着说"了解原理对理解渲染计算有很大帮助"</strong> —— <strong>这才是"为什么这本书还要花 5 页讲伽马"的原因</strong>：<strong>因为"黑箱"在跨平台、手写 <code>shader</code>、做后处理时一定会漏出来。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>"一个 <code>Cubemap</code> 走天下"必然穿帮</strong> —— 车开进隧道，车窗还在反射蓝天白云。<strong>因为反射是"空间局部"的，不是"全局"的。</strong></li>
+<li>📌 <strong>两种解法</strong>：<strong>脚本自己"在合适时机、合适位置生成 <code>Cubemap</code>"</strong>（麻烦，三个问题都要自己答） / <strong>反射探针</strong>（Unity 5 内置）。</li>
+<li>🎯🔥 <strong>反射探针的本质 = "在那个位置放一台 6 面相机，拍一张 <code>Cubemap</code> 存起来"</strong>（书里原话："实际上也是通过在它的位置上放置一个摄像机，来渲染得到一个 <code>Cubemap</code>"）。<strong>它不是"探测"，是"拍照"。</strong></li>
+<li>📌 <strong>它的抽象和"默认探针"是同一套</strong> —— <strong><code>Skybox</code> 的反射也被塞进一个"默认反射探针"里</strong>，<strong>所以"天空反射"和"你自己摆的探针"能混在一起。</strong></li>
+<li>🎯 <strong>三种类型</strong>：<strong><code>Baked</code></strong>（烘焙，<strong>运行时不变，只处理 <code>Reflection Probe Static</code> 静态物体</strong>，最省）/ <strong><code>Realtime</code></strong>（<strong>实时、静态动态全算、最贵、可脚本触发</strong>）/ <strong><code>Custom</code></strong>（<strong>烘焙或塞自定义 <code>Cubemap</code>，不实时更新</strong>）。</li>
+<li>⚠️🔥 <strong><code>Baked</code> 的"只处理静态物体"不是 bug 是定义</strong> —— <strong>"静态"是"预计算"的通行证</strong>（和 <code>lightmap</code> 完全同一个约束）。<strong>"Baked 探针拍不到角色"是正常的。</strong></li>
+<li>🎯 <strong><code>Realtime</code> 探针的"贵"要这么算</strong>：<strong>1 个探针 = 6 面 <code>Cubemap</code> = 6 次场景渲染</strong>。<strong>所以它有"脚本触发"这个开关</strong>（<code>ReflectionProbe.RenderProbe()</code>，书里只说"允许从脚本触发"）—— <strong>"需要时才渲"，别每帧渲。</strong></li>
+<li>📌 <strong>实用招：</strong> <strong>水面/镜子每 2~3 帧渲一次</strong>（肉眼几乎看不出延迟），<strong>比每帧渲省一半以上。</strong></li>
+<li>🎯🔥 <strong>探针摆哪儿，两条原则</strong>：<strong>"谁反光，就摆在谁旁边"</strong> + <strong>"视野被遮挡的地方要单独摆"</strong>（书里那句"墙角等容易发生遮挡的物体周围"的真正含义）。</li>
+<li>📌 <strong>判断"要不要再来一个探针"的直觉</strong>：<strong>"假想我站在这里，看到的世界和隔壁房间看到的一样吗？"</strong> <strong>不一样 → 再来一个。</strong></li>
+<li>🎯 <strong>"探针怎么选"的机制是"包围盒 × 影响区域求交"</strong>，<strong>不是"按中心点选最近"</strong> —— 因为<strong>大物体（楼、车厢）跨区域时，按中心点选会在接缝处"跳变"。</strong></li>
+<li>📌⚠️ <strong>书里"插值"和"SM 3.0 才能混合"两句容易读糊涂</strong> —— <strong>"能不能混"是硬件能力</strong>，<strong>"这个物体混不混"是 <code>Mesh Renderer</code> 的 <code>Reflection Probes</code> 下拉框</strong>：<strong><code>Simple</code>（不混，只用最近一个）/ <code>Blend Probes</code>（混两个）/ <code>Blend Probes and Skybox</code>（连天空一起混）。</strong></li>
+<li>🎯 <strong>书里没提、实战必用：<code>Blend Distance</code></strong> —— <strong>影响区域边界上"多宽的一条带子做渐变"。<code>0</code> = 硬切（走过边界反射"啪"地换），</strong>太大 = "两个房间的反射互相污染"<strong>。</strong>经验：房间尺寸的 10%~20%，别超过墙厚。**</li>
+<li>🎯🔥 <strong><code>interreflections</code>（互相反射）= "反射的反射"</strong> —— <strong><code>R₀</code> 直接看世界 / <code>R₁</code> 看"别人反射的世界" / <code>R₂</code> 看"别人反射的、别人反射的世界"。传统 <code>Cubemap</code> 只能给 <code>R₀</code>。</strong></li>
+<li>📌 <strong>为什么 <code>interreflections</code> 天然是"烘焙"的活？</strong> <strong>因为它要"迭代"</strong>：<strong>拍一张 → 把上一张贴到镜子上 → 再拍一张</strong>。<strong>运行时没这个时间。</strong></li>
+<li>🎯 <strong><code>Reflection Bounces</code> = "递归深度"</strong>（默认 1）：<strong>1 次 = 镜子 A 里有 B、B 里没有 A</strong>；<strong>2 次 = A 有 B、B 有 A</strong>（图 18.16 就是 2）。<strong>2~3 次之后能量已经弱到肉眼看不出。</strong></li>
+<li>🔥 <strong>探针的"三笔账"：<code>探针数 N</code> × <code>6 面</code> × <code>Bounces B</code> = 总渲染次数。</strong> <strong>N=3、B=2 → 36 次场景渲染。</strong> <strong>这就是"室外大场景 + 一堆实时探针"卡死的原因，也是 <code>Bounces</code> 默认 1 的原因。</strong></li>
+<li>🎯🔥🔥 <strong>18.3.3 那句"祛魅"的话，是整章最该划红线的</strong>：<strong>"基于物理的渲染并不意味着一定要模拟像照片真实的效果"</strong> —— <strong>PBR 的红利不是"画质"，是"材质参数与光照解耦"。</strong></li>
+<li>📌 <strong>为什么"解耦"这么值钱？</strong> <strong>非 PBR 的高光强度/环境反射强度，本质是"对某个特定光照的补偿"</strong> → <strong>换场景就得重调</strong>；<strong>PBR 的 <code>Albedo</code>/<code>Metallic</code>/<code>Smoothness</code> 是"物理上有唯一答案"</strong> → <strong>换任何光照都还是那个答案。</strong></li>
+<li>🎯 <strong>一句话记：</strong> <strong>"PBR 不是'更真实'，是'更省事' —— 顺手才更真实。"</strong> <strong>而且风格化（卡通/Low Poly）也能用 PBR</strong>（《原神》= PBR + 卡通着色，第 14 章那套）。</li>
+<li>📌 <strong><code>Viking Village</code> 里"所有物体都有三张图"</strong>（<code>Specular</code> / <code>Occlusion</code> / <code>Normal</code>，部分还有 <code>Detail</code>）—— <strong>这是 PBR 的成本结构变了</strong>：<strong>以前一张 <code>Diffuse</code>，现在一套图，因为"光照会变，手绘阴影糊不过去了"。</strong></li>
+<li>🎯 <strong><code>Occlusion</code>（<code>AO</code>）在 PBR 里格外重要，是因为 <code>GI</code> 会"不分场合地照亮一切"</strong> —— <strong>墙角、缝隙本该照不到，<code>GI</code> 硬塞光进去</strong> → <strong><code>AO</code> 是"手动把不该亮的地方压暗"的补丁。</strong></li>
+<li>📌 <strong><code>Detail</code> 纹理的存在理由</strong>：<strong><code>Albedo</code> 分辨率被"带宽预算"卡着</strong>，<strong>大面积表面（地板、石墙）近看就糊</strong> → <strong>用一张"高频平铺小图"乘上去补细节</strong>，<strong>不用把 <code>Albedo</code> 做到 4K。</strong></li>
+<li>🎯🔥 <strong>做 PBR 场景的第一件事，不是调材质，是 <code>Color Space = Linear</code>。</strong> <strong>"默认是 <code>Gamma</code>"这个坑的恶劣之处：它看起来像"美术问题"，其实是"数学问题"</strong> —— <strong>你会去调 <code>Exposure</code>/<code>Intensity</code>/<code>Albedo</code>，调到天亮也调不对。</strong></li>
+<li>⚠️ <strong>书里路径少写了一层</strong>：<strong><code>Color Space</code> 在 <code>Other Settings → Rendering</code> 下面</strong>（书里写的是 <code>Other Settings → Color Space</code>），<strong>照着找会找不到。</strong></li>
+<li>📌 <strong>线性空间的"硬件门槛"</strong>（书里两个"但"字连用的那句）：<strong>要 <code>sRGB</code> 纹理自动采样、要浮点缓冲、要写入前自动编码</strong> → <strong>2016 年的中低端机 / <code>GLES 2.0</code> 撑不住</strong> → <strong>只能退回伽马空间。</strong></li>
+<li>🎯 <strong>"退回伽马空间 ≠ 放弃 PBR"</strong> —— <strong>18.4.2 会给"手动版"：<code>pow(tex, 2.2)</code> 解码输入、<code>pow(color, 1/2.2)</code> 编码输出。</strong> <strong>用 <code>shader</code> 的成本，换硬件的缺失。</strong></li>
+<li>📌 <strong>18.3.4 最后三句话，就是"伽马校正"这一节的目录：</strong> <strong>① 输入是错的</strong>（<code>sRGB</code> 纹理：像素 <code>0.5</code> ≈ 亮度 <code>0.22</code>）；<strong>② 算也是错的</strong>（非线性空间里做加法/插值）；<strong>③ 输出还是错的</strong>（显示器 2.2 的显示伽马会把画面压暗）。</li>
+<li>🎯 <strong>"Unity 会在背后为我们照顾好一切"是"能用就行"的态度</strong>；<strong>而"了解原理"的价值在于：跨平台、手写 <code>shader</code>、做后处理时，黑箱一定会漏出来。</strong></li>
+<li><strong>下一段（18.4.1 什么是全局光照 + 18.4.2 什么是伽马校正）预告</strong>：<strong><code>Enlighten</code> 的"简化光线追踪"到底在算什么、为什么"预计算只对静态物体有效"、为什么"反射探针要单独存在"（动态物体的反射）；以及伽马曲线的完整来历 —— <code>0.45</code> 编码伽马、<code>2.2</code> 显示伽马、<code>CRT</code> 那个"奇妙的巧合"、<code>sRGB</code> 标准怎么把两者凑成 <code>2.2 × 0.45 ≈ 1</code>、以及</strong>"在 <code>Gamma</code> 空间里混合为什么会冒出蓝色"<strong>（图 18.20/18.21 那两张对比图）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_82.html" rel="noopener noreferrer">上一篇：环境光、全局光照与三种烘焙模式</a>　·　<a href="posts-draft_unity_shader_84.html" rel="noopener noreferrer">下一篇：预计算全局光照与伽马校正</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_84.html">‹ <!-- -->Unity Shader 入门精要 · 84｜预计算全局光照与伽马校正</a><a href="posts-draft_unity_shader_82.html">Unity Shader 入门精要 · 82｜环境光、全局光照与三种烘焙模式<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

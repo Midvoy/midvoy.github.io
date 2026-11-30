@@ -1,0 +1,455 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 70｜Overdraw 与片元优化 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_70"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 70｜Overdraw 与片元优化</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 70 段 · 原书第 16 章《Unity 中的渲染优化技术》</p>
+<p>上一段治的是顶点。这一节治片元，而且开篇就点名了敌人：</p>
+<blockquote>
+<p>另一个造成 GPU 瓶颈的是<strong>需要处理过多的片元</strong>。这部分优化的重点在于<strong>减少 overdraw</strong>。简单来说，<strong>overdraw 指的就是同一个像素被绘制了多次</strong>。</p>
+</blockquote>
+<p><strong>"同一个像素被绘制了多次"</strong> —— 这句话要和第 66 段那句"过多片元的两个来源"连起来读：</p>
+<ul>
+<li><strong>"过多片元"（数量）</strong> = 分辨率造成的（1920×1080 = 200 万像素，跑一遍片元着色器）；</li>
+<li><strong>"overdraw"（重复）</strong> = <strong>同一像素跑了好几遍片元着色器</strong>。</li>
+</ul>
+<p><strong>降分辨率治的是前者，治不了后者。</strong> <strong>这一节治的是后者。</strong></p>
+<hr>
+<h2>一、Overdraw 视图：它显示的是"最坏情况"</h2>
+<blockquote>
+<p>Unity 还提供了查看 overdraw 的视图，我们可以在 <strong>Scene 视图左上方的下拉菜单中选择 <code>Overdraw</code></strong> 即可。实际上，<strong>这里的视图只是提供了查看物体相互遮挡的层数，并不是真正的最终屏幕绘制的 overdraw</strong>。也就是说，<strong>可以理解为它显示的是，如果没有使用任何深度测试和其他优化策略时的 overdraw</strong>。这种视图是<strong>通过把所有对象都渲染成一个透明的轮廓</strong>，通过<strong>查看透明颜色的累计程度</strong>，来判断物体之间的遮挡。当然，我们可以使用一些措施来<strong>防止这种最坏情况的出现</strong>。</p>
+</blockquote>
+<p><strong>这段话里有一句非常重要、很多人会误解的话：</strong></p>
+<blockquote>
+<p><strong>"它显示的是，如果没有使用任何深度测试和其他优化策略时的 overdraw。"</strong></p>
+<p>⚠️🔥 <strong>所以 Scene 视图的 <code>Overdraw</code> 模式显示的是"上限"，不是"实际值"。</strong></p>
+<p><strong>你打开一看满屏通红，不要慌</strong> —— <strong>因为真实渲染时，深度测试会把大部分被挡住的像素剔掉</strong>（不跑片元着色器）。<strong>它显示的是"如果什么都不优化会有多糟"。</strong></p>
+<p>🎯 <strong>那它有什么用？两个用途：</strong><br>
+1. <strong>找"叠得最厚的地方"</strong> —— 红得发亮那块，就是"这里有 10 层东西叠着"，去查那儿有什么；<br>
+2. <strong>对比"改前/改后"</strong> —— 你把一片粒子云改小了，红度下降了，<strong>说明你确实减了 overdraw</strong>（虽然绝对值不准，但相对变化准）。</p>
+<p>📌 <strong>和第 67 段"Editor 的数字要去真机验"是同一个道理：</strong> <strong>编辑器视图给的是"相对信号"，不是"绝对指标"。</strong></p>
+</blockquote>
+<p><strong>机制也值得说一句</strong>：它把<strong>所有物体都渲染成半透明轮廓</strong>（无深度测试），<strong>颜色叠加</strong> —— 叠 1 层是浅色，叠 5 层就接近纯色。<strong>所以你看到的"亮度"= "这一像素被覆盖了几次"。</strong></p>
+<hr>
+<h2>二、16.6.1 控制绘制顺序：为什么"从前到后"能省</h2>
+<blockquote>
+<p>为了最大限度地避免 overdraw，一个重要的优化策略就是<strong>控制绘制顺序</strong>。<strong>由于深度测试的存在，如果我们可以保证物体都是从前往后绘制的，那么就可以很大程度上减少 overdraw。</strong> 这是因为，<strong>在后面绘制的物体由于无法通过深度测试，因此，就不会再进行后面的渲染处理。</strong></p>
+</blockquote>
+<p><strong>这句话要拆开看，因为它是本节的理论基础：</strong></p>
+<p><strong>渲染一个像素时，GPU 做的事是：</strong></p>
+<pre><code>1. 光栅化 → 这个三角形盖住了哪些像素
+2. 深度测试 → 这个像素的深度比已有的更近吗？
+   ├─ 不更近 → 直接丢弃（不跑片元着色器）  ← 省的就是这里
+   └─ 更近   → 跑片元着色器 → 写颜色 + 写深度
+</code></pre>
+<p><strong>所以如果"近的物体先画"，那么"远的物体"就会在</strong>第 2 步<strong>被扔掉，根本不进第 3 步。</strong></p>
+<pre><code>先画远的、后画近的：        先画近的、后画远的：
+ 远物 → 跑着色器 → 写       近物 → 跑着色器 → 写
+ 近物 → 跑着色器 → 覆盖     远物 → 深度测试失败 → 丢弃 ✅
+                                （省了一次片元着色器）
+</code></pre>
+<p><strong>"从前往后"能把"每像素 N 次着色"压到"每像素 1 次"（在不透明物体里）。</strong></p>
+<blockquote>
+<p>🔥 <strong>这个机制叫 "early-z"（早期深度测试）</strong> —— <strong>在片元着色器之前就做深度判断。</strong> <strong>第 66 段讲的 Early-Z 架构（Adreno/Mali）就是把这个能力做进硬件。</strong></p>
+<p>⚠️ <strong>但 early-z 有个前提：片元着色器不能"改变这个像素存不存在"。</strong> 一旦你用了 <code>clip</code>/<code>discard</code>（第 8 章透明度测试、第 15 章消融），<strong>GPU 就无法提前判断</strong> —— <strong>early-z 失效。</strong> <strong>这一点我在下面"打补丁"那节要专门讲。</strong></p>
+</blockquote>
+<p><strong>然后是 Unity 的规则：</strong></p>
+<blockquote>
+<p>在 Unity 中，那些<strong>渲染队列数目小于 2500</strong>（如 <code>"Background"</code>、<code>"Geometry"</code> 和 <code>"AlphaTest"</code>）的对象都被认为是<strong>不透明（opaque）的物体</strong>，<strong>这些物体总体上是从前往后绘制的</strong>，而使用<strong>其他的队列</strong>（如 <code>"Transparent"</code>、<code>"Overlay"</code> 等）的物体，则是<strong>从后往前绘制的</strong>。这意味着，我们<strong>可以尽可能地把物体的队列设置为不透明物体的渲染队列，而尽量避免使用半透明队列</strong>。</p>
+</blockquote>
+<hr>
+<h2>三、那个 2500 的分界线（第三次出现，这次讲全了）</h2>
+<p><strong>"2500"这个数字，在我们的笔记里已经是第三次出现了：</strong></p>
+<table>
+<thead>
+<tr>
+<th>出现位置</th>
+<th>当时的语境</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第 48 段（12.1 <code>PostEffectsBase</code>）</strong></td>
+<td>后处理脚本判断"要不要在透明物体之前执行"</td>
+</tr>
+<tr>
+<td><strong>第 61 段（13.4 边缘检测）</strong></td>
+<td><code>[ImageEffectOpaque]</code> 让描边只作用于不透明物体</td>
+</tr>
+<tr>
+<td><strong>第 70 段（16.6.1 这里）</strong></td>
+<td><strong>"&lt; 2500 算不透明，从前往后画"</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>这次终于能把它讲全了 —— 这是 Unity 的"渲染队列（Render Queue）"体系：</strong></p>
+<table>
+<thead>
+<tr>
+<th>队列名</th>
+<th>数值</th>
+<th>排序方式</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Background</code></td>
+<td><strong>1000</strong></td>
+<td><strong>从前到后</strong></td>
+<td>天空盒（书里建议用 <code>Geometry+1</code>）</td>
+</tr>
+<tr>
+<td><code>Geometry</code>（默认）</td>
+<td><strong>2000</strong></td>
+<td><strong>从前到后</strong></td>
+<td><strong>普通不透明物体</strong></td>
+</tr>
+<tr>
+<td><code>AlphaTest</code></td>
+<td><strong>2450</strong></td>
+<td><strong>从前到后</strong></td>
+<td>透明度测试（草、树叶）</td>
+</tr>
+<tr>
+<td>— <strong>2500 分界线</strong> —</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>Transparent</code></td>
+<td><strong>3000</strong></td>
+<td><strong>从后往前</strong></td>
+<td>半透明（玻璃、粒子、UI）</td>
+</tr>
+<tr>
+<td><code>Overlay</code></td>
+<td><strong>4000</strong></td>
+<td><strong>从后往前</strong></td>
+<td>屏幕叠加（准星、全屏特效）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>所以"2500"不是魔法数字，是"不透明与透明的分界线"：</strong><br>
+- <strong>&lt; 2500 → 不透明 → 可以"从前到后"（不写混合、要写深度）</strong>；<br>
+- <strong>≥ 2500 → 透明 → 必须"从后往前"（要混合、通常不写深度）</strong>。</p>
+<p><strong>这个排序不是"美不美观"，是"物理上必须这样"</strong> —— <strong>不透明才能"先近后远"（远处的被剔），透明只能"先远后近"（近处的要盖在远处之上混合）。</strong></p>
+<p>📌 <strong>所以"尽量用不透明队列"这句建议的真正含义是：</strong> <strong>"能不用 alpha blend 就不用"</strong> —— <strong>因为一旦进了 <code>Transparent</code>，你就同时失去了"从前到后排序"和"深度写入"两件事。</strong> <strong>这是第 8 章（透明）讲过的全部代价，在这里变成了"性能账单"。</strong></p>
+</blockquote>
+<hr>
+<h2>四、FPS 那个技巧：主角先画、杂兵后画</h2>
+<blockquote>
+<p>而且，我们还可以<strong>充分利用 Unity 的渲染队列来控制绘制顺序</strong>。例如，<strong>在第一人称射击游戏中，对于游戏中的主要人物角色来说，他们使用的 shader 往往比较复杂</strong>，但是，<strong>由于他们通常会挡住屏幕的很大一部分区域，因此我们可以先绘制他们（使用更小的渲染队列）</strong>。而对于<strong>一些敌方角色，他们通常会出现在各种掩体后面，因此，我们可以在所有常规的不透明物体后面渲染他们</strong>（使用更大的渲染队列）。</p>
+</blockquote>
+<p><strong>这个技巧很实用，我把它的"决策逻辑"画出来：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Shader 贵不贵</th>
+<th>一定可见吗</th>
+<th>挡住屏幕大吗</th>
+<th>策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>主角（手里的枪、手臂）</strong></td>
+<td><strong>贵</strong>（细节多）</td>
+<td><strong>几乎一定可见</strong></td>
+<td><strong>大</strong></td>
+<td><strong>先画（小队列）</strong></td>
+</tr>
+<tr>
+<td><strong>杂兵（掩体后）</strong></td>
+<td>便宜</td>
+<td><strong>经常被挡住</strong></td>
+<td>小</td>
+<td><strong>后画（大队列）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么"主角先画"反而更省？</strong> <strong>因为主角"反正一定要算"</strong>（它一定可见），<strong>而先画它，可以让"它挡住的那些东西"在深度测试里被扔掉。</strong></p>
+<p><strong>为什么"杂兵后画"？</strong> 因为<strong>它们大概会被掩体挡住</strong> —— <strong>后画的话，它们大概率深度测试失败，连片元着色器都不跑。</strong></p>
+<blockquote>
+<p>🎯 <strong>抽象成一条原则：</strong><br>
+<strong>"贵且必现的先画"</strong>（省掉它后面被挡住的）、<strong>"便宜且可能被挡的后画"</strong>（靠深度测试白捡）。</p>
+<p>📌 <strong>这个技巧本质上是"用队列数字手写一个粗略的遮挡剔除"</strong> —— <strong>它不需要烘焙（对比 16.5.3 的遮挡剔除），只需要你知道"这个游戏里什么东西一定会挡住什么"。</strong> <strong>成本几乎为零，收益却很实在。</strong></p>
+<p><strong>它对"固定视角"的游戏特别有效</strong>（FPS 的第一人称手臂、RTS 的固定俯视地形、过场动画）。</p>
+</blockquote>
+<p><strong>然后是天空盒：</strong></p>
+<blockquote>
+<p>而对于<strong>天空盒子</strong>来说，<strong>它几乎覆盖了所有的像素，而且我们知道它永远会出现在所有物体的后面</strong>，因此，<strong>它的队列可以设置为 <code>"Geometry+1"</code></strong>。这样，就可以<strong>保证不会因为它而造成 overdraw</strong>。</p>
+<p><strong>这些排序的思想往往可以节省掉很多渲染时间。</strong></p>
+<p>🔥 <strong><code>"Geometry+1"</code> = 2001</strong> —— <strong>比普通几何（2000）大 1，所以"在几何之后画"。</strong></p>
+<p><strong>为什么这么做能省？</strong> 因为天空盒<strong>覆盖全屏</strong>（200 万像素）：<br>
+- <strong>如果先画天空盒</strong> → 全屏 200 万像素都跑了片元着色器 → <strong>然后被所有物体覆盖</strong> → <strong>白算</strong>；<br>
+- <strong>如果后画（<code>Geometry+1</code>）</strong> → <strong>被物体挡住的那些像素，深度测试失败，不跑片元着色器</strong> → <strong>只剩"真正露天的部分"要算</strong>。</p>
+<p><strong>这就是"面积越大、越该后画"的典型。</strong> <strong>Unity 内置的天空盒就是这么做的</strong>（它的队列本来就是 1000，但如果你自己做一个全屏背景，记得设成 2001）。</p>
+<p>⚠️ <strong>一个易错点：<code>Background</code>（1000）是"最先画"，不是"最后画"。</strong> <strong>名字叫 Background，但它排在 Geometry 之前</strong> —— 因为它是"最远的东西"，按"从前到后"的规则，最远的排最后…… <strong>等等，这里有个矛盾。</strong></p>
+<p><strong>澄清一下：</strong> Unity 的 <code>Background</code> 队列（1000）<strong>确实排在 Geometry 之前</strong>。<strong>为什么？</strong> 因为<strong>天空盒/背景"画在最前面"是历史原因 + 它可以"先铺底"</strong>（很多情况下它不需要深度测试）。<strong>但代价就是"全屏白算"</strong> —— <strong>这正是书里为什么建议把你自己做的天空盒设成 <code>Geometry+1</code> 的原因：绕开这个历史默认值。</strong></p>
+<p>📌 <strong>所以"队列数值越小越先画"这条规则是对的，但"Background 一定最优"是错的</strong> —— <strong>书里这个小建议的本质是"别用 Background 画全屏背景"。</strong></p>
+</blockquote>
+<hr>
+<h2>五、16.6.2 透明物体：结构性的 overdraw</h2>
+<blockquote>
+<p>对于半透明对象来说，<strong>由于它们没有开启深度写入，因此，如果要得到正确的渲染效果，就必须从后往前渲染</strong>。这意味着，<strong>半透明物体几乎一定会造成 overdraw</strong>。</p>
+</blockquote>
+<p><strong>"几乎一定会"五个字，说得很准确。因为这是"结构性"的，不是"配置错了"：</strong></p>
+<ul>
+<li><strong>不写深度</strong> → <strong>后面的透明层无法被"前面的透明层"挡掉</strong>（因为深度里没记录）；</li>
+<li><strong>从后往前</strong> → <strong>每层都要真的画一遍</strong>（因为要按顺序混合）。</li>
+</ul>
+<p><strong>所以"3 层玻璃叠在一起"，就是"同一像素跑 3 次片元着色器"，无解。</strong></p>
+<blockquote>
+<p>然后作者列了三种"移动端灾难"：</p>
+<p>因此，<strong>如果场景中包含了<code>大面积的半透明对象</code>，或者有<code>很多层相互覆盖的半透明对象</code>（即便它们每个的面积可能都不大），或者是<code>透明的粒子效果</code>，在移动设备上也会造成大量的 overdraw。这是应该尽量避免的。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>灾难</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>大面积半透明</strong>（全屏雾、全屏滤镜）</td>
+<td><strong>面积 × 层数</strong>，直接把 200 万像素乘上几倍</td>
+</tr>
+<tr>
+<td><strong>多层小面积</strong>（10 层小烟雾）</td>
+<td><strong>每层都要过一遍</strong>，面积小但层数多</td>
+</tr>
+<tr>
+<td><strong>透明粒子效果</strong></td>
+<td><strong>粒子本来就"大量 + 重叠 + 半透明"，天生 overdraw 之王</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>然后是 GUI 的例子，很现实：</strong></p>
+<blockquote>
+<p>例如，<strong>对于 GUI 对象来说，它们大多被设置成了半透明</strong>，如果<strong>屏幕中 GUI 占据的比例太多</strong>，而<strong>主摄像机又没有进行调整而是投影整个屏幕</strong>，那么 <strong>GUI 就会造成大量 overdraw</strong>。</p>
+</blockquote>
+<p><strong>解法：</strong></p>
+<blockquote>
+<p>对于上述 GUI 的这种情况，我们可以尽量<strong>减少窗口中 GUI 所占的面积</strong>。如果实在无能为力，我们可以把 <strong>GUI 的绘制和三维场景的绘制交给不同的摄像机</strong>，而其中<strong>负责三维场景的摄像机的视角范围尽量不要和 GUI 的相互重叠</strong>。当然，这样会<strong>对游戏的美观度产生一定影响</strong>，因此，我们可以在<strong>代码中对机器的性能进行判断</strong>，例如，<strong>首先关闭一些耗费性能的功能，如果发现这个机器表现非常良好，再尝试开启一些特效功能</strong>。</p>
+<p>🎯 <strong>最后那句"先关特效，表现好再开"，是"动态画质（dynamic quality scaling）"的雏形</strong> —— <strong>在 2016 年，这个思路相当超前</strong>（现在所有手游都有"根据帧率自动降画质"）。</p>
+<p>📌 <strong>注意它的"方向"：不是"表现差就降"，而是"先保守，再试探"</strong> —— <strong>因为"降画质"玩家会立刻发现（体验下降），"升画质"玩家只会惊喜。</strong> <strong>这是个"心理上更安全"的策略。</strong></p>
+</blockquote>
+<hr>
+<h2>六、给自己打一个补丁：alpha test 比 alpha blend 更差</h2>
+<p><strong>这里是本段最重要的一段，也是我要"修正自己"的一段。</strong></p>
+<blockquote>
+<p>在移动平台上，<strong>透明度测试也会影响游戏性能</strong>。虽然透明度测试<strong>没有关闭深度测试</strong>，但由于它的实现使用了 <strong><code>discard</code> 或 <code>clip</code> 操作</strong>，而这些操作会<strong>导致一些硬件的优化策略失效</strong>。</p>
+<p>例如，我们之前讲过 <strong>PowerVR 使用的基于瓦片的延迟渲染技术，为了减少 overdraw 它会在调用片元着色器前就判断哪些瓦片被真正渲染的</strong>。但是，由于<strong>透明度测试在片元着色器中使用了 <code>discard</code> 函数改变了片元是否会被渲染的结果</strong>，因此，<strong>GPU 就无法使用上述的优化策略了</strong>。也就是说，<strong>只要在执行了所有的片元着色器后，GPU 才知道哪些片元会被真正渲染到屏幕上</strong>，这样，<strong>原先那些可以减少 overdraw 的优化就都无效了。</strong></p>
+<p><strong>这个时候，使用透明度混合的性能往往比使用透明度测试更好。</strong></p>
+<p>🔥🔥 <strong>先做一个诚实的更正：我在第 66 段（16.1 移动平台）说过一句"这一节书里没讲，但它是 16.1 为什么重要的真正答案。我补上"—— 然后我讲了"<code>clip</code>/<code>discard</code> 会打破 TBDR 的 HSR"。</strong></p>
+<p><strong>其实书里讲了，就在书页 321（16.6.2）。</strong> <strong>我当时还没读到那一页，所以把它当成了"书里的空白"。</strong> <strong>现在页码对上了：书页 321，第三段。</strong> <strong>我那段推导和书里的结论一致，只是位置错了。</strong></p>
+<p>📌 <strong>这也说明一件事：读技术书"跳着读"很容易重复造轮子。</strong> <strong>同一个洞见，可能在你自己推导之后、在后面某一页被作者用更精炼的话写出来。</strong> <strong>所以"笔记里写'书里没讲'之前，最好先确认一下后面几节。"</strong> <strong>—— 这条我记下了。</strong></p>
+</blockquote>
+<p><strong>现在把这个结论讲透，因为它是全节最反直觉的一句：</strong></p>
+<p><strong>直觉上我们会想：</strong></p>
+<ul>
+<li><strong>alpha test（<code>clip</code>）</strong>：不混合、不排序、<strong>还能写深度</strong> → "应该更便宜"；</li>
+<li><strong>alpha blend</strong>：要排序、不写深度、每层都画 → "应该更贵"。</li>
+</ul>
+<p><strong>但在 TBDR 上，实情可能反过来：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>alpha <strong>test</strong>（<code>clip</code>）</th>
+<th>alpha <strong>blend</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>深度写入</td>
+<td>✅ 写</td>
+<td>❌ 不写</td>
+</tr>
+<tr>
+<td>需要排序</td>
+<td>❌ 不用</td>
+<td>✅ <strong>必须</strong>（从后往前）</td>
+</tr>
+<tr>
+<td><strong>HSR（隐藏面消除）</strong></td>
+<td>❌ <strong>失效</strong>（"存不存在"要等片元跑完才知道）</td>
+<td>✅ <strong>仍然有效</strong>（片元一定存在）</td>
+</tr>
+<tr>
+<td><strong>被遮挡的像素</strong></td>
+<td><strong>全部跑片元着色器（白算）</strong></td>
+<td><strong>被 HSR 剔掉</strong></td>
+</tr>
+<tr>
+<td>overdraw 来源</td>
+<td><strong>"被遮挡但还是要算"</strong></td>
+<td><strong>"多层叠加"</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>所以两者的"贵"在完全不同的地方：</strong><br>
+- <strong>alpha test 贵在"HSR 失效"</strong> → <strong>场景里遮挡越多，它越亏</strong>（一个被墙挡住 90% 的树叶，那 90% 也得跑片元着色器）；<br>
+- <strong>alpha blend 贵在"层数"</strong> → <strong>叠得越多越亏，但被遮挡的部分是免费的</strong>。</p>
+<p><strong>所以"谁更便宜"取决于场景</strong>：<strong>遮挡多的地方（室内、树丛前）→ 用 alpha blend</strong>；<strong>几乎不遮挡的地方（开阔草地）→ alpha test 也可以。</strong></p>
+<p>📌 <strong>这就是为什么书里用"往往"两个字</strong> —— <strong>不是绝对结论，是"在某些架构、某些场景下"。</strong> <strong>而移动端"层数少、遮挡多"很常见，所以"往往"成立。</strong></p>
+</blockquote>
+<p><strong>顺带补一条书里没说的</strong>：<strong><code>clip</code> 还有个副作用 —— 它会禁用"early-z"</strong>（不只是 TBDR 的 HSR，<strong>传统架构的早期深度测试也会被破坏</strong>，因为"这个像素会不会被丢弃"要等片元着色器）。<strong>所以"用 <code>clip</code> 做透明度测试"在任何架构上都有代价，只是 TBDR 上更明显。</strong></p>
+<hr>
+<h2>七、16.6.3 实时光照：一个物体"小于 1 个逐像素光源"</h2>
+<blockquote>
+<p><strong>实时光照对于移动平台是一种非常昂贵的操作。</strong> 如果场景中包含了<strong>过多的点光源</strong>，并且使用了<strong>多个 Pass 的 Shader</strong>，那么很有可能会造成性能下降。</p>
+<p>例如，<strong>一个场景里如果包含了 3 个逐像素的点光源</strong>，而且使用了逐像素的 Shader，那么很有可能<strong>将 draw call 数目（CPU 的瓶颈）提高 3 倍</strong>，同时也会<strong>增加 overdraw（GPU 的瓶颈）</strong>。这是因为，<strong>对于逐像素的光源来说，被这些光源照亮的物体需要被再渲染一次</strong>。更糟糕的是，<strong>无论是静态批处理还是动态批处理，对于这种额外的处理逐像素光源的 Pass 都无法进行批处理</strong>，也就是说，<strong>它们会中断批处理</strong>。</p>
+</blockquote>
+<p><strong>这正好把我们第 68 段那个"2 变 8"的实验推到了极端：</strong></p>
+<pre><code>1 个平行光（Base Pass）    → 1 次
++ 1 个点光源（Add Pass）    → 再 1 次
++ 1 个点光源（Add Pass）    → 再 1 次
++ 1 个点光源（Add Pass）    → 再 1 次
+        ↓
+一个物体被画 4 次
+</code></pre>
+<p><strong>而且这 4 次里，"Add Pass 的那 3 次"完全不批处理、还各自跑一遍片元着色器（overdraw）。</strong></p>
+<blockquote>
+<p>⚠️ <strong>注意这个"双重打击"：draw call 涨（CPU 累）+ overdraw 涨（GPU 累）。</strong> <strong>一个光源同时打两边。</strong></p>
+</blockquote>
+<p><strong>然后是本节最有实操价值的一句：</strong></p>
+<blockquote>
+<p>当然，游戏场景还是需要光照才能得到出色的画面效果。我们看到很多<strong>成功的移动平台的游戏，它们的画面效果看起来好像包含了很多光源，但其实这都是骗人的</strong>。这些游戏往往使用了<strong>烘焙技术，把光照提前烘焙到一张光照纹理（lightmap）中</strong>，然后在运行时刻只需要根据纹理采样得到光照结果即可。另一个模拟光源的方法是使用 <strong>God Ray</strong>。场景中很多小型光源的效果都是靠这种方法模拟的。<strong>它们一般并不是真的光源，很多情况是通过透明纹理模拟得到的。</strong></p>
+<p><strong>在移动平台上，一个物体使用的逐像素光源数目应该小于 1（不包括平行光）。</strong> 如果一定要使用更多的实时光，可以选择用<strong>逐顶点光照</strong>来代替。</p>
+<p>🔥🔥 <strong>"看起来光源很多，但其实都是骗人的"</strong> —— 这句话值得刻在脑子里。</p>
+<p><strong>行业真相：绝大多数"光影绚烂"的手游，实时光源只有"一个平行光"（太阳），其余全靠：</strong><br>
+- <strong>烘焙光照（lightmap）</strong>：静态物体的光照"画"进一张贴图；<br>
+- <strong>假光（God Ray、光斑贴图、自发光材质）</strong>：一条"透明纹理"贴在空气里；<br>
+- <strong>顶点光照</strong>：便宜，但只有"顶点级"精度（第 32 段 9.1.2 讲过）；<br>
+- <strong>LUT</strong>（下面讲）。</p>
+<p>🎯 <strong>"一个物体使用的逐像素光源数目应该小于 1"</strong> —— <strong>注意是"小于 1"，不是"≤ 0"。</strong></p>
+<p><strong>这个说法很妙</strong>：它的意思是<strong>"平均下来不到一个"</strong> —— <strong>场景里可以有逐像素点光源，但只能影响极少数物体</strong>（比如"离玩家最近的那盏灯"）。<strong>只要有 2 个光源同时照亮一个物体，你就超标了。</strong></p>
+</blockquote>
+<hr>
+<h2>八、LUT：用一张纹理换掉一个 BRDF</h2>
+<p><strong>然后是《ShadowGun》那个例子，它是移动端光照优化的教科书：</strong></p>
+<blockquote>
+<p>在游戏 <strong>《ShadowGun》</strong> 中，游戏角色看起来使用了<strong>非常复杂高级的光照计算，但这实际上是优化后的结果</strong>。开发者们把<strong>复杂的光照计算存储到一张查找纹理（lookup texture，也被称为查找表，lookup table，LUT）中</strong>。然后在运行时刻，我们<strong>只需要使用光源方向、视角方向、法线方向等参数，对 LUT 采样得到光照结果即可</strong>。</p>
+<p>使用这样的查找纹理，<strong>不仅可以让我们使用更出色的光照模型，例如，更加复杂的 BRDF 模型，还可以利用查找纹理的大小来进一步优化性能</strong>，例如，<strong>主要角色可以使用更大分辨率的 LUT，而一些 NPC 就使用较小的 LUT</strong>。《ShadowGun》的开发者<strong>开发了一个 LUT 烘焙工具</strong>，来帮助美工人员快速调整光照模型，并把结果存储到 LUT 中。</p>
+</blockquote>
+<p><strong>LUT 的思路，和第 14 章那张 <code>_Ramp</code> 是同一个家族，但更"通用"：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>14.1 卡通 <code>_Ramp</code></th>
+<th>ShadowGun 的 LUT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>输入</strong></td>
+<td><strong>一个 <code>diff</code>（1 个维度）</strong></td>
+<td><strong>两个参数（常见是 <code>NdotL</code> × <code>NdotH</code>，或"菲涅耳 × 粗糙度"）</strong></td>
+</tr>
+<tr>
+<td><strong>纹理</strong></td>
+<td><strong>一维（横向）</strong></td>
+<td><strong>二维（一张表）</strong></td>
+</tr>
+<tr>
+<td><strong>输出</strong></td>
+<td>颜色</td>
+<td><strong>光照结果（含高光、边缘光）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>"用两个参数查一张二维表"</strong> —— 只要你想要的 BRDF 能用两个数描述，就能"烘成一张图"。</p>
+<blockquote>
+<p>🔥🔥 <strong>LUT 的本质是"把运行时的数学，搬到编辑时的美术手里"。</strong></p>
+<p><strong>好处有三层：</strong><br>
+1. <strong>性能</strong>：<strong>一次纹理采样，代替一整套 BRDF 计算</strong>（省了几十次乘加、几次 <code>pow</code>）；<br>
+2. <strong>效果</strong>：<strong>可以用"物理上不成立、但好看"的模型</strong>（因为不用实时算，随便你怎么烘）；<br>
+3. <strong>可控性</strong>：<strong>美术可以在 PS 里直接改这张图</strong>，改完立刻生效，不用等程序改代码。</p>
+<p>🎯 <strong>第 3 条是最狠的</strong> —— <strong>它把"光照调参"从"程序改 Shader"变成了"美术改贴图"。</strong> <strong>这就是为什么《ShadowGun》的开发者要专门做一个"LUT 烘焙工具"：它让"调光"变成了美术的日常操作。</strong></p>
+<p>📌 <strong>"分级 LUT"也是个好思路</strong>：<strong>主角 512×512、NPC 64×64</strong> —— <strong>用纹理分辨率当"画质档位"</strong>。<strong>这是"按重要性分配预算"的最直接体现。</strong></p>
+</blockquote>
+<p><strong>最后一句关于阴影：</strong></p>
+<blockquote>
+<p><strong>实时阴影同样是一个非常消耗性能的效果。不仅是 CPU 需要提交更多的 draw call，GPU 也需要进行更多的处理。</strong> 因此，我们应该尽量<strong>减少实时阴影</strong>，例如，<strong>使用烘焙把静态物体的阴影信息存储到光照纹理中，而只对场景中的动态物体使用适当的实时阴影。</strong></p>
+<p>🎯 <strong>"静态烘焙 + 动态实时"就是"混合光照（Mixed Lighting）"</strong> —— <strong>它能省掉 16.3 那个"4 个 draw call 渲阴影"里的大部分</strong>（因为静态物体的阴影已经在 lightmap 里了）。</p>
+</blockquote>
+<hr>
+<h2>九、16.6 的三节，其实是"片元的三个来源"</h2>
+<p><strong>把三节摆在一起，你会发现它们治的是三种不同的"重复"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>小节</th>
+<th>治的什么</th>
+<th>手段</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>16.6.1 控制绘制顺序</strong></td>
+<td><strong>"不必要的重复"</strong>（被挡住了还在算）</td>
+<td><strong>从前往后 + 队列调优</strong></td>
+<td>无（免费）</td>
+</tr>
+<tr>
+<td><strong>16.6.2 警惕透明物体</strong></td>
+<td><strong>"结构性的重复"</strong>（透明必须每层都画）</td>
+<td><strong>减少面积/层数</strong></td>
+<td>美术妥协</td>
+</tr>
+<tr>
+<td><strong>16.6.3 减少实时光照</strong></td>
+<td><strong>"额外的 Pass"</strong>（每个光源一遍）</td>
+<td><strong>烘焙 / 假光 / LUT / 逐顶点</strong></td>
+<td>前期制作成本</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>三条都指向同一个词：<code>同一个像素被算了多少次</code>。</strong></p>
+<p><strong>而三种"重复"的性质完全不同：</strong><br>
+- <strong>第一种是"可以避免的"</strong>（排对顺序就没了，<strong>免费的午餐</strong>）；<br>
+- <strong>第二种是"算法决定的"</strong>（透明混合必须叠加，<strong>只能减量</strong>）；<br>
+- <strong>第三种是"功能决定的"</strong>（你要多光源就得付钱，<strong>只能换实现方式</strong>）。</p>
+<p>📌 <strong>所以优化的顺序也是这个：先做"免费的第一种"（改队列、排顺序），再考虑"减法"（减透明），最后才"换实现"（烘焙/LUT）。</strong> <strong>前两步几乎不花钱，第三步要动制作流程。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>overdraw = "同一个像素被绘制了多次"</strong> —— <strong>它和"过多片元"（分辨率造成）是两个不同的病</strong>：<strong>降分辨率治后者，治不了前者。</strong></li>
+<li>⚠️🔥 <strong>Scene 视图的 <code>Overdraw</code> 模式显示的是"最坏情况"</strong> —— 书里明说"<strong>它显示的是，如果没有使用任何深度测试和其他优化策略时的 overdraw</strong>"。<strong>满屏通红不要慌</strong>，真实渲染会剔掉大部分。</li>
+<li>🎯 <strong>它的两个用途</strong>：<strong>找"叠得最厚的地方"</strong>、<strong>对比改前/改后的"相对变化"</strong>。<strong>和"Editor 数字要去真机验"同理：编辑器给的是相对信号，不是绝对指标。</strong></li>
+<li>🔥 <strong>"从前到后"为什么能省</strong>：<strong>深度测试在片元着色器之前做（early-z）→ 远处的物体深度测试失败 → 不跑片元着色器 → 白省一次。</strong> <strong>"从前往后"能把"每像素 N 次着色"压到"1 次"。</strong></li>
+<li>⚠️ <strong>early-z 的前提是"片元着色器不能改变像素存不存在"</strong> —— <strong>一旦用了 <code>clip</code>/<code>discard</code>，early-z 失效。</strong></li>
+<li>🔥🔥 <strong>那个 "2500" 的分界线，在本笔记里第三次出现（第 48、61、70 段），这次终于讲全了</strong>：<strong><code>Background(1000)</code> / <code>Geometry(2000)</code> / <code>AlphaTest(2450)</code> &lt; 2500 → 不透明 → 从前到后</strong>；<strong><code>Transparent(3000)</code> / <code>Overlay(4000)</code> ≥ 2500 → 透明 → 从后往前</strong>。</li>
+<li>🎯 <strong>这个排序不是"美不美观"，是"物理上必须"</strong>：<strong>不透明才能"先近后远"（远处的被剔），透明只能"先远后近"（近处要盖在远处之上混合）。</strong></li>
+<li>📌 <strong>"尽量用不透明队列"的真正含义是"能不用 alpha blend 就不用"</strong> —— <strong>一旦进了 <code>Transparent</code>，你同时失去"从前到后排序"和"深度写入"两件事。</strong></li>
+<li>🎯🔥 <strong>FPS 那个技巧的决策逻辑</strong>：<strong>主角/手里的枪 → Shader 贵、几乎一定可见、挡屏幕大 → 先画（小队列），因为它"反正一定要算"，先画能让它挡住的东西被剔掉</strong>；<strong>杂兵 → 常被掩体挡住 → 后画（大队列），靠深度测试白捡。</strong></li>
+<li>🎯 <strong>抽象成一条原则</strong>：<strong>"贵且必现的先画，便宜且可能被挡的后画。"</strong> <strong>本质是"用队列数字手写一个粗略的遮挡剔除"（不用烘焙），对固定视角游戏（FPS/RTS/过场）特别有效。</strong></li>
+<li>🔥 <strong>天空盒设 <code>"Geometry+1"</code>（2001）</strong> —— <strong>比几何大 1，所以"在几何之后画"</strong>；<strong>因为天空盒覆盖全屏（200 万像素），后画能让被物体挡住的像素被剔掉。</strong> <strong>面积越大、越该后画。</strong></li>
+<li>⚠️ <strong>易错点：<code>Background</code>（1000）是"最先画"，不是"最后画"</strong> —— <strong>书里建议设 <code>Geometry+1</code>，本质是"绕开这个历史默认值"，别用 <code>Background</code> 画全屏背景。</strong></li>
+<li>🔥 <strong>透明物体"几乎一定"overdraw，因为这是"结构性"的</strong>：<strong>不写深度 → 后面的透明层无法被前面的挡掉；从后往前 → 每层都要真画。</strong> <strong>"3 层玻璃叠一起" = 同像素跑 3 次片元着色器，无解。</strong></li>
+<li>📌 <strong>三种"移动端灾难"</strong>：<strong>大面积半透明（面积×层数）</strong>、<strong>多层小面积（层数多）</strong>、<strong>透明粒子（大量+重叠+半透明，天生 overdraw 之王）</strong>。</li>
+<li>🎯 <strong>"先关特效、表现好再开"是"动态画质"的雏形</strong>（2016 年很超前）—— <strong>而且方向很讲究：不是"表现差就降"，是"先保守再试探"</strong>。<strong>因为"降画质"玩家立刻发现，"升画质"只会惊喜。</strong></li>
+<li>🔥🔥 <strong>给自己打补丁</strong>：<strong>我在第 66 段说"书里没讲 <code>clip</code> 破 HSR，我补上"—— 其实书里讲了，在书页 321（16.6.2）</strong>，我当时还没读到。<strong>推导一致，位置错了。</strong></li>
+<li>📌 <strong>教训</strong>：<strong>读技术书跳着读容易重复造轮子</strong> —— <strong>同一个洞见，可能在你推导之后、在后面某一页被作者用更精炼的话写出来。</strong> <strong>"写'书里没讲'之前，先确认后面几节。"</strong></li>
+<li>🎯🔥 <strong>最反直觉的结论：在移动平台上，透明度测试（<code>clip</code>）的性能往往比透明度混合更差。</strong> <strong>因为 <code>discard</code> 让 GPU 无法在片元着色前剔除，HSR 失效，"被遮挡的像素全部要跑片元着色器（白算）"。</strong></li>
+<li>🎯 <strong>两者的"贵"在完全不同的地方</strong>：<strong>alpha test 贵在"HSR 失效"（遮挡越多越亏）</strong>；<strong>alpha blend 贵在"层数"（叠得越多越亏，但被遮挡的部分免费）。</strong> <strong>所以"谁更便宜"取决于场景：遮挡多（室内、树丛前）→ 用 blend；几乎不遮挡（开阔草地）→ test 也可以。</strong></li>
+<li>📌 <strong>书里用"往往"两个字是准确的</strong> —— <strong>不是绝对结论，是"某些架构、某些场景"。</strong> <strong>而移动端"层数少、遮挡多"很常见，所以"往往"成立。</strong></li>
+<li>🔥 <strong>再补一条书里没说的</strong>：<strong><code>clip</code> 破坏的不只是 TBDR 的 HSR，传统架构的 early-z 也会被破坏</strong> —— <strong>所以"用 <code>clip</code> 做透明度测试"在任何架构上都有代价，只是 TBDR 上更明显。</strong></li>
+<li>🔥 <strong>"3 个逐像素点光源 = 一个物体被画 4 次"</strong>（1 base + 3 add），<strong>而且 Add Pass 完全不批处理、还各跑一遍片元着色器</strong> —— <strong>一个光源同时打 CPU（draw call）和 GPU（overdraw）两边。</strong></li>
+<li>🎯🔥 <strong>"看起来光源很多，但其实都是骗人的"</strong> —— <strong>行业真相：绝大多数"光影绚烂"的手游，实时光源只有一个平行光，其余全靠烘焙 lightmap / 假光（God Ray、光斑贴图）/ 顶点光照 / LUT。</strong></li>
+<li>🎯 <strong>"一个物体使用的逐像素光源数目应该小于 1（不包括平行光）"</strong> —— <strong>注意是"小于 1"不是"≤ 0"：场景里可以有逐像素点光源，但只能影响极少数物体。</strong> <strong>只要有 2 个光源同时照亮一个物体，就超标了。</strong></li>
+<li>🎯🔥 <strong>LUT（查找表）= 用一张纹理换掉一整个 BRDF</strong> —— <strong>输入两个参数（常见 <code>NdotL × NdotH</code>），输出光照结果（含高光、边缘光）。</strong> <strong>和第 14 章那张 <code>_Ramp</code> 同一个家族，只是从"一维"变成"二维"。</strong></li>
+<li>🎯 <strong>LUT 的三层好处</strong>：<strong>① 性能（一次采样代替几十次乘加和 <code>pow</code>）</strong>；<strong>② 效果（可以用"物理上不成立但好看"的模型）</strong>；<strong>③ 可控性（美术在 PS 里直接改图，立刻生效，不用等程序）。</strong> <strong>第 3 条最狠：它把"调光"从"程序改代码"变成"美术改贴图"。</strong></li>
+<li>📌 <strong>"分级 LUT"：主角 512×512、NPC 64×64</strong> —— <strong>用纹理分辨率当"画质档位"，按重要性分配预算。</strong></li>
+<li>🎯 <strong>"静态烘焙 shadow + 动态实时 shadow" = 混合光照（Mixed Lighting）</strong> —— <strong>能省掉 16.3 那个"4 个 draw call 渲阴影"里的大部分。</strong></li>
+<li>🎯🔥 <strong>16.6 三节其实是"片元的三个来源"</strong>：<strong>① 控制绘制顺序（治"不必要的重复"，免费）</strong>；<strong>② 警惕透明（治"结构性的重复"，只能减量）</strong>；<strong>③ 减少实时光照（治"额外的 Pass"，要换实现）</strong>。<strong>三条都指向"同一个像素被算了几次"，但性质完全不同 —— 所以优化顺序也是"先免费的、再减法的、最后换实现的"。</strong></li>
+<li><strong>下一段（16.7 节省带宽）预告</strong>：<strong>减少纹理大小（正方形 + 2 的整数幂、mipmap、纹理压缩 PVRTC/DXT/ATC）</strong>、<strong>利用分辨率缩放（<code>Screen.SetResolution</code> / 渲染缩放）</strong>；<strong>核心还是第 66 段那句"移动端带宽就是电"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_69.html" rel="noopener noreferrer">上一篇：模型顶点数与顶点优化</a>　·　<a href="posts-draft_unity_shader_71.html" rel="noopener noreferrer">下一篇：纹理尺寸、Mipmap 与带宽</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_71.html">‹ <!-- -->Unity Shader 入门精要 · 71｜纹理尺寸、Mipmap 与带宽</a><a href="posts-draft_unity_shader_69.html">Unity Shader 入门精要 · 69｜模型顶点数与顶点优化<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

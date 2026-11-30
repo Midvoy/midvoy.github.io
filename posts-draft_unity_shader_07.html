@@ -1,0 +1,148 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 07｜从农场游戏理解笛卡儿坐标系 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_07"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 07｜从农场游戏理解笛卡儿坐标系</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 7 段 · 原书第 4 章《Shader 所需的数学基础》</p>
+<p>第 4 章开头引了一句碑文：<strong>"不懂数学者不得入内"</strong>——古希腊柏拉图学院门口的碑文。作者引用它，是想说明：<strong>图形学之所以深奥难懂，很大程度是因为它是"建立在虚拟世界上的数学模型"</strong>。</p>
+<h2>为什么 Shader 要学数学</h2>
+<p>作者先给结论：<strong>绝大多数时候，我们真正要打交道的只是一些"基础的数学运算"</strong>（向量、矩阵，也就是线性代数里的矩阵部分）。把这些掌握了，"很多看起来晦涩难懂的东西会迎刃而解"。</p>
+<p>更实在的一句话是：</p>
+<blockquote>
+<p>我们在研究别人写的 Shader 代码时，不再会问："<strong>他为什么要这么写</strong>"，而是"<strong>哦，这里就是使用矩阵进行了一个变换而已</strong>"。</p>
+</blockquote>
+<p>这就是学这一章的真正目标：<strong>让你从"抄代码"变成"看得懂代码"。</strong></p>
+<h2>先打个预防针：这一章有练习题</h2>
+<p>作者的规矩：</p>
+<ul>
+<li>每个小节最后会给练习题；</li>
+<li>答案在<strong>章末</strong>给出，而且他说了：<strong>"不要偷看答案！"</strong>；</li>
+<li>这些练习题不是为了题海战术，而是用来"阐述一些容易出错或实践中常见的问题"。</li>
+</ul>
+<p>所以我讲的时候会把题留着，<strong>章末再一起揭晓答案</strong>。</p>
+<hr>
+<h2>4.1 背景：农场游戏</h2>
+<p>作者为了让你理解数学的"几何意义"，虚构了一个场景：一款卡通风格的农场游戏，里养着很多可爱的奶牛。</p>
+<p>但<strong>主角不是玩家，而是一头牛</strong>——名字叫 <strong>姐姐</strong>，"长得最壮、好奇心很强"。</p>
+<blockquote>
+<p>读者：为什么游戏主角不是玩家呢？<br>
+我们：<strong>因为我们的策划就是这么任性。</strong></p>
+</blockquote>
+<p>😂 这个梗后面会一直用：<strong>"姐姐现在在哪""姐姐要怎么走到那块草地"</strong>——这些问题最后全都会变成矩阵运算。</p>
+<hr>
+<h2>4.2 笛卡儿坐标系</h2>
+<h3>名字的来历（一个挺好玩的故事）</h3>
+<p>游戏里我们算位置、距离、角度，几乎都在<strong>笛卡儿坐标系（Cartesian Coordinate System）</strong>下进行，名字来自法国哲学家、物理学家、数学家<strong>笛卡儿（René Descartes）</strong>。</p>
+<p>传说：笛卡儿从小体弱多病，寄宿学校的老师允许他一直在床上躺到中午。某天他看见<strong>天花板上一只苍蝇爬来爬去</strong>，很好奇它的运动轨迹该怎么描述。他想：<strong>我能不能用"距离西墙 30 厘米、距离南墙 35 厘米"来描述这只苍蝇的位置？</strong> 然后他从床上起身，写下了自己的发现——坐标系就这么诞生了。</p>
+<p>作者还补了一句吐槽：<strong>"当然，上面传说的可靠性无法考证。一些较真的读者就不用急着向本书的勘误邮箱发邮件说：'嘿，你简直是胡说！'"</strong></p>
+<h3>4.2.1 二维笛卡儿坐标系</h3>
+<p>一个二维笛卡儿坐标系只包含两样东西：</p>
+<ul>
+<li><strong>一个特殊的位置：原点</strong>，它是整个坐标系的中心；</li>
+<li><strong>两条过原点的、互相垂直的矢量</strong>，即 x 轴和 y 轴。这两个轴也叫<strong>基矢量</strong>。</li>
+</ul>
+<p>⚠️ 关键一点：<strong>x 轴水平、y 轴垂直，这并不是必须的。</strong> 你可以把整个坐标系整体左旋 30° 也完全合法。甚至 OpenGL 和 DirectX 的屏幕映射用的就是两个方向不同的二维坐标系（就是第 2 章那个"贴图上下颠倒"的坑）。</p>
+<p><strong>有了坐标系，才能精确定位。</strong> 比如"在 (1,2) 的位置画一个点"——你立刻就知道在哪。</p>
+<h3>牛场里的变化（这个对比很形象）</h3>
+<ul>
+<li><strong>没有坐标系时</strong>：问"姐姐你在哪？"，她只能说"<strong>我在这里</strong>"或者"<strong>我在那里</strong>"——那头牛永远不知道她的确切位置；</li>
+<li><strong>有了坐标系后</strong>：把奶牛场的中心定成原点，东方是 x 轴正方向，北方是 y 轴正方向。再问，姐姐就能回答："<strong>我在东 1 米、北 3 米的地方。</strong>"</li>
+</ul>
+<p>一句话：<strong>坐标系不是数学家的玩具，它是"精确表达位置"的唯一办法。</strong></p>
+<h3>4.2.2 三维笛卡儿坐标系</h3>
+<p>多一个维度，是不是只难 50%？</p>
+<blockquote>
+<p><strong>答案是否定的。</strong> 三维坐标系比二维要"复杂许多"。</p>
+</blockquote>
+<p>作者解释得挺有意思：对人类来说，我们生活在三维世界里，所以理解<strong>更低维度</strong>（一维、二维）比较容易，理解<strong>同维度</strong>的概念就难一些，<strong>更高维度</strong>（四维）更难。</p>
+<p>三维坐标系 = <strong>3 个坐标轴 + 一个原点</strong>。这 3 个轴也叫<strong>基矢量</strong>。</p>
+<p>两个术语（不用背定义，记"垂不垂直、长度是不是 1"就行）：</p>
+<table>
+<thead>
+<tr>
+<th>术语</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>标准正交基（orthonormal basis）</strong></td>
+<td>3 个轴<strong>互相垂直</strong>，且<strong>长度都为 1</strong></td>
+</tr>
+<tr>
+<td><strong>正交基（orthogonal basis）</strong></td>
+<td>互相垂直，但<strong>长度不一定为 1</strong></td>
+</tr>
+</tbody>
+</table>
+<p>（"正交"就是"互相垂直"的意思。后面讲"正交矩阵"也是从这个词来的。）</p>
+<p>📌 本书默认用的都是<strong>标准正交基</strong>。</p>
+<h3>4.2.3 左手坐标系 vs 右手坐标系（重点，别混）</h3>
+<p><strong>为什么二维没这个问题？</strong> 因为二维坐标系不管 x、y 怎么指，你总能<strong>通过旋转</strong>把它们转成一致——<strong>所有二维坐标系都是等价的</strong>。</p>
+<p><strong>但三维不行。</strong> 你最多只能让<strong>两个轴重合，第三个轴一定相反</strong>。所以三维坐标系分成两种"旋向性（handedness）"：</p>
+<ul>
+<li><strong>左手坐标系（left-handed coordinate space）</strong></li>
+<li><strong>右手坐标系（right-handed coordinate space）</strong></li>
+</ul>
+<h3>怎么用手判断（书里的方法，很实用）</h3>
+<p><strong>左手</strong>：举起左手，<strong>食指朝上、大拇指向右</strong>，然后伸出中指——不出意外它指向<strong>你自己</strong>。<br>
+👉 大拇指 = +x，食指 = +y，中指 = +z → 这就是左手坐标系。</p>
+<p><strong>右手</strong>：举起右手，食指仍然朝上，中指<strong>指向前方（远离你）</strong>，此时<strong>大拇指指向左侧</strong>。<br>
+👉 这就是右手坐标系。</p>
+<p><strong>另一种判断法（更贴近游戏开发）</strong>：坐直身体，右手伸直：</p>
+<ul>
+<li>如果<strong>你的正前方是 z 轴的正方向</strong> → <strong>左手坐标系</strong>；</li>
+<li>如果<strong>你的正前方对应 z 轴的负方向</strong> → <strong>右手坐标系</strong>。</li>
+</ul>
+<h3>旋转的正方向也不同（这个特别容易踩坑）</h3>
+<ul>
+<li><strong>左手坐标系</strong>：旋转正方向由<strong>左手法则</strong>定义 → <strong>顺时针</strong>；</li>
+<li><strong>右手坐标系</strong>：由<strong>右手法则</strong>定义 → <strong>逆时针</strong>。</li>
+</ul>
+<p>手势：<strong>握拳，伸出大拇指指向旋转轴的正方向，剩下 4 个手指弯曲的方向，就是旋转的正方向。</strong></p>
+<p>⚠️ 所以"绕 y 轴转 +30°"，在左手系和右手系里<strong>转的方向是相反的</strong>。写 Shader 时角度符号搞反，效果整个就不对。</p>
+<h3>两者能互相转换吗？</h3>
+<p><strong>能，而且很简单</strong>：<strong>把其中一个轴反转，保持其他两个轴不变。</strong></p>
+<p>作者还顺便聊了"绝对"这个概念（有点哲学）：</p>
+<blockquote>
+<p>一个点或者一次旋转，在空间中是<strong>绝对</strong>的；但一旦有了坐标系，<strong>点的位置就不再是绝对的，而是相对于这个坐标系来说的</strong>。所以同一次运动，在两种坐标系里的数学表示完全不同，但视觉结果可以一样。</p>
+</blockquote>
+<p>书里的图就是这个意思：姐姐要从当前位置走到草地，视觉上到达的是同一个地方，但在左手系和右手系里，她"沿 z 轴移动的方向"和"旋转的方向"<strong>全都是反的</strong>。</p>
+<h3>4.2.4 Unity 用的是哪种？</h3>
+<p><strong>这是本章最实用的一条信息：</strong></p>
+<table>
+<thead>
+<tr>
+<th>空间</th>
+<th>坐标系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>模型空间、世界空间</strong></td>
+<td><strong>左手坐标系</strong></td>
+</tr>
+<tr>
+<td><strong>观察空间（摄像机空间）</strong></td>
+<td><strong>右手坐标系</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>模型/世界空间里：物体的<strong>右侧(right) = +x</strong>、<strong>上侧(up) = +y</strong>、<strong>前侧(forward) = +z</strong>；</li>
+<li>观察空间里：<strong>摄像机的前向是 z 轴的负方向</strong>，也就是说 <strong>z 值越小，深度越大，离摄像机越远</strong>。</li>
+</ul>
+<p>🔥 <strong>记住这条</strong>：以后你写 Shader 处理深度、写屏幕后处理（第 12、13 章），一定会因为它想半天：<strong>为什么摄像机前面是 -z？</strong> 因为观察空间是右手系。</p>
+<h3>4.2.5 练习题（先别看答案，章末一起揭）</h3>
+<ol>
+<li>3ds Max 的默认坐标轴：x 向右、y 向前、z 向上，这是左手系还是右手系？</li>
+<li>左手系里有个点 (0,0,1)，绕 y 轴正方向旋转 +90°，坐标变成什么？如果换成右手系做同样操作呢？</li>
+<li>Unity 新建场景，主摄像机在世界空间 (0,1,-10)，Rotation (0,0,0)，Scale (1,1,1)；在世界空间 (0,1,0) 放一个球。<strong>在摄像机的观察空间下，这个球的 z 值是多少？在摄像机的模型空间下，z 值又是多少？</strong></li>
+</ol>
+<p>第 3 题其实就是在问：<strong>"观察空间"和"模型空间"到底差在哪。</strong> 留个悬念，下一段讲坐标空间时会解开。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>学数学的目标不是会解方程，是<strong>看懂别人 Shader 里的矩阵在干嘛</strong>。</li>
+<li><strong>坐标系 = 原点 + 基矢量</strong>；有它才能精确说出"在哪里"。</li>
+<li><strong>三维分成左手/右手两种，靠"旋向性"区分</strong>，二者<strong>无法通过旋转重合</strong>，只能靠"翻转一个轴"来转换。</li>
+<li><strong>左手系旋转正方向顺时针，右手系逆时针</strong> —— 角度符号写反是最常见的手残 bug。</li>
+<li>🔥 <strong>Unity：模型/世界空间用左手系，观察空间用右手系（摄像机前方是 -z）</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_06.html" rel="noopener noreferrer">上一篇：表面着色器、顶点片元着色器与固定管线</a>　·　<a href="posts-draft_unity_shader_08.html" rel="noopener noreferrer">下一篇：点、矢量、点积与叉积</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_08.html">‹ <!-- -->Unity Shader 入门精要 · 08｜点、矢量、点积与叉积</a><a href="posts-draft_unity_shader_06.html">Unity Shader 入门精要 · 06｜表面着色器、顶点片元着色器与固定管线<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

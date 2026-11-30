@@ -1,0 +1,66 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 01｜欢迎来到 Shader 的世界 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_01"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 01｜欢迎来到 Shader 的世界</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 1 段 · 原书第 1 章《欢迎来到 Shader 的世界》</p>
+<p>这一章只有 3 页，几乎不讲技术，是"动员大会"。就三件事：</p>
+<h3>1）程序员的三大浪漫</h3>
+<p>作者开玩笑说，程序员公认的三大"浪漫"是：<strong>编译原理、操作系统、图形学</strong>。前两个是出了名的难啃，图形学则是出了名的"好看"——你能用代码直接画出一个五彩斑斓的世界，这种"外貌协会"式的浪漫，是很多人入坑的原因。</p>
+<h3>2）为什么学 Shader 比学 C# 难</h3>
+<p>这是全书第一个重要观点，我用大白话翻译一下：</p>
+<ul>
+<li>学 C# 时，你<strong>不需要知道电脑内部怎么运转</strong>，也能写出能跑的代码，因为高级语言就是照着人的思维设计的；</li>
+<li>但 Shader <strong>不是</strong>。它不是一个"独立程序"，而是塞在显卡渲染流程里的一个环节。你写的每一行，都是在对显卡说"这一步你该怎么算"。</li>
+<li>所以：<strong>不懂整条流水线，Shader 代码在你眼里就是一串魔法咒语。</strong></li>
+</ul>
+<p>换句话说：C# 是"跟人说话"，Shader 是"跟机器流水线对暗号"。</p>
+<h3>3）全书的骨架（这个建议你现在就有个印象）</h3>
+<p>作者把书分成五篇，我用"盖房子"的比喻给你排一下：</p>
+<table>
+<thead>
+<tr>
+<th>篇</th>
+<th>章节</th>
+<th>大白话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>基础篇</strong></td>
+<td>第 2～4 章</td>
+<td>打地基：显卡流水线怎么跑、Unity 的 Shader 长什么样、要用的数学。<strong>这一篇一行真正的效果代码都没有</strong>，但千万别跳过</td>
+</tr>
+<tr>
+<td><strong>初级篇</strong></td>
+<td>第 5～8 章</td>
+<td>盖第一层：写第一个 Shader、光照、贴图、透明</td>
+</tr>
+<tr>
+<td><strong>中级篇</strong></td>
+<td>第 9～11 章</td>
+<td>盖第二层：完整的光照（阴影、衰减）、高级贴图、让画面动起来</td>
+</tr>
+<tr>
+<td><strong>高级篇</strong></td>
+<td>第 12～16 章</td>
+<td>装修：屏幕后处理（模糊、描边）、深度/法线贴图、卡通渲染、噪声、性能优化</td>
+</tr>
+<tr>
+<td><strong>扩展篇</strong></td>
+<td>第 17～20 章</td>
+<td>看风景：表面着色器、PBR 基于物理的渲染、Unity 5 的变化、学习资料推荐</td>
+</tr>
+</tbody>
+</table>
+<h3>一个必须提前告诉你的现实问题</h3>
+<p>这本书写于 <strong>2016 年（Unity 5 时代）</strong>，里面所有代码都是"内置渲染管线 + 手写 CG/HLSL"的写法。而现在的 Unity 大量项目用 <strong>URP / HDRP</strong>，语法和结构已经变了。所以：</p>
+<ul>
+<li><strong>原理部分（第 2、3、4 章，以及各种"为什么这样算"）100% 依然有效</strong>，这是这本书最值钱的地方；</li>
+<li><strong>代码部分</strong>你在新版本里直接抄会跑不起来，需要适配；</li>
+<li>我讲解时会着重讲"原理和思路"，代码只讲关键逻辑，这样你以后换管线也不会白学。</li>
+</ul>
+<hr>
+<h2>这一段你可以带走的 3 句话</h2>
+<ol>
+<li>Shader 不是一个独立的小程序，它是<strong>显卡渲染流水线上的一个环节</strong>，所以必须先懂流水线。</li>
+<li>学不会 Shader 通常不是智商问题，是<strong>跳过了基础直接抄代码</strong>。</li>
+<li>全书结构是：<strong>打地基（2-4）→ 练手（5-8）→ 进阶（9-11）→ 特效（12-16）→ 拓展（17-20）</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">上一篇：导读与连载目录</a>　·　<a href="posts-draft_unity_shader_02.html" rel="noopener noreferrer">下一篇：渲染流水线与 CPU、GPU 的分工</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_02.html">‹ <!-- -->Unity Shader 入门精要 · 02｜渲染流水线与 CPU、GPU 的分工</a><a href="posts-draft_unity_shader_00.html">Unity Shader 入门精要 · 00｜导读与连载目录<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

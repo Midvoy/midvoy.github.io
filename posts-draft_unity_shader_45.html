@@ -1,0 +1,179 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 45｜滚动背景、视差与顶点动画 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_45"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 45｜滚动背景、视差与顶点动画</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 45 段 · 原书第 11 章《让画面动起来》</p>
+<h2>11.2.2 滚动的背景</h2>
+<blockquote>
+<p><strong>很多 2D 游戏都使用了不断滚动的背景来模拟游戏角色在场景中的穿梭，这些背景往往包含了多个层（layers）来模拟一种视差效果。而这些背景的实现往往就是利用了纹理动画。</strong><br>
+在本节中，<strong>我们将实现一个包含了两层的无限滚动的 2D 游戏背景。</strong></p>
+</blockquote>
+<p>🔥 <strong>"视差（parallax）"这个词，是 2D 游戏"有深度感"的全部秘密，一定要讲透</strong>：</p>
+<blockquote>
+<p><strong>你坐在车里看窗外</strong>：<strong>近处的树"嗖"地就过去了，远处的山"慢慢挪"</strong>。<br>
+<strong>这个"远近速度差"，就是视差。</strong><br>
+<strong>2D 游戏只有"一层平面"</strong>，<strong>所以要靠"多层背景以不同速度滚动"来骗你的眼睛</strong> → <strong>近层快、远层慢</strong> → <strong>大脑自动解读成"有纵深"。</strong><br>
+📌 <strong>一句话</strong>：<strong>视差 = "用速度差，伪造深度"。</strong><br>
+🎯 <strong>而且它成本极低</strong>——<strong>就是两张图的 UV 偏移量不一样而已</strong>，<strong>没有真 3D、没有真相机移动</strong>。<strong>这就是它在 2D 游戏里几十年长青的原因。</strong></p>
+<p>为此，我们需要进行如下准备工作。<br>
+（1）新建场景 <strong>Scene_11_2_2</strong>，去掉天空盒子。<strong>由于本例模拟的是 2D 游戏中的滚动背景，因此我们需要把摄像机的投影模式设置为正交投影。</strong><br>
+（2）新建材质 <strong>ScrollingBackgroundMat</strong>。<br>
+（3）新建 Unity Shader <strong>Chapter11-ScrollingBackground</strong>，赋给第 2 步的材质。<br>
+（4）<strong>在场景中创建一个四边形（Quad），调整它的位置和大小，使它充满摄像机的视野范围</strong>，然后把第 2 步中的材质拖曳给它。<strong>该四边形将用于显示游戏背景。</strong></p>
+</blockquote>
+<p>📌 <strong>"摄像机改成正交投影"这一步，是 2D 游戏的标配，值得说一句</strong>：</p>
+<blockquote>
+<p><strong>透视投影</strong>：<strong>近大远小</strong>（<strong>3D 世界的看东西方式</strong>）。<br>
+<strong>正交投影</strong>：<strong>一样大</strong>（<strong>没有近大远小</strong>）——<strong>这才是"2D 平面"该有的样子</strong>。<br>
+📌 <strong>如果你忘了改</strong>：<strong>背景图会"带一点梯形变形"</strong>（<strong>因为近处的边被放大了</strong>），<strong>看起来"歪了一点"，但你又说不出哪里不对</strong>。<strong>这种"微妙的错"最费时间。</strong></p>
+</blockquote>
+<h3>属性</h3>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base Layer (RGB)", 2D) = "white" {}
+    _DetailTex ("2nd Layer (RGB)", 2D) = "white" {}
+    _ScrollX ("Base layer Scroll Speed", Float) = 1.0
+    _Scroll2X ("2nd layer Scroll Speed", Float) = 1.0
+    _Multiplier ("Layer Multiplier", Float) = 1
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>_MainTex 和 _DetailTex 分别是第一层（较远）和第二层（较近）的背景纹理，而 _ScrollX 和 _Scroll2X 对应了各自的水平滚动速度。_Multiplier 参数则用于控制纹理的整体亮度。</strong></p>
+</blockquote>
+<p>📌 <strong>注意属性的命名里带 <code>X</code>（<code>_ScrollX</code>、<code>_Scroll2X</code>）</strong> —— <strong>这不是"第 X 层"的意思，是"沿 X 轴（水平方向）滚动"</strong>。</p>
+<blockquote>
+<p><strong>为什么只滚水平、不滚垂直？</strong> 因为<strong>这是"横向卷轴（side-scroller）"游戏的背景</strong>——<strong>角色往右跑，背景往左移</strong>。<br>
+📌 <strong>垂直滚动是"纵版/下落式"游戏的事</strong>（<strong>比如跑酷往上跳、飞机游戏往下飞</strong>），<strong>原理完全一样，只是把偏移加到 <code>uv.y</code>。</strong></p>
+</blockquote>
+<h3>顶点着色器：滚动的全部实现</h3>
+<blockquote>
+<p>（2）我们的顶点着色器代码非常简单：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert (a2v v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uv.xy = TRANSFORM_TEX(v.texcoord, _MainTex) + frac(float2(_ScrollX, 0.0) * _Time.y);
+    o.uv.zw = TRANSFORM_TEX(v.texcoord, _DetailTex) + frac(float2(_Scroll2X, 0.0) * _Time.y);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>我们首先进行了最基本的顶点变换，把顶点从模型空间变换到裁剪空间中。<strong>然后，我们计算了两层背景纹理的纹理坐标。为此，我们首先利用 TRANSFORM_TEX 来得到初始的纹理坐标。</strong><br>
+<strong>然后，我们利用内置的 _Time.y 变量在水平方向上对纹理坐标进行偏移，以此达到滚动的效果。</strong><br>
+<strong>我们把两张纹理的纹理坐标存储在同一个变量 o.uv 中，以减少占用的插值寄存器空间。</strong></p>
+</blockquote>
+<p>🔥 <strong>"滚动"这件事，全部就藏在"给 UV 加一个随时间增长的数"里</strong>：</p>
+<blockquote>
+<p><strong><code>uv.x += speed * t</code></strong> → <strong>采样位置不断往右跑</strong> → <strong>画面看起来就往左"流"</strong>。<br>
+<strong>就这么简单，没有任何"移动物体"的操作</strong>——<strong>物体（Quad）一动不动，动的是"它身上图案的取样位置"。</strong><br>
+📌 <strong>这是"纹理动画"的核心思想</strong>：<strong>不动物体，动 UV。</strong><br>
+🎯 <strong>对比一下第 44 段的序列帧</strong>：<strong>那是"UV 跳到下一格"，这是"UV 连续滑动"</strong>——<strong>一个"跳"，一个"滑"，本质都是"改 UV"。</strong></p>
+</blockquote>
+<p>📌 <strong>"两张纹理的坐标存在同一个 <code>o.uv</code> 里"——这个省寄存器的技巧，第 42 段刚见过</strong>：</p>
+<blockquote>
+<p><strong><code>o.uv.xy</code> 给第一层，<code>o.uv.zw</code> 给第二层</strong> → <strong>一个 <code>float4</code> 装下两组 UV，只占 1 个插值寄存器</strong>（<strong>分开写要 2 个</strong>）。<br>
+📌 <strong>这是本书反复出现的手法</strong>：<strong><code>float4</code> 有 4 个分量，空着就是浪费</strong>（<strong>第 42 段塞世界坐标、这里塞第二组 UV</strong>）。</p>
+</blockquote>
+<p>🔥 <strong>然后是本节最值得注意的一个细节：<code>frac()</code>。</strong></p>
+<blockquote>
+<p><strong>书里写的是 <code>+ frac(float2(_ScrollX, 0.0) * _Time.y)</code>，注意它把偏移量包了一层 <code>frac</code>。</strong></p>
+</blockquote>
+<p>⚠️ <strong><code>frac</code> 是"取小数部分"，它在这里的作用是"防止长时间运行后滚动失效"</strong>——<strong>这是个非常隐蔽的坑，我必须讲清楚</strong>：</p>
+<blockquote>
+<p><strong><code>_Time.y</code> 是一直增长的</strong>（<strong>场景跑了 1 小时，它就是 3600</strong>）。<br>
+<strong>如果不加 <code>frac</code></strong>：<strong><code>uv.x</code> 会变成 <code>3600 * speed</code></strong> → <strong>几千、几万</strong> → <strong>而 <code>float</code> 只有 24 位有效数字</strong> → <strong>数值越大，小数精度越差</strong> → <strong>加到一定程度，"每帧增加的那一点点"就被"精度不足"直接吞掉了</strong> → <strong>滚动会"卡住"或者"抖动"</strong>。<br>
+📌 <strong>这就是"游戏跑久了、背景突然不滚了"的经典原因</strong>，<strong>而且它"刚启动时完全正常"，所以极难复现。</strong><br>
+<strong>加上 <code>frac</code> 后</strong>：<strong>偏移量永远在 <code>[0,1)</code> 之间</strong>（<strong>它自动"绕回来"</strong>），<strong>精度永远是满的</strong> → <strong>跑一整天也不会退化。</strong><br>
+🎯 <strong>一句话</strong>：<strong><code>frac</code> 是"无限滚动"能真正"无限"的技术细节。</strong> <strong>没有它，你的无限滚动只能"无限"十分钟。</strong></p>
+</blockquote>
+<p>📌 <strong>顺带说：<code>float2(_ScrollX, 0.0)</code> 里的那个 <code>0.0</code></strong> —— <strong>它让"垂直方向的偏移恒为 0"</strong>，<strong>也就是"只滚水平"</strong>。<strong>这就是上面说的"横向卷轴"的实现方式</strong>：<strong>把 y 分量的速度写死为 0。</strong></p>
+<p>⚠️ <strong>还有一个配套设置必须对：纹理的 <code>Wrap Mode</code> 要设 <code>Repeat</code>。</strong></p>
+<blockquote>
+<p><strong>因为 <code>uv</code> 加完偏移后会超过 1</strong>（<strong>最多到 2</strong>，<strong>因为 <code>frac</code> 后的偏移 ≤1，UV 基准 ≤1</strong>），<strong>只有 <code>Repeat</code> 才会"从头接上"</strong>，<strong>形成无缝循环。</strong><br>
+<strong>如果设成 <code>Clamp</code></strong> → <strong>超出 1 的部分会被"拉成边缘的一条色带"</strong> → <strong>背景右边出现一条"拉丝"的怪东西</strong>。<br>
+📌 <strong>所以"滚动背景"= <code>Repeat</code> + <code>frac</code>，两个都要有</strong>（<strong>一个是"采样时会绕回"，一个是"数值不会无限增大"</strong>，<strong>解决的是两件不同的事</strong>）。</p>
+</blockquote>
+<h3>片元着色器：用 alpha 当"遮罩"</h3>
+<blockquote>
+<p>（3）片元着色器的工作就相对比较简单：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag (v2f i) : SV_Target {
+    fixed4 firstLayer = tex2D(_MainTex, i.uv.xy);
+    fixed4 secondLayer = tex2D(_DetailTex, i.uv.zw);
+
+    fixed4 c = lerp(firstLayer, secondLayer, secondLayer.a);
+    c.rgb *= _Multiplier;
+
+    return c;
+}
+</code></pre>
+<blockquote>
+<p>我们首先分别利用 <code>i.uv.xy</code> 和 <code>i.uv.zw</code> 对两张背景纹理进行采样。<br>
+<strong>然后，使用第二层纹理的透明通道来混合两张纹理，这使用了 CG 的 lerp 函数。</strong><br>
+<strong>最后，我们使用 _Multiplier 参数和输出颜色进行相乘，以调整背景亮度。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>lerp(firstLayer, secondLayer, secondLayer.a)</code> 这一行，藏着一个非常聪明的"美术工作流设计"</strong>：</p>
+<blockquote>
+<p><strong>它的意思是</strong>：<strong>"近景层不透明的地方，显示近景；近景层透明的地方，透出远景。"</strong><br>
+<strong>也就是说：<code>secondLayer.a</code> 就是一张"遮罩（mask）"</strong> —— <strong>alpha = 1 的地方是"树"，alpha = 0 的地方是"天空"</strong>（<strong>应该透出远层的天空</strong>）。<br>
+📌 <strong>这比"再单独做一张遮罩贴图"聪明得多</strong>：<strong>美术只要照常画"带透明通道的近景 PNG"，遮罩就自动有了</strong>，<strong>不用额外维护一张黑白图，也不用担心"遮罩和贴图对不上"。</strong><br>
+🎯 <strong>这个技巧叫"用 alpha 当遮罩"，在图集、UI、特效里到处都是</strong>——<strong>"少一张贴图，少一次采样，少一个出错的机会"。</strong></p>
+</blockquote>
+<p>📌 <strong>为什么不是"直接 <code>lerp(first, second, 0.5)</code>"？</strong> 因为<strong>那样就是"两张图各占一半"，画面会"糊成一团灰"</strong>。<strong>用 alpha 当权重，才是"该显示谁就显示谁"。</strong></p>
+<blockquote>
+<p>（4）最后，我们把 Fallback 设置为内置的 VertexLit（也可以选择关闭 Fallback）：</p>
+</blockquote>
+<pre><code class="language-hlsl">Fallback "VertexLit"
+</code></pre>
+<blockquote>
+<p>保存后返回场景，把本书资源中的 <code>Assets/Textures/Chapter11/Far_Background.png</code> 和 <code>Assets/Textures/Chapter11/Near_Background.png</code> 分别赋给材质的 Base Layer 和 2nd Layer 属性，<strong>并调整它们的滚动速度（由于我们想要在视觉上模拟 Base Layer 比 2nd Layer 更远的效果，因此 Base Layer 的滚动速度要比 2nd Layer 的速度慢一些）。</strong> 单击运行后，就可以得到类似图 11.3 中的效果。</p>
+</blockquote>
+<p>🎯 <strong>"远层慢、近层快"——这一句就是"视差"的调参口诀</strong>：</p>
+<blockquote>
+<p><strong><code>_ScrollX</code>（远层）小一点</strong>，比如 <strong>0.1</strong>；<br>
+<strong><code>_Scroll2X</code>（近层）大一点</strong>，比如 <strong>0.5</strong>。<br>
+📌 <strong>如果你把两个速度调成一样</strong> → <strong>画面"平"了</strong>，<strong>没有纵深</strong>，<strong>而且"滚动感"会变得"像传送带"、很廉价</strong>。<br>
+<strong>如果你把远层调得比近层快</strong> → <strong>大脑会"解释不了"这个现象</strong>（<strong>现实里近处才快</strong>） → <strong>产生"诡异的失重感/眩晕感"</strong>。<br>
+🎯 <strong>所以这个参数不是"随便调调"，它是在"欺骗大脑"，必须符合现实直觉。</strong></p>
+</blockquote>
+<hr>
+<h2>11.3 顶点动画：第一次"动几何"</h2>
+<blockquote>
+<p><strong>如果一个游戏中所有的物体都是静止的，这样枯燥的世界恐怕很难引起玩家的兴趣。顶点动画可以让我们的场景变得更加生动有趣。</strong><br>
+<strong>在游戏中，我们常常使用顶点动画来模拟飘动的旗帜、湍流的小溪等效果。</strong><br>
+<strong>在本节中，我们将学习两种常见的顶点动画的应用——流动的河流以及广告牌技术。在本节最后，我们还将给出一些顶点动画中的注意事项及解决方法。</strong></p>
+</blockquote>
+<p>🔥 <strong>"纹理动画"和"顶点动画"的分界线，在这里终于划清了，值得用一句话记住</strong>：</p>
+<blockquote>
+<p><strong>纹理动画</strong>：<strong>物体不动，动"它身上的图案"</strong>（<strong>UV 偏移、UV 跳格</strong>）——<strong>所以它永远是"平的"</strong>。<br>
+<strong>顶点动画</strong>：<strong>动"物体本身的形状"</strong>（<strong>在顶点着色器里改 <code>v.vertex</code> 的坐标</strong>）——<strong>所以它能"真的起伏、真的飘"。</strong><br>
+📌 <strong>一句话</strong>：<strong>一个"改贴图的读法"，一个"改物体的形状"。</strong><br>
+🎯 <strong>代价也不一样</strong>：<strong>纹理动画几乎零成本</strong>（<strong>就是加个 UV</strong>），<strong>顶点动画要"每个顶点都算一遍"</strong>（<strong>面数越多越贵</strong>），<strong>而且它"只改顶点、不改碰撞"</strong>——<strong>这就是本节最后那个"注意事项"要讲的事</strong>（<strong>你看到的水面在动，但你的角色踩上去的碰撞体是平的</strong>）。</p>
+<p>11.3.1 流动的河流：<strong>河流的模拟是顶点动画最常见的应用之一。它的原理通常就是使用正弦函数等来模拟水流的波动效果。</strong><br>
+<strong>在本小节中，我们将学习如何模拟一个 2D 的河流效果。</strong> 在学习完本节后，我们可以得到类似图 11.4 中的效果。当单击运行后，可以观察到河流不断流动的效果。</p>
+</blockquote>
+<p>📌 <strong>"用正弦函数模拟水流"——这句话看着简单，但它是"程序化动画"的通用公式</strong>：</p>
+<blockquote>
+<p><strong><code>y = sin(x + t)</code></strong> → <strong>一条"随时间往右跑的波浪"</strong>。<br>
+<strong>改 <code>x</code> 的系数</strong> → <strong>改波长</strong>（<strong>波密还是波疏</strong>）。<br>
+<strong>改 <code>t</code> 的系数</strong> → <strong>改速度</strong>。<br>
+<strong>改振幅</strong> → <strong>改波高</strong>。<br>
+📌 <strong>所以"流水"、"飘旗"、"麦浪"、"头发"，底层几乎都是 <code>sin</code> 的不同参数组合</strong>——<strong>第 15 章的"噪声"只是把 <code>sin</code> 换成"更不规则的东西"，让波浪"不那么假"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🔥 <strong>视差（parallax）= "用速度差，伪造深度"</strong>：<strong>近层快、远层慢</strong>，<strong>大脑就自动解读成"有纵深"</strong>；<strong>成本极低（就是两个 UV 偏移量不一样），所以 2D 游戏几十年长青。</strong></li>
+<li>📌 <strong>2D 游戏要把摄像机设成正交投影</strong>（<strong>透视投影会"近大远小"，背景出现微妙梯形变形</strong>——那种"说不出哪里不对"的错最费时间）。</li>
+<li><strong>滚动背景的属性命名里带 <code>X</code> 是"沿 X 轴滚"</strong>，不是"第 X 层"；<strong>只滚水平是因为"横向卷轴"</strong>，<strong>纵版游戏把偏移加到 <code>uv.y</code> 就行，原理一样。</strong></li>
+<li>🔥 <strong>"滚动"的全部实现 = 给 UV 加一个随时间增长的数</strong>——<strong>物体一动不动，动的是"取样位置"</strong>；<strong>这就是"纹理动画"的核心：不动物体，动 UV。</strong></li>
+<li><strong>第 44 段序列帧是"UV 跳格"，这里滚动是"UV 连续滑"</strong>——<strong>一个跳、一个滑，本质都是"改 UV"。</strong></li>
+<li><strong><code>o.uv.xy</code> + <code>o.uv.zw</code> 一个 float4 装两组 UV</strong> —— <strong>又是"别浪费分量"的省寄存器手法</strong>（<strong>第 42 段塞世界坐标，这里塞第二组 UV</strong>）。</li>
+<li>🔥⚠️ <strong><code>frac()</code> 是"无限滚动能真正无限"的关键</strong>：<strong><code>_Time.y</code> 一直增长，不加 <code>frac</code> 会让 UV 变成几千几万</strong> → <strong>float 精度不够，"每帧增加一点点"被吞掉</strong> → <strong>滚动"卡住/抖动"</strong>，<strong>而且"刚启动完全正常"，极难复现</strong>；<strong><code>frac</code> 让偏移永远在 <code>[0,1)</code>，精度永远满。</strong></li>
+<li>⚠️ <strong>配套的 <code>Wrap Mode</code> 必须设 <code>Repeat</code></strong>：<strong>UV 加完偏移会到 2</strong>，<strong>只有 <code>Repeat</code> 能"从头接上"</strong>；<strong>设成 <code>Clamp</code> 会拉出"右边一条拉丝"</strong>。<strong><code>Repeat</code> 管"采样绕回"，<code>frac</code> 管"数值不无限增大"，两件不同的事，都要有。</strong></li>
+<li>🔥🎯 <strong><code>lerp(first, second, second.a)</code> 是"用 alpha 当遮罩"的巧妙设计</strong>：<strong>近景不透明处显示近景，透明处透出远层天空</strong>；<strong>美术只需照常画"带 alpha 的 PNG"，遮罩自动就有</strong>——<strong>少一张贴图、少一次采样、少一个出错的机会。</strong></li>
+<li><strong>不能直接 <code>lerp(first, second, 0.5)</code></strong>——<strong>那会"两张各占一半、糊成一团灰"</strong>；<strong>用 alpha 当权重才是"该显示谁就显示谁"。</strong></li>
+<li>🎯 <strong>"远层慢、近层快"是调参口诀</strong>：<strong>调成一样 → 画面变平、像传送带</strong>；<strong>远层比近层快 → 大脑解释不了，产生眩晕感</strong>。<strong>这参数是在"欺骗大脑"，必须符合现实直觉。</strong></li>
+<li>🔥 <strong>纹理动画 vs 顶点动画的分界</strong>：<strong>纹理动画"不动物体、动图案"（所以永远是平的）</strong>；<strong>顶点动画"改顶点坐标"（所以能真起伏、真飘）</strong>——<strong>一个改贴图读法，一个改物体形状。</strong></li>
+<li>⚠️ <strong>顶点动画的代价与陷阱</strong>：<strong>每个顶点都要算（面数越多越贵）</strong>，<strong>而且"只改顶点、不改碰撞"</strong>——<strong>水面在动，你踩上去的碰撞体还是平的</strong>（<strong>这就是本节最后"注意事项"要讲的</strong>）。</li>
+<li>📌 <strong>"用正弦模拟水流"是程序化动画的通用公式</strong>：<strong><code>sin(x + t)</code></strong>，<strong>改 x 系数 = 波长、改 t 系数 = 速度、改振幅 = 波高</strong>——<strong>流水、飘旗、麦浪、头发底层都是它</strong>；<strong>第 15 章的噪声只是把 <code>sin</code> 换成"更不规则的东西"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_44.html" rel="noopener noreferrer">上一篇：时间变量与序列帧动画</a>　·　<a href="posts-draft_unity_shader_46.html" rel="noopener noreferrer">下一篇：顶点动画做河流，坐标变换做广告牌</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_46.html">‹ <!-- -->Unity Shader 入门精要 · 46｜顶点动画做河流，坐标变换做广告牌</a><a href="posts-draft_unity_shader_44.html">Unity Shader 入门精要 · 44｜时间变量与序列帧动画<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

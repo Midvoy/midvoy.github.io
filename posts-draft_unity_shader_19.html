@@ -1,0 +1,219 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 19｜光与材质：标准光照模型 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_19"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 19｜光与材质：标准光照模型</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 19 段 · 原书第 6 章《Unity 中的基础光照》</p>
+<h2>章节导言</h2>
+<blockquote>
+<p><strong>渲染总是围绕着一个基础问题：我们如何决定一个像素的颜色？</strong><br>
+从宏观上来说，<strong>渲染包含了两大部分：决定一个像素的可见性，决定这个像素上的光照计算。而光照模型就是用于决定在一个像素上进行怎样的光照计算。</strong></p>
+<p>我们首先会在 6.1 节介绍在真实世界中，我们是如何看到一个物体的，以此来帮助读者理解光照模型背后的原理。随后在 6.2 节中，我们将解释什么是标准光照模型，以及如何在 Unity Shader 中实现标准光照模型。6.3 节介绍如何计算光照模型中的环境光和自发光部分。在 6.4 节和 6.5 节中，我们将学习两种最基本的光照模型，并比较逐顶点和逐像素光照的区别。最后，在 6.6 节中介绍如何使用 Unity 的内置函数来帮助我们实现这些光照模型。</p>
+</blockquote>
+<p>⚠️ 又一个"教学代码"提醒：</p>
+<blockquote>
+<p><strong>需要提醒读者注意的是，本章着重讲述光照模型的原理，因此实现的 Shader 往往并不能直接应用到实际项目中（直接使用会缺少阴影、光照衰减等效果）。我们会在 9.5 节给出包含了完整光照模型的真正可使用的 Unity Shader。</strong></p>
+</blockquote>
+<hr>
+<h2>6.1 我们是如何看到这个世界的</h2>
+<blockquote>
+<p>我们可能常常会问类似这样的问题："<strong>这个物体是什么颜色的？</strong>"<br>
+如果读者对小学的自然课还有印象，可能还会记得<strong>这个问题是没有意义的：当我们在描述"这个物体是红色的"时，实际上是因为这个物体会反射更多的红光波长，而吸收了其他波长。而如果一个物体在我们看来是黑色的，实际上是因为它吸收了绝大部分的波长。</strong> 这种物理现象就是本节需要探讨的内容。</p>
+<p>通常来讲，<strong>我们要模拟真实的光照环境来生成一张图像，需要考虑 3 种物理现象</strong>：<br>
+- 首先，<strong>光线从光源（light source）中被发射出来</strong>。<br>
+- 然后，<strong>光线和场景中的一些物体相交：一些光线被物体吸收了，而另一些光线被散射到其他方向</strong>。<br>
+- 最后，<strong>摄像机吸收了一些光，产生了一张图像</strong>。</p>
+</blockquote>
+<h3>6.1.1 光源</h3>
+<blockquote>
+<p><strong>光不是从石头里蹦出来的，而是由光源发射出来的。</strong> 在实时渲染中，<strong>我们通常把光源当成一个没有体积的点，用 l 来表示它的方向。</strong><br>
+那么，<strong>我们如何测量一个光源发射出了多少光呢？</strong> 也就是说，我们如何量化光呢？<br>
+<strong>在光学里，我们使用辐照度（irradiance）来量化光。</strong><br>
+<strong>对于平行光来说，它的辐照度可通过计算在垂直于 l 的单位面积上单位时间内穿过的能量来得到。</strong></p>
+</blockquote>
+<p><strong>关键问题来了（这也是整章最重要的一个几何直觉）：</strong></p>
+<blockquote>
+<p>在计算光照模型时，<strong>我们需要知道一个物体表面的辐照度，而物体表面往往是和 l 不垂直的</strong>，那么如何计算这样的表面的辐照度呢？<br>
+<strong>我们可以使用光源方向 l 和表面法线 n 之间的夹角的余弦值来得到。需要注意的是，这里默认方向矢量的模都为 1。</strong></p>
+</blockquote>
+<p><strong>为什么是余弦？（书里的图 6.1 讲得很清楚）</strong></p>
+<blockquote>
+<p>左图中，<strong>光是垂直照射到物体表面</strong>，光线之间的垂直距离保持不变；而在右图中，<strong>光是斜着照射到物体表面，在物体表面光线之间的距离是 d/cosθ</strong>，因此<strong>单位面积上接收到的光线数目要少于左图</strong>。</p>
+<p><strong>因为辐照度是和照射到物体表面时光线之间的距离 d/cosθ 成反比的，因此辐照度和 cosθ 成正比。</strong><br>
+<strong>cosθ 可以使用光源方向 l 和表面法线 n 的点积来得到。这就是使用点积来计算辐照度的由来。</strong></p>
+</blockquote>
+<p>🔥 <strong>我用大白话再讲一遍这个直觉</strong>：想象你站屋檐下躲雨，<strong>雨垂直落下</strong>时，你脚下那一小块地"接到"的雨最多；<strong>雨斜着下</strong>时，同样一小块地接到的雨就少了——<strong>因为雨"摊开"了</strong>。<br>
+<strong>光也一样：表面斜着对着光，单位面积分到的光就少，少多少？正好少 cosθ 那部分。所以 <code>n · l</code> 就是"这块表面正对着光源的程度"。</strong></p>
+<p>（这也解释了为什么第 8 段说"点积的符号表示方向关系"——<strong><code>n·l</code> 为负，说明表面背对光源</strong>，该全黑。）</p>
+<h3>6.1.2 吸收和散射</h3>
+<blockquote>
+<p>光线由光源发射出来后，<strong>就会与一些物体相交。通常，相交的结果有两个：散射（scattering）和吸收（absorption）。</strong></p>
+<p><strong>散射只改变光线的方向，但不改变光线的密度和颜色。而吸收只改变光线的密度和颜色，但不改变光线的方向。</strong></p>
+<p>光线在物体表面经过散射后，<strong>有两种方向</strong>：<br>
+- 一种<strong>将会散射到物体内部</strong>，这种现象被称为<strong>折射（refraction）或透射（transmission）</strong>；<br>
+- 另一种<strong>将会散射到外部</strong>，这种现象被称为<strong>反射（reflection）</strong>。</p>
+<p><strong>对于不透明物体，折射进入物体内部的光线还会继续与内部的颗粒进行相交，其中一些光线最后会重新发射出物体表面，而另一些则被物体吸收。</strong><br>
+<strong>那些从物体表面重新发射出的光线将具有和入射光线不同的方向分布和颜色。</strong></p>
+</blockquote>
+<p><strong>这就是"高光"和"漫反射"两个概念诞生的地方：</strong></p>
+<blockquote>
+<p><strong>为了区分这两种不同的散射方向，我们在光照模型中使用了不同的部分来计算它们：</strong><br>
+- <strong>高光反射（specular）部分</strong> 表示物体表面是<strong>如何反射光线</strong>的；<br>
+- <strong>漫反射（diffuse）部分</strong> 则表示<strong>有多少光线会被折射、吸收和散射出表面</strong>。</p>
+<p><strong>根据入射光线的数量和方向，我们可以计算出射光线的数量和方向，我们通常使用出射度（exitance）来描述它。</strong><br>
+<strong>辐照度和出射度之间是满足线性关系的，而它们之间的比值就是材质的漫反射和高光反射属性。</strong></p>
+<p><strong>在本章中，我们假设漫反射部分是没有方向性的</strong>，也就是说，<strong>光线在所有方向上都是平均分布的</strong>。同时，<strong>我们也只考虑某一个特定方向上的高光反射。</strong></p>
+</blockquote>
+<p>（<strong>"漫反射没有方向性"= 你从任何角度看，那块粗糙表面的亮度都差不多</strong>——所以它才叫"漫"反射。）</p>
+<h3>6.1.3 着色</h3>
+<blockquote>
+<p><strong>着色（shading）指的是，根据材质属性（如漫反射属性等）、光源信息（如光源方向、辐照度等），使用一个等式去计算沿某个观察方向的出射度的过程。</strong><br>
+<strong>我们也把这个等式称为光照模型（Lighting Model）。</strong><br>
+<strong>不同的光照模型有不同的目的。例如，一些用于描述粗糙的物体表面，一些用于描述金属表面等。</strong></p>
+</blockquote>
+<h3>6.1.4 BRDF 光照模型</h3>
+<blockquote>
+<p>我们已经了解了光线在和物体表面相交时会发生哪些现象。<strong>当已知光源位置和方向、视角方向时，我们就需要知道一个表面是和光照进行交互的。</strong><br>
+例如，<strong>当光线从某个方向照射到一个表面时，有多少光线被反射？反射的方向有哪些？</strong><br>
+<strong>而 BRDF（Bidirectional Reflectance Distribution Function）就是用来回答这些问题的。当给定模型表面上的一个点时，BRDF 包含了对该点外观的完整的描述。</strong></p>
+<p>在图形学中，<strong>BRDF 大多使用一个数学公式来表示，并且提供了一些参数来调整材质属性。</strong><br>
+<strong>通俗来讲，当给定入射光线的方向和辐照度后，BRDF 可以给出在某个出射方向上的光照能量分布。</strong></p>
+</blockquote>
+<p>⚠️ <strong>然后是一句非常重要的"免责声明"：</strong></p>
+<blockquote>
+<p><strong>本章涉及的 BRDF 都是对真实场景进行理想化和简化后的模型，也就是说，它们并不能真实地反映物体和光线之间的交互，这些光照模型被称为是经验模型。</strong><br>
+<strong>尽管如此，这些经验模型仍然在实时渲染领域被应用了多年。</strong></p>
+<p>读者可以从邓恩的著作《3D 数学基础：图形与游戏开发》中提到的一句名言来体会这其中的原因：<br>
+<strong>计算机图形学的第一定律：如果它看起来是对的，那么它就是对的。</strong></p>
+</blockquote>
+<p>（这句话是整章的"定调"：<strong>我们不是在算物理，我们是在骗眼睛。</strong> 记住它，你以后就不会纠结"为什么这个公式不符合能量守恒"。）</p>
+<blockquote>
+<p>然而，<strong>有时我们希望能够更加真实地模拟光和物体的交互，这就出现了基于物理的 BRDF 模型</strong>，我们会在第 18 章基于物理的渲染中看到这些更加复杂的光照模型。</p>
+</blockquote>
+<hr>
+<h2>6.2 标准光照模型</h2>
+<blockquote>
+<p>虽然光照模型有很多种类，但<strong>在早期的游戏引擎中往往只使用一个光照模型，这个模型被称为标准光照模型</strong>。实际上，<strong>在 BRDF 理论被提出之前，标准光照模型就已经被广泛使用了。</strong></p>
+<p><strong>在 1975 年，著名学者裴祥风（Bui Tuong Phong）提出了标准光照模型背后的基本理念。</strong><br>
+<strong>标准光照模型只关心直接光照（direct light）</strong>，也就是那些<strong>直接从光源发射出来照射到物体表面后，经过物体表面的一次反射直接进入摄像机的光线</strong>。</p>
+</blockquote>
+<p><strong>核心思路（4 部分相加）：</strong></p>
+<blockquote>
+<p>它的基本方法是，<strong>把进入到摄像机内的光线分为 4 个部分，每个部分使用一种方法来计算它的贡献度。</strong> 这 4 个部分是：</p>
+<ul>
+<li><strong>自发光（emissive）</strong> 部分，本书使用 <strong>c_emissive</strong> 来表示。这个部分用于描述<strong>当给定一个方向时，一个表面本身会向该方向发射多少辐射量</strong>。<strong>需要注意的是，如果没有使用全局光照（global illumination）技术，这些自发光的表面并不会真的照亮周围的物体，而是它本身看起来更亮了而已。</strong></li>
+<li><strong>高光反射（specular）</strong> 部分，本书使用 <strong>c_specular</strong> 来表示。这个部分用于描述<strong>当光线从光源照射到模型表面时，该表面会在完全镜面反射方向散射多少辐射量。</strong></li>
+<li><strong>漫反射（diffuse）</strong> 部分，本书使用 <strong>c_diffuse</strong> 来表示。这个部分用于描述<strong>当光线从光源照射到模型表面时，该表面会向每个方向散射多少辐射量。</strong></li>
+<li><strong>环境光（ambient）</strong> 部分，本书使用 <strong>c_ambient</strong> 来表示。它用于描述<strong>其他所有的间接光照。</strong></li>
+</ul>
+</blockquote>
+<h3>6.2.1 环境光</h3>
+<blockquote>
+<p>虽然标准光照模型的重点在于描述直接光照，但在真实的世界中，<strong>物体也可以被间接光照（indirect light）所照亮</strong>。<br>
+<strong>间接光照指的是，光线通常会在多个物体之间反射，最后进入摄像机</strong>，也就是说，<strong>在光线进入摄像机之前，经过了不止一次的物体反射。</strong></p>
+<p>例如，<strong>在红地毯上放置一个浅灰色的沙发，那么沙发底部也会有红色，这些红色是由红地毯反射了一部分光线，再反弹到沙发上的。</strong></p>
+<p>在标准光照模型中，<strong>我们使用了一种被称为环境光的部分来近似模拟间接光照。环境光的计算非常简单，它通常是一个全局变量，即场景中的所有物体都使用这个环境光。</strong> 下面的等式给出了计算环境光的部分：</p>
+</blockquote>
+<pre><code>c_ambient = g_ambient
+</code></pre>
+<p>（<strong>一句话</strong>：环境光就是"一个常数"，没有方向、没有距离，<strong>唯一作用是不让背光面全黑</strong>。）</p>
+<h3>6.2.2 自发光</h3>
+<blockquote>
+<p>光线也可以直接由光源发射进入摄像机，而不需要经过任何物体的反射。<strong>标准光照模型使用自发光来计算这个部分的贡献度。它的计算也很简单，就是直接使用了该材质的自发光颜色：</strong></p>
+</blockquote>
+<pre><code>c_emissive = m_emissive
+</code></pre>
+<blockquote>
+<p><strong>通常在实时渲染中，自发光的表面往往并不会照亮周围的表面</strong>，也就是说，<strong>这个物体并不会被当成一个光源。</strong><br>
+<strong>Unity 5 引入的全新的全局光照系统则可以模拟这类自发光物体对周围物体的影响</strong>，我们会在第 18 章中看到。</p>
+</blockquote>
+<h3>6.2.3 漫反射（Lambert）</h3>
+<blockquote>
+<p><strong>漫反射光照是用于对那些被物体表面随机散射到各个方向的辐射度进行建模的。</strong><br>
+<strong>在漫反射中，视角的位置是不重要的</strong>，因为反射是完全随机的，因此<strong>可以认为在任何反射方向上的分布都是一样的</strong>。<strong>但是，入射光线的角度很重要。</strong></p>
+<p><strong>漫反射光照符合兰伯特定律（Lambert's law）：反射光线的强度与表面法线和光源方向之间夹角的余弦值成正比。</strong> 因此，漫反射部分的计算如下：</p>
+</blockquote>
+<pre><code>c_diffuse = (c_light · m_diffuse) max(0, n · l)
+</code></pre>
+<blockquote>
+<p>其中，<strong>n 是表面法线，l 是指向光源的单位矢量，m_diffuse 是材质的漫反射颜色，c_light 是光源颜色。</strong><br>
+<strong>需要注意的是，我们需要防止法线和光源方向点乘的结果为负值，为此，我们使用取最大值的函数来将其截取到 0，这可以防止物体被从后面来的光源照亮。</strong></p>
+</blockquote>
+<p>💡 <strong>这个 <code>max(0, n·l)</code> 很有意思</strong>：<strong>它其实就是在说"背光的半边不算"</strong>。没有它，你会看到球体背面也被照亮——那种"两面都亮"的诡异效果，就是漏了这个 max。</p>
+<h3>6.2.4 高光反射（Phong 与 Blinn-Phong）</h3>
+<blockquote>
+<p><strong>这里的高光反射是一种经验模型</strong>，也就是说，<strong>它并不完全符合真实世界中的高光反射现象</strong>。<br>
+它可用于计算那些<strong>沿着完全镜面反射方向被反射的光线</strong>，这可以让物体<strong>看起来是有光泽的，例如金属材质</strong>。</p>
+<p><strong>计算高光反射需要知道的信息比较多，如表面法线、视角方向、光源方向、反射方向等。在本节中，我们假设这些矢量都是单位矢量。</strong></p>
+<p>在这四个矢量中，<strong>我们实际上只需要知道其中 3 个矢量即可</strong>，而<strong>第四个矢量——反射方向可以通过其他信息计算得到</strong>：</p>
+</blockquote>
+<pre><code>r = 2(n̂ · l̂)n̂ - l̂
+</code></pre>
+<p>（这个公式的几何含义：<strong>沿法线方向，把光源方向"翻折"过去</strong>。你可以把它理解成"照镜子"。）</p>
+<p><strong>于是 Phong 模型：</strong></p>
+<pre><code>c_specular = (c_light · m_specular) max(0, v̂ · r̂)^m_gloss
+</code></pre>
+<blockquote>
+<p>其中，<strong>m_gloss 是材质的光泽度（gloss），也被称为反光度（shininess）。它用于控制高光区域的"亮点"有多宽，m_gloss 越大，亮点就越小。</strong><br>
+<strong>m_specular 是材质的高光反射颜色，它用于控制该材质对于高光反射的强度和颜色。c_light 则是光源的颜色和强度。</strong><br>
+<strong>同样，这里也需要防止 v̂ · r̂ 的结果为负数。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>^m_gloss</code> 这个指数是"高光好不好看"的关键</strong>：<strong>指数越大，只有"特别正对"镜面反射方向的角度才有值 → 高光点越小越锐；指数越小 → 高光糊成一片。</strong></p>
+<p><strong>Blinn 的简化（现在几乎所有人用的都是这个）：</strong></p>
+<blockquote>
+<p><strong>和上述的 Phong 模型相比，Blinn 提出了一个简单的修改方法来得到类似的效果。它的基本思想是，避免计算反射方向 r̂。</strong><br>
+<strong>为此，Blinn 模型引入了一个新的矢量 ĥ，它是通过对 v̂ 和 l̂ 取平均后再归一化得到的。</strong> 即：</p>
+</blockquote>
+<pre><code>ĥ = (v̂ + l̂) / |v̂ + l̂|
+</code></pre>
+<blockquote>
+<p><strong>然后，使用 n̂ 和 ĥ 之间的夹角进行计算，而非 v̂ 和 r̂ 之间的夹角。</strong></p>
+</blockquote>
+<p><strong>Blinn-Phong 公式：</strong></p>
+<pre><code>c_specular = (c_light · m_specular) max(0, n̂ · ĥ)^m_gloss
+</code></pre>
+<p><strong>性能上的取舍（这段挺细）：</strong></p>
+<blockquote>
+<p><strong>在硬件实现时，如果摄像机和光源距离模型足够远的话，Blinn 模型会快于 Phong 模型</strong>，这是因为，<strong>此时可以认为 v̂ 和 l̂ 都是定值，因此 ĥ 将是一个常量。</strong><br>
+<strong>但是，当 v̂ 或者 l̂ 不是定值时，Phong 模型可能反而更快一些。</strong></p>
+</blockquote>
+<p>⚠️ <strong>最后一句很容易被误解，作者特意澄清：</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>这两种光照模型都是经验模型，也就是说，我们不应该认为 Blinn 模型是对"正确的"Phong 模型的近似。实际上，在一些情况下，Blinn 模型更符合实验结果。</strong></p>
+</blockquote>
+<h3>6.2.5 逐像素还是逐顶点</h3>
+<blockquote>
+<p>上面，我们给出了基本光照模型使用的数学公式，<strong>那么我们在哪里计算这些光照模型呢？</strong><br>
+<strong>通常来讲，我们有两种选择：在片元着色器中计算，也被称为逐像素光照（per-pixel lighting）；在顶点着色器中计算，也被称为逐顶点光照（per-vertex lighting）。</strong></p>
+</blockquote>
+<p><strong>逐像素（Phong 着色）：</strong></p>
+<blockquote>
+<p><strong>在逐像素光照中，我们会以每个像素为基础，得到它的法线（可以是对顶点法线插值得到的，也可以是从法线纹理中采样得到的），然后进行光照模型的计算。</strong><br>
+<strong>这种在面片之间对顶点法线进行插值的技术被称为 Phong 着色（Phong shading），也被称为 Phong 插值或法线插值着色技术。这不同于我们之前讲到的 Phong 光照模型。</strong></p>
+</blockquote>
+<p>（⚠️ <strong>注意：<code>Phong 着色</code> 和 <code>Phong 光照模型</code> 是两个不同的东西</strong>，只是都叫 Phong——作者专门提醒了。）</p>
+<p><strong>逐顶点（高洛德着色）：</strong></p>
+<blockquote>
+<p><strong>与之相对的是逐顶点光照，也被称为高洛德着色（Gouraud shading）。</strong><br>
+<strong>在逐顶点光照中，我们在每个顶点上计算光照，然后会在渲染图元内部进行线性插值，最后输出成像素颜色。</strong></p>
+<p><strong>由于顶点数目往往远小于像素数目，因此逐顶点光照的计算量往往要小于逐像素光照。</strong><br>
+<strong>但是，由于逐顶点光照依赖于线性插值来得到像素光照，因此，当光照模型中有非线性的计算（例如计算高光反射时），逐顶点光照就会出问题。</strong><br>
+<strong>而且，由于逐顶点光照会在渲染图元内部对顶点颜色进行插值，这会导致渲染图元内部的颜色总是暗于顶点处的最高颜色值，这在某些情况下会产生明显的棱角现象。</strong></p>
+</blockquote>
+<p>🔥 <strong>为什么逐顶点会"棱角"？我用大白话解释</strong>：<br>
+一个三角形只有 3 个顶点，你在 3 个点上算好亮度，中间的像素全靠"线性插值"猜。<strong>但真实的亮度变化是"弯曲的"（因为 cos 是曲线）</strong>，线性插值只能画直线段，<strong>于是每个三角形内部亮度都被"压平"了</strong> → 远处看就是一块块的平面感（低模感）。<strong>这就是"逐顶点高光会出问题"的根本原因。</strong></p>
+<h3>6.2.6 总结</h3>
+<blockquote>
+<p><strong>虽然标准光照模型仅仅是一个经验模型</strong>，也就是说，它并不完全符合真实世界中的光照现象。<strong>但由于它的易用性、计算速度和得到的效果都比较好，因此仍然被广泛使用。</strong></p>
+<p><strong>也是由于它的广泛使用性，这种标准光照模型有很多不同的叫法。</strong><br>
+例如，<strong>一些资料中称它为 Phong 光照模型</strong>，因为<strong>裴祥风（Bui Tuong Phong）首先提出了使用漫反射和高光反射的和来对反射光照进行建模的基本思想，并且提出了基于经验计算的高光反射的方法</strong>（用于计算漫反射光照的兰伯特模型在那时已经被提出了）。<br>
+<strong>而后，由于 Blinn 的方法简化了计算而且在某些情况下计算更快，我们把这种模型称为 Blinn-Phong 光照模型。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结（理论部分）</h2>
+<ol>
+<li><strong>渲染 = 可见性 + 光照计算</strong>；光照模型就是"决定一个像素颜色"的那条公式。</li>
+<li>🔥 <strong>光照的一切几何基础是 <code>n · l</code>（法线点乘光源方向）</strong>：<strong>它等于 cosθ，代表"表面正对光源的程度"</strong>（雨斜着下，地面接的雨就少）。</li>
+<li><strong>光线撞到物体只有两件事：散射（改方向）和吸收（改能量）</strong>；于是分出两条计算线：<strong>高光反射（怎么反射）</strong> 与 <strong>漫反射（散射出多少）</strong>。</li>
+<li><strong>标准光照模型 = 4 部分相加</strong>：<strong>环境光（常数，防全黑）+ 自发光 + 漫反射（Lambert）+ 高光反射（Phong / Blinn-Phong）</strong>。</li>
+<li><strong>漫反射</strong>：<code>(c_light · m_diffuse) * max(0, n·l)</code>；<strong>高光</strong>：Phong 用 <code>v·r</code>，<strong>Blinn 用 <code>n·h</code>（h 是半程矢量）</strong>；<code>gloss</code> 指数控制高光的大小与锐利度。</li>
+<li><strong>逐顶点（Gouraud）快但会"压平"亮度 → 高光出棱角；逐像素（Phong 着色）慢但正确</strong>——<strong>非线性的东西，不能靠插值糊过去</strong>。</li>
+<li><strong>"计算机图形学的第一定律：如果它看起来是对的，那么它就是对的。"</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_18.html" rel="noopener noreferrer">上一篇：调试 Shader、处理平台差异与组织代码</a>　·　<a href="posts-draft_unity_shader_20.html" rel="noopener noreferrer">下一篇：环境光、自发光与漫反射</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_20.html">‹ <!-- -->Unity Shader 入门精要 · 20｜环境光、自发光与漫反射</a><a href="posts-draft_unity_shader_18.html">Unity Shader 入门精要 · 18｜调试 Shader、处理平台差异与组织代码<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,287 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 71｜纹理尺寸、Mipmap 与带宽 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_71"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 71｜纹理尺寸、Mipmap 与带宽</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 71 段 · 原书第 16 章《Unity 中的渲染优化技术》</p>
+<p><strong>第 16 章的最后一类瓶颈：带宽。</strong> 书里只有两小节，篇幅很短，但它是移动端最"反直觉"的一块。</p>
+<p>开篇就一句话：</p>
+<blockquote>
+<p><strong>大量使用未经压缩的纹理以及使用过大的分辨率都会造成由于带宽而引发的性能瓶颈。</strong></p>
+</blockquote>
+<p><strong>两句话，两个凶手：未压缩的纹理、过大的分辨率。</strong></p>
+<hr>
+<h2>一、带宽到底花在"三条路"上</h2>
+<p>书里只说了两条（纹理、分辨率），但<strong>带宽其实有三条消耗路径</strong>，我先摆出来，后面逐个对：</p>
+<table>
+<thead>
+<tr>
+<th>路径</th>
+<th>产生于</th>
+<th>书里在哪讲的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 纹理采样</strong></td>
+<td>每次 <code>tex2D</code> 都可能从显存搬数据</td>
+<td><strong>16.7.1 减少纹理大小</strong></td>
+</tr>
+<tr>
+<td><strong>② 帧缓存读写</strong></td>
+<td>每个像素的颜色/深度写出、读回</td>
+<td><strong>16.7.2 分辨率缩放</strong></td>
+</tr>
+<tr>
+<td><strong>③ RenderTexture 切换</strong></td>
+<td>每次切 RT 都要"刷写 + 重载"</td>
+<td><strong>没讲</strong>（但第 67 段 Profiler 里有 <code>RenderTexture Switches: 3</code> 这个数字）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>第三条值得补一句</strong>：<strong>每次切换 <code>RenderTexture</code>（比如后处理链里的 A→B→A），GPU 都要把当前的 tile/缓存"刷回显存"，再"把新 RT 读进来"。</strong> 在 TBDR 上这个代价特别明显（第 66 段讲的"片上缓存"要被打断）。</p>
+<p><strong>这就是为什么"后处理链越短越好"</strong> —— <strong>第 12 章我们做过 Bloom（3~4 次 Blit）、运动模糊（2 次），每一次都是"一次 RT 切换"。</strong> <strong>第 67 段那个 <code>RenderTexture Switches: 3</code> 就是账单。</strong></p>
+</blockquote>
+<hr>
+<h2>二、"正方形 + 2 的整数幂"：四个具体理由</h2>
+<blockquote>
+<p>之前提到过，<strong>使用纹理图集可以帮助我们减少 draw call 的数目</strong>，而<strong>这些纹理的大小同样是一个需要考虑的问题</strong>。需要注意的是，<strong>所有纹理的长宽比最好是正方形，而且长宽值最好是 2 的整数幂</strong>。这是因为<strong>有很多优化策略只有在这种情况下才可以发挥最大效用</strong>。在 Unity 5 中，即使我们导入的纹理长宽值并不是 2 的整数幂，<strong>Unity 也会自动把长宽转换到离它最近的 2 的整数幂</strong>。但我们仍然应该在<strong>制作美术资源时就把这条规则谨记在心，防止由于放缩而造成不好的影响</strong>。</p>
+</blockquote>
+<p><strong>"很多优化策略只有在这种情况下才可以发挥最大效用"</strong> —— 这句话说得含糊，我把它拆成四条具体理由：</p>
+<p><strong>① mipmap 生成需要"除得尽"</strong></p>
+<p><strong>mipmap 是一层一层"除以 2"</strong>：<code>1024 → 512 → 256 → … → 1</code>。<strong>如果边长是 1000，除到第 3 级就变成 125、然后 62.5 —— 除不尽，硬件要么截断、要么拒绝生成。</strong> <strong>2 的幂才能"恰好除到 1"。</strong></p>
+<p><strong>② GPU 的纹理寻址用位运算</strong></p>
+<p>采样时 GPU 要算"这个 UV 落在第几个纹素"。<strong>如果宽度是 2 的幂（比如 1024），<code>x &amp; 1023</code> 就等价于 <code>x % 1024</code></strong>（一次按位与，一个周期）；<strong>如果是 1000，就得做真正的除法/取模（几十个周期）</strong>。</p>
+<p><strong>每一百万次采样省几十个周期 —— 这就是"2 的幂"的实际价值。</strong></p>
+<p><strong>③ 压缩格式是按"块"压的</strong></p>
+<p><strong>所有移动端纹理压缩格式（PVRTC、ETC、ASTC）都按 4×4 的块处理</strong>。<strong>如果边长不是 4 的倍数，最后一行/一列会"填不满"</strong> —— <strong>要么浪费，要么被硬件拒绝。</strong> <strong>2 的幂天然是 4 的倍数。</strong></p>
+<p><strong>④ 老硬件/老 API 的硬性要求</strong></p>
+<p><strong>OpenGL ES 2.0（2010 年前后的移动 GPU）要求"非 2 的幂纹理不能用 <code>Repeat</code> 环绕模式、不能生成 mipmap"。</strong> 现在的硬件放宽了，<strong>但"2 的幂更快"这条一直成立。</strong></p>
+<blockquote>
+<p>⚠️ <strong>"Unity 会自动缩放到最近的 2 的幂"—— 这句话听起来像"不用管"，其实有代价：</strong></p>
+<p><strong>一张 <code>1000×1000</code> 的图，Unity 会把它缩到 <code>1024×1024</code></strong> —— <strong>多占 5% 内存，而且"缩放"意味着"重采样"</strong>（可能糊一点、可能有锯齿）。</p>
+<p><strong>所以正确的做法是"美术做图时就按 2 的幂来"</strong> —— <strong>书里那句"防止由于放缩而造成不好的影响"，说的就是这个。</strong> <strong>你让引擎"帮你缩放"，等于把"质量不可控"引进来。</strong></p>
+</blockquote>
+<hr>
+<h2>三、mipmap：多花 33% 内存，为什么反而更快</h2>
+<blockquote>
+<p>除此之外，我们还应该<strong>尽可能使用多级渐远纹理技术（mipmapping）和纹理压缩</strong>。在 Unity 中，我们可以通过纹理导入面板来查看纹理的各个导入属性。<strong>通过把纹理类型设置为 <code>Advanced</code>，就可以自定义许多选项</strong>，例如，<strong>是否生成多级渐远纹理（mipmaps）</strong>，如图 16.12 所示。</p>
+<p>当勾选了 <strong><code>Generate Mip Maps</code></strong> 选项后，<strong>Unity 就会为同一张纹理创建出很多不同大小的小纹理，构成一个纹理金字塔</strong>。而<strong>在游戏运行中就可以根据距离物体的远近，来动态选择使用哪一个纹理</strong>。这是因为，<strong>在距离物体很远的时候，就算我们使用了非常精细的纹理，但肉眼也是分辨不出来的</strong>。这个时候，<strong>我们完全可以使用更小、更模糊的纹理来代替，这可以让 GPU 使用分辨率更小的纹理，大量节省访问的像素数目</strong>。</p>
+<p><strong>在某些设备上，关闭多级渐远纹理往往会造成严重的性能问题。</strong> 因此，<strong>除非我们确定该纹理不会发生缩放，例如 GUI 和 2D 游戏中使用的纹理等，都应该为纹理生成相应的多级渐远纹理。</strong></p>
+</blockquote>
+<p><strong>"多花 33% 内存，为什么反而更快"</strong> —— 这是本节最反直觉的地方，我用数字算一遍。</p>
+<p><strong>一张 <code>1024×1024</code> 的 <code>RGBA8</code> 纹理：</strong></p>
+<ul>
+<li><strong>不开 mipmap</strong>：<code>1024 × 1024 × 4 字节 = 4 MB</code>；</li>
+<li><strong>开 mipmap</strong>：<code>4 MB × (1 + 1/4 + 1/16 + …) = 4 MB × 4/3 ≈ 5.33 MB</code> —— <strong>多 33%</strong>。</li>
+</ul>
+<p><strong>那为什么还更快？两个原因：</strong></p>
+<p><strong>① 采样量减少（书里说的这个）</strong></p>
+<p><strong>远处的物体在屏幕上只占几个像素</strong>，但<strong>采样一张 1024 的图时，一个屏幕像素可能"覆盖"几百个纹素</strong> —— <strong>这时候 GPU 会自动"平均"这些纹素（三线性过滤要采 8 个纹素）</strong>，<strong>采一次就搬 8 份数据。</strong></p>
+<p><strong>换成 mip 第 4 级（64×64）之后，一个屏幕像素只对应 1~2 个纹素</strong> —— <strong>采样量直接降几十倍。</strong></p>
+<p><strong>② 纹理缓存不再"全部失效"（书里说的是这个，但没细讲）</strong></p>
+<p><strong>GPU 有一块很小的"纹理缓存"（texture cache）</strong>，<strong>它假设"相邻的采样会落在相邻的纹素上"</strong>。</p>
+<p><strong>当你把一张大纹理"缩得很小"显示时</strong>：</p>
+<ul>
+<li><strong>没 mipmap</strong>：相邻屏幕像素对应的纹素<strong>在大图里跳得很远</strong>（比如每个像素跳 20 个纹素）→ <strong>每次采样都是 cache miss</strong> → <strong>缓存形同虚设，全部去显存搬</strong>；</li>
+<li><strong>有 mipmap</strong>：GPU 自动切到"刚好合适的那一级" → <strong>相邻像素对应的纹素是挨着的</strong> → <strong>缓存命中率极高</strong>。</li>
+</ul>
+<blockquote>
+<p>🔥 <strong>这就是书里那句"在某些设备上，关闭多级渐远纹理往往会造成严重的性能问题"的真正含义。</strong></p>
+<p><strong>它不是"画质问题"（虽然画质也会闪），是"缓存效率崩塌"</strong> —— <strong>一张 2048 的贴图铺满一个远处的小地板，没有 mipmap 的话，每个像素都在"随机访问"显存</strong>，<strong>带宽瞬间打满，帧率直接掉。</strong></p>
+<p>📌 <strong>换句话说：mipmap 不是"为了好看"，是"为了让显存访问变成本地化"。</strong> <strong>它用 33% 的额外内存，换来"缓存命中率"这个数量级的提升。</strong> <strong>这笔账在任何架构上都划算。</strong></p>
+</blockquote>
+<hr>
+<h2>四、什么时候不该开 mipmap？——"会不会被缩小"是判据</h2>
+<blockquote>
+<p><strong>除非我们确定该纹理不会发生缩放，例如 GUI 和 2D 游戏中使用的纹理等，都应该为纹理生成相应的多级渐远纹理。</strong></p>
+</blockquote>
+<p><strong>"不会发生缩放"</strong> —— 这四个字就是判据。<strong>为什么 GUI/2D 不需要？</strong></p>
+<ul>
+<li><strong>UI 是"1:1 像素对齐"显示的</strong>（一张 100×100 的按钮图，就在屏幕上占 100×100 像素）；</li>
+<li><strong>它永远不会被"缩小到 1/10"</strong> → <strong>mipmap 的第 2 级以后永远用不到</strong> → <strong>白占 33% 内存</strong>；</li>
+<li><strong>而且 mipmap 会让 UI 在"非整数缩放"时变糊</strong>（比如 125% DPI 缩放），<strong>反而更难对齐像素</strong>。</li>
+</ul>
+<blockquote>
+<p>🎯 <strong>判断口诀：<code>会不会被缩小显示？</code></strong><br>
+- <strong>会（3D 物体上的贴图、地面、角色）→ 必须开</strong>；<br>
+- <strong>不会（UI、2D 游戏精灵、全屏滤镜）→ 关掉，省内存</strong>。</p>
+<p>⚠️ <strong>一个常见错误：给"天空盒"或"全屏背景"开了 mipmap 却忘了</strong> —— <strong>天空盒永远在"最远处"，理论上该用最低级 mip，但它通常是一张 6 面 Cubemap，每面都是"几乎 1:1 显示"</strong>，<strong>所以开 mipmap 收益很低、内存却翻 33%。</strong> <strong>这种"大而不缩"的贴图，关掉更划算。</strong></p>
+</blockquote>
+<hr>
+<h2>五、纹理压缩的"格式碎片"：一段 Android 的血泪史</h2>
+<blockquote>
+<p>纹理压缩同样可以节省带宽。但<strong>对于像 Android 这样的平台，有很多不同架构的 GPU，纹理压缩就变得有点复杂</strong>，因为<strong>不同的 GPU 架构有它自己的纹理压缩格式</strong>，例如，<strong>PowerVR 的 PVRTC 格式、Tegra 的 DXT 格式、Adreno 的 ATC 格式</strong>。</p>
+<p>所幸的是，<strong>Unity 可以根据不同的设备选择不同的压缩格式，而我们只需要把纹理压缩格式设置为自动压缩即可</strong>。但是，<strong>GUI 类型的纹理同样是个例外</strong>，一些时候<strong>由于对画质的要求，我们不希望对这些纹理进行压缩</strong>。</p>
+</blockquote>
+<p><strong>这段话说的是 2016 年的"格式三国杀"，我把它补成一张表，顺便加上今天的情况：</strong></p>
+<table>
+<thead>
+<tr>
+<th>格式</th>
+<th>主导者</th>
+<th>位深</th>
+<th>支持 Alpha</th>
+<th>今天</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PVRTC</strong></td>
+<td><strong>PowerVR</strong>（老 iPhone）</td>
+<td>2 / 4 bpp</td>
+<td>✅（4bpp）</td>
+<td><strong>已基本淘汰</strong>（Apple 转自研 GPU）</td>
+</tr>
+<tr>
+<td><strong>DXT / S3TC</strong></td>
+<td><strong>桌面 / Tegra</strong></td>
+<td>4 / 8 bpp</td>
+<td>✅（DXT5）</td>
+<td>桌面仍用（BC1/BC3）</td>
+</tr>
+<tr>
+<td><strong>ATC</strong></td>
+<td><strong>Adreno（高通）</strong></td>
+<td>4 / 8 bpp</td>
+<td>✅</td>
+<td><strong>已基本废弃</strong>（高通转 ASTC）</td>
+</tr>
+<tr>
+<td><strong>ETC1 / ETC2</strong></td>
+<td><strong>ARM（Mali）</strong>，Android 通用</td>
+<td>4 / 8 bpp</td>
+<td><strong>ETC1 ❌ / ETC2 ✅</strong></td>
+<td><strong>Android 兼容底线</strong></td>
+</tr>
+<tr>
+<td><strong>ASTC</strong></td>
+<td><strong>跨平台（2015+）</strong></td>
+<td><strong>0.89 ~ 8 bpp（块大小可调）</strong></td>
+<td>✅</td>
+<td><strong>今天的事实标准</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么说"自动压缩即可"有代价？</strong></p>
+<p><strong>因为"自动"的意思是"为每个目标平台各生成一套"</strong> —— <strong>同一个 Android 包，可能同时含 <code>ETC2</code> 和 <code>ASTC</code> 两套贴图</strong>（为了兼容老设备）。<strong>包体因此变大，但避免了"格式不支持 → 运行时解压 → 带宽翻倍"的灾难。</strong></p>
+<blockquote>
+<p>🎯 <strong>这就是"包体大小 vs 带宽"的经典取舍：</strong><br>
+- <strong>只压成一种格式</strong> → <strong>包小，但老旧设备可能"解压后用"</strong>（内存和带宽翻倍，最坏情况）；<br>
+- <strong>多格式各存一套</strong> → <strong>包大，但每台设备都用"硬件原生格式"</strong>（零解压）。</p>
+<p><strong>移动端通常选后者</strong>（因为"解压"的代价远大于"包体多几十 MB"）。</p>
+</blockquote>
+<p><strong>ASTC 为什么赢了？</strong> <strong>因为它的"块大小"可调</strong> —— <strong><code>4×4</code>（8bpp，接近无损）到 <code>12×12</code>（0.89bpp，很糊）</strong>。<strong>你可以给"主角贴图"用 <code>4×4</code>、给"远景贴图"用 <code>8×8</code></strong> —— <strong>用"压缩率"当"画质档位"。</strong> <strong>这和 16.6.3 那个"主角 512×512 的 LUT、NPC 64×64"是同一个思路。</strong></p>
+<hr>
+<h2>六、为什么 GUI 图"不压缩、不 mipmap"</h2>
+<p><strong>书里两次提到 GUI 是例外（不 mipmap、不压缩），但没说透。我补一下，因为这是"UI 是手游内存大头"的根源：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>UI 纹理</th>
+<th>3D 纹理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>显示方式</strong></td>
+<td><strong>1:1 像素对齐</strong></td>
+<td>任意缩放、任意角度</td>
+</tr>
+<tr>
+<td><strong>mipmap</strong></td>
+<td><strong>关</strong>（永远用不到）</td>
+<td><strong>开</strong></td>
+</tr>
+<tr>
+<td><strong>压缩</strong></td>
+<td><strong>通常不压</strong>（RGBA32）</td>
+<td><strong>压</strong></td>
+</tr>
+<tr>
+<td><strong>为什么</strong></td>
+<td><strong>压缩是"按 4×4 块近似"，文字/线条边缘会出现"块状伪影"</strong></td>
+<td>纹理本身有噪点，压缩伪影不明显</td>
+</tr>
+</tbody>
+</table>
+<p><strong>后果：一张 <code>1024×1024</code> 的 UI 图 = 4 MB（未压缩）</strong>，<strong>而同样尺寸的 3D 贴图（ASTC 4×4）只要 1 MB。</strong> <strong>所以"UI 图集"往往是手游里"最占内存"的一批资源。</strong></p>
+<blockquote>
+<p>📌 <strong>这也解释了为什么"UI 要合并图集、要精简"</strong> —— <strong>不是为了 draw call（虽然也有用），是为了内存。</strong> <strong>而且 UI 图"必须"是 2 的幂（要打进图集），这条比 3D 贴图更严格。</strong></p>
+</blockquote>
+<hr>
+<h2>七、16.7.2 分辨率缩放：最粗暴，也最有效</h2>
+<blockquote>
+<p>过高的屏幕分辨率也是造成性能下降的原因之一，<strong>尤其是对于很多低端手机，除了分辨率高其他硬件条件并不尽如人意，而这恰恰是游戏性能的两个瓶颈：过大的屏幕分辨率和糟糕的 GPU</strong>。因此，我们可能需要<strong>对于特定机器进行分辨率的放缩</strong>。当然，<strong>这样可能会造成游戏效果的下降，但性能和画面之间永远是个需要权衡的话题</strong>。</p>
+<p>在 Unity 中设置屏幕分辨率可以<strong>直接调用 <code>Screen.SetResolution</code></strong>。实际使用中可能会遇到一些情况，雨松 MOMO 有一篇文章详细讲解了如何使用这项技术，读者可参考。</p>
+</blockquote>
+<p><strong>"过大的屏幕分辨率和糟糕的 GPU"</strong> —— 这句话点出了一个很残酷的现实：</p>
+<blockquote>
+<p>⚠️🔥 <strong>"低端机 + 高分辨率屏"是移动端最坏的组合。</strong></p>
+<p><strong>因为屏幕分辨率是"硬件参数"，它跟着"屏幕好不好"走，而不跟着"GPU 强不强"走。</strong> <strong>一台千元机可以给你 1080p 甚至 2K 屏（因为屏幕便宜了），但它的 GPU 还是入门级。</strong></p>
+<p><strong>结果：像素数翻倍（GPU 工作量翻倍），算力却没涨。</strong> <strong>这就是为什么"同样的游戏，在某些千元机上卡得离谱"。</strong></p>
+</blockquote>
+<p><strong>所以"降分辨率"对这类机器的收益最大 —— 它是"直接把 GPU 的工作量除以 4"。</strong></p>
+<p><strong>但 <code>Screen.SetResolution</code> 有个副作用：</strong></p>
+<blockquote>
+<p>⚠️ <strong><code>Screen.SetResolution(w, h, fullscreen)</code> 会改变"整个屏幕"的分辨率</strong> —— <strong>包括 UI。</strong> <strong>所以你的 UI 会跟着变糊/变清晰，布局可能错乱。</strong></p>
+<p>📌 <strong>现代更好的做法是"渲染缩放（Render Scale）"</strong>：<strong>3D 场景渲染到一张低分辨率 RT，再"上采样"到屏幕，UI 仍然按原生分辨率绘制。</strong> <strong>URP 里就是 <code>Render Scale</code> 滑条（0.1~2.0），HDRP 里是 <code>Dynamic Resolution</code>。</strong></p>
+<p><strong>这样"3D 降质、UI 保持锐利"</strong> —— <strong>视觉上比"全屏降分辨率"舒服得多。</strong> <strong>书里 2016 年只能讲 <code>SetResolution</code>，但今天的正解是渲染缩放。</strong></p>
+<p>🎯 <strong>"性能和画面之间永远是个需要权衡的话题"</strong> —— <strong>这句话在 2026 年更成立</strong>：<strong>现在所有手游都有"动态分辨率"（帧率掉了自动降、稳了自动升），玩家甚至感知不到。</strong></p>
+</blockquote>
+<hr>
+<h2>八、把带宽这笔账算成"电"</h2>
+<p><strong>回到第 66 段那句话："移动端带宽就是电。"我把这一节的三条路都折算成"电量"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>优化</th>
+<th>省的是什么</th>
+<th>折算成"电"</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>纹理压缩</strong></td>
+<td>每次采样搬的字节数</td>
+<td><strong>省 4 倍带宽 → 省 4 倍采样功耗</strong></td>
+</tr>
+<tr>
+<td><strong>mipmap</strong></td>
+<td>采样次数（缓存命中率）</td>
+<td><strong>省几十倍的随机访问 → 省显存供电</strong></td>
+</tr>
+<tr>
+<td><strong>降分辨率</strong></td>
+<td>帧缓存读写总量</td>
+<td><strong>像素减半 → 读写减半</strong></td>
+</tr>
+<tr>
+<td><strong>少切 RT</strong></td>
+<td>缓存的刷写/重载</td>
+<td><strong>减少"片上缓存被打断"</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>所以"节省带宽"在移动端不是"锦上添花"，是"能不能连续玩半小时不烫手"。</strong> <strong>PC 上你可以不在乎，手机上它是第一优先级之一。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong>带宽的两个凶手（书里说的）</strong>：<strong>未经压缩的纹理 + 过大的分辨率</strong>。<strong>我补第三个</strong>：<strong><code>RenderTexture</code> 切换</strong>（第 67 段 Profiler 里那个 <code>RenderTexture Switches: 3</code>）。</li>
+<li>🔥 <strong>"正方形 + 2 的整数幂"有四个具体理由</strong>：<strong>① mipmap 要"除得尽"</strong>；<strong>② GPU 纹理寻址用位运算（<code>x &amp; 1023</code> 代替 <code>x % 1024</code>）</strong>；<strong>③ 压缩格式按 4×4 块处理，边长要是 4 的倍数</strong>；<strong>④ 老 API（GLES 2.0）硬性要求</strong>。</li>
+<li>⚠️ <strong>"Unity 会自动缩到最近的 2 的幂"不是"不用管"</strong> —— <strong><code>1000×1000</code> → <code>1024×1024</code> 多占 5% 内存 + 重采样（可能糊/锯齿）。</strong> <strong>美术做图时就该按 2 的幂来。</strong></li>
+<li>🔥🔥 <strong>mipmap 多花 33% 内存反而更快，两个原因</strong>：<strong>① 采样量减少</strong>（远处一个屏幕像素不再覆盖几百个纹素）；<strong>② 纹理缓存不再"全部失效"</strong>（相邻像素对应的纹素变相邻 → 命中率飙升）。</li>
+<li>🎯 <strong>"关闭 mipmap 造成严重性能问题"的真正含义不是画质，是"缓存效率崩塌"</strong> —— <strong>一张 2048 贴图铺满远处小地板，每像素都在"随机访问显存"，带宽瞬间打满。</strong></li>
+<li>🎯 <strong>mipmap 不是"为了好看"，是"让显存访问本地化"</strong> —— <strong>用 33% 额外内存，换缓存命中率的数量级提升，任何架构都划算。</strong></li>
+<li>📌 <strong>判断口诀：<code>会不会被缩小显示？</code></strong> <strong>会（3D 贴图、地面、角色）→ 必须开</strong>；<strong>不会（UI、2D 精灵、全屏滤镜）→ 关掉省内存。</strong> ⚠️ <strong>"大而不缩"的天空盒 Cubemap 开 mipmap 收益很低、内存却翻 33%。</strong></li>
+<li>🔥 <strong>纹理压缩的"格式三国杀"补成了一张表</strong>：<strong>PVRTC（PowerVR，已淘汰）/ DXT（桌面、Tegra）/ ATC（Adreno，已废弃）/ ETC1-2（Android 兼容底线）/ ASTC（今天的事实标准，块大小 4×4~12×12 可调）</strong>。</li>
+<li>🎯 <strong>"自动压缩"的代价</strong>：<strong>为每个目标平台各生成一套</strong>（一个 Android 包含 ETC2 + ASTC）→ <strong>包体变大</strong>。<strong>这是"包体大小 vs 带宽"的经典取舍，移动端通常选"包大"</strong>（因为"运行时解压"的代价远大于多几十 MB）。</li>
+<li>🔥 <strong>ASTC 赢在"块大小可调"</strong> —— <strong>主角 <code>4×4</code>（8bpp 接近无损）、远景 <code>8×8</code>（更省）</strong> —— <strong>用压缩率当画质档位</strong>，和 16.6.3 那个"主角 512×512 LUT、NPC 64×64"同一个思路。</li>
+<li>🔥 <strong>UI 图"不压缩、不 mipmap"是"UI 是手游内存大头"的根源</strong> —— <strong>同尺寸 UI 图 4 MB，3D 贴图（ASTC 4×4）只要 1 MB。</strong> <strong>所以"UI 合并图集、精简"不是为了 draw call，是为了内存。</strong></li>
+<li>🎯🔥 <strong>"低端机 + 高分辨率屏"是移动端最坏的组合</strong> —— <strong>屏幕分辨率跟着"屏幕好坏"走，不跟着"GPU 强弱"走</strong>；<strong>千元机可以给你 1080p，但 GPU 还是入门级</strong> → <strong>像素翻倍、算力没涨。</strong> <strong>所以"降分辨率"对这类机器收益最大（直接把 GPU 工作量除以 4）。</strong></li>
+<li>⚠️ <strong><code>Screen.SetResolution</code> 会把"整个屏幕"（含 UI）都降下来</strong> —— <strong>UI 变糊、布局可能错乱。</strong> <strong>现代正解是"渲染缩放"（3D 渲到低分辨率 RT 再上采样，UI 保持原生）</strong>，URP 里叫 <code>Render Scale</code>。</li>
+<li>🎯 <strong>"性能和画面之间永远是个需要权衡的话题"这句话在 2026 年更成立</strong> —— <strong>现在所有手游都有"动态分辨率"，玩家甚至感知不到。</strong></li>
+<li>🎯 <strong>把带宽折算成"电"</strong>：<strong>纹理压缩省 4 倍采样功耗</strong>、<strong>mipmap 省几十倍随机访问</strong>、<strong>降分辨率像素减半读写减半</strong>、<strong>少切 RT 减少片上缓存被打断</strong>。<strong>所以移动端"省带宽"不是锦上添花，是"能不能连续玩半小时不烫手"。</strong></li>
+<li><strong>下一段（16.8 减少计算复杂度）预告</strong>：<strong>16.8.1 <code>Shader</code> 的 LOD（<code>LOD 200</code>、<code>Shader.maximumLOD</code>、内置 Diffuse 200 / Bumped Specular 400）</strong>；<strong>16.8.2 代码优化的几条：<code>float</code> 慢于 <code>half</code>（"对象数 &lt; 顶点数 &lt; 像素数"，所以计算尽量往前移）、精度选择、以及"不同硬件上规则可能不成立"的诚实提醒。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_70.html" rel="noopener noreferrer">上一篇：Overdraw 与片元优化</a>　·　<a href="posts-draft_unity_shader_72.html" rel="noopener noreferrer">下一篇：按对象、顶点、像素分配计算</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_72.html">‹ <!-- -->Unity Shader 入门精要 · 72｜按对象、顶点、像素分配计算</a><a href="posts-draft_unity_shader_70.html">Unity Shader 入门精要 · 70｜Overdraw 与片元优化<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

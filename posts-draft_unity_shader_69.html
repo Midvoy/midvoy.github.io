@@ -1,0 +1,261 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 69｜模型顶点数与顶点优化 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_69"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 69｜模型顶点数与顶点优化</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 69 段 · 原书第 16 章《Unity 中的渲染优化技术》</p>
+<p>上一节整节在讲"CPU 说了太多遍"。这一节换到 GPU 那边：</p>
+<blockquote>
+<p>尽管 draw call 是一个重要的性能指标，但<strong>顶点数目同样有可能成为 GPU 的性能瓶颈</strong>。在本节中，我们将给出 <strong>3 个常用的顶点优化策略</strong>。</p>
+</blockquote>
+<p>三个策略是：<strong>优化几何体 / 模型的 LOD / 遮挡剔除</strong>。</p>
+<p>但作者没有直接讲这三个，他先回答了一个"很多人心里嘀咕过、但从没深究"的问题。</p>
+<hr>
+<h2>一、先算一道题：立方体有几个顶点？</h2>
+<blockquote>
+<p>在 Unity 的渲染统计窗口中，我们可以查看到渲染当前帧需要的三角面片数目和顶点数目。<strong>需要注意的是，Unity 中显示的数目往往要多于建模软件里显示的顶点数，通常 Unity 中显示的数目要大很多。谁才是对的呢？</strong> 其实，这是因为<strong>在不同的角度上计算的，都有各自的道理</strong>，但<strong>我们真正应该关心的是 Unity 里显示的数目。</strong></p>
+</blockquote>
+<p><strong>先看这个"多很多"有多夸张。书上没给数字，我给一个：</strong></p>
+<p><strong>一个立方体，在 Blender / Maya 里：8 个顶点、12 个三角形、6 个面。</strong></p>
+<p><strong>在 Unity 里（一个普通的不做平滑的立方体）：24 个顶点。</strong></p>
+<p><strong>差了 3 倍。</strong> 而这只是最简单的情况 —— <strong>一个 100 面的低模，在 Unity 里可能显示 300~400 个顶点。</strong></p>
+<p><strong>为什么？</strong> 作者的解释是全节最值钱的一段：</p>
+<blockquote>
+<p>三维软件更多地是站在<strong>我们人类的角度</strong>理解顶点的，即<strong>组成几何体的每一个点就是一个单独的点</strong>。而 <strong>Unity 是站在 GPU 的角度上去计算顶点数的</strong>。在 GPU 看来，<strong>有时需要把一个顶点拆分成两个或更多的顶点</strong>。</p>
+<p>这种将顶点一分为多的原因主要有<strong>两个</strong>：一个是<strong>为了分离纹理坐标（uv splits）</strong>，另一个是<strong>为了产生平滑的边界（smoothing splits）</strong>。<strong>它们的本质，其实都是因为对于 GPU 来说，顶点的每一个属性和顶点之间必须是一对一的关系。</strong></p>
+</blockquote>
+<p><strong>"顶点的每一个属性和顶点之间必须是一对一的关系"</strong> —— 这句话是全节的钥匙。我用立方体把它拆开。</p>
+<hr>
+<h2>二、UV splits：一个位置，六种 UV</h2>
+<p><strong>想象立方体的一个角（就是 8 个角里任意一个）。</strong></p>
+<p><strong>在"人的眼里"</strong>：那是<strong>一个点</strong>。它被 3 个面（顶面、前面、右面）共用。</p>
+<p><strong>在"GPU 眼里"</strong>：这个点有 <strong>3 套不同的 UV</strong>。</p>
+<p><strong>为什么？</strong> 因为立方体展开成 UV 时，<strong>这 3 个面是"切开摊平"的</strong>：</p>
+<pre><code>        顶面
+     ┌─────────┐
+ 前面│  (0,1)  │
+     └─────────┘
+
+展开后，那个"角"变成了 3 个不同的 UV 位置
+（顶面的角、前面的角、右面的角）
+</code></pre>
+<p><strong>所以"一个位置 + 3 套 UV"是 GPU 无法理解的</strong> —— <strong>它要求"一个顶点就是一套属性"。</strong></p>
+<blockquote>
+<p>作者的原话：<br>
+<strong>"例如，对于一个立方体，它的 6 个面之间虽然使用了一些相同的顶点，但在不同面上，同一个顶点的纹理坐标可能并不相同。对于 GPU 来说，这是不可理解的，因此，它必须把这个顶点拆分成多个具有不同纹理坐标的顶点。"</strong></p>
+</blockquote>
+<p><strong>于是：8 个位置 × 每个位置被 3 个面共用 = 24 个顶点。</strong></p>
+<blockquote>
+<p>🔥 <strong>这就是"UV splits"：为了让每个顶点"只有一套 UV"，把共享点拆开。</strong></p>
+<p><strong>它不只是立方体的问题</strong> —— <strong>任何"UV 接缝"（seam）都会产生 splits</strong>：<strong>一个球的"西瓜切口"、一个角色的"衣服接缝"、一个箱子的"贴图拼接处"。</strong> <strong>接缝越多，顶点越多。</strong></p>
+<p>📌 <strong>所以"美术把 UV 接缝减少"能直接减顶点</strong> —— 但<strong>接缝是"贴图精度"的保证</strong>（接缝处可以把 UV 放大），<strong>减少接缝意味着贴图精度下降。</strong> <strong>又是一个取舍。</strong></p>
+</blockquote>
+<hr>
+<h2>三、Smoothing splits：一个位置，两种法线</h2>
+<p><strong>第二种拆分更隐蔽，也更直观：</strong></p>
+<blockquote>
+<p>而<strong>平滑边界也是类似的</strong>，不同的是，此时<strong>一个顶点可能会对应多个法线信息或切线信息</strong>。这通常是因为<strong>我们要决定一个边是一条硬边（hard edge）还是一条平滑边（smooth edge）</strong>。</p>
+</blockquote>
+<p><strong>还是那个立方体：</strong></p>
+<ul>
+<li><strong>硬边（hard edge）</strong>：立方体的棱角是<strong>"折的"</strong> —— 一条棱两边的面，<strong>法线完全不同</strong>（一个朝上、一个朝前）；</li>
+<li><strong>如果 GPU 只存"一个顶点一套法线"</strong>，那么这条棱就只能有<strong>一种</strong>法线 → <strong>棱会"被磨圆"</strong>（法线被平均，光照变成渐变）→ <strong>立方体会变成一个"圆角方块"</strong>。</li>
+</ul>
+<p><strong>为了让棱"硬"，必须把这条棱"拆成两个顶点"</strong>：一个用"朝上"的法线，一个用"朝前"的法线。</p>
+<pre><code>硬边：                        平滑边：
+   ↑ 法线 A                    ↗ 法线（平均）
+   │                          ╱
+───┼───   ← 两个顶点           ───  ← 一个顶点（法线共享）
+   │  法线 B                  ╲
+   ↓                          ↘
+</code></pre>
+<blockquote>
+<p>🔥 <strong>所以"硬边"不是"几何上尖"，是"法线上断"</strong> —— <strong>它靠"顶点分裂"来实现。</strong></p>
+<p><strong>这也解释了为什么"一个 12 面的立方体 = 24 个顶点"</strong>（8 个角 × 3 个面，每个面独立 UV + 独立法线）。<strong>如果把它做成"平滑的球"（UV 展开成一个整片、法线连续），顶点数会少很多。</strong></p>
+<p>📌 <strong>第 7 章（7.2 凹凸映射）里我们讲过"法线贴图要用法线"，第 24 段讲过"切线空间"。</strong> <strong>这里补上了"法线是怎么存储的"的另一面：顶点法线不是"算出来的"，是"存下来的"，而"存不下"的时候就要"分裂"。</strong></p>
+</blockquote>
+<h3>所以最后那条"几何体优化建议"，其实是个美术取舍</h3>
+<blockquote>
+<p>对于 GPU 来说，它<strong>本质上只关心有多少个顶点</strong>。因此，<strong>尽可能减少顶点的数目其实才是我们真正需要关心的事情</strong>。因此，<strong>最后一条几何体优化建议就是：移除不必要的硬边以及纹理衔接，避免边界平滑和纹理分离。</strong></p>
+</blockquote>
+<p><strong>"移除不必要的硬边以及纹理衔接"</strong> —— 这句话听着像"技术建议"，<strong>其实是一句"美术语言"</strong>：</p>
+<ul>
+<li><strong>"移除硬边"</strong> = 让模型<strong>更圆润</strong>（棱角变柔和）；</li>
+<li><strong>"减少纹理衔接"</strong> = 让 UV <strong>更整片</strong>（但接缝处的精度会下降）。</li>
+</ul>
+<blockquote>
+<p>🎯 <strong>这就是作者在章首说的那句"优化不只是程序员的工作"的具体案例。</strong> <strong>程序只能告诉你"这里能省 300 个顶点"，但"这个棱该圆还是该尖"是美术的事。</strong></p>
+<p>📌 <strong>而现实中，减顶点最有效的手段不是"移除硬边"，是"高模烘焙低模"</strong> —— <strong>做一个 5000 面的高模，烘出法线贴图，然后让 500 面的低模去"假装"高模的细节。</strong> <strong>书里只说"很多三维建模软件中都有相应的优化选项，可以自动优化网格结构"，这句其实有点轻描淡写：自动 decimate 往往会搞坏 UV 和硬边，实际项目里还是手工 + 烘焙。</strong></p>
+</blockquote>
+<hr>
+<h2>四、LOD：按"屏幕占比"切换，不是按距离</h2>
+<blockquote>
+<p>另一个减少顶点数目的方法是<strong>使用 LOD（Level of Detail）技术</strong>。这种技术的原理是，<strong>当一个物体离摄像机很远时，模型上的很多细节是无法被察觉到的</strong>。因此，<strong>LOD 允许当对象逐渐远离摄像机时，减少模型上的面片数量，从而提高性能</strong>。</p>
+<p>在 Unity 中，我们可以使用 <strong>LOD Group 组件</strong>来为一个物体构建一个 LOD。我们需要<strong>为同一个对象准备多个包含不同细节程序的模型</strong>，然后把它们<strong>赋给 LOD Group 组件中的不同等级</strong>，Unity 就会<strong>自动判断当前位置上需要使用哪个等级的模型</strong>。</p>
+</blockquote>
+<p><strong>LOD 的原理简单到一句话：远处看不清，就用低模。</strong></p>
+<p><strong>但有一个"书里说的通俗说法"和"实际实现"的差别，值得点出来：</strong></p>
+<p>书里说"<strong>当对象逐渐远离摄像机时</strong>" —— <strong>听起来像"按距离切换"。实际上 Unity 是按"屏幕占比（screen relative transition height）"切换的。</strong></p>
+<p><strong>为什么？</strong> 因为<strong>"距离"不是好判据</strong>：</p>
+<ul>
+<li>一个<strong>巨大的建筑</strong>，在 100 米外还占半个屏幕 → <strong>不该降级</strong>；</li>
+<li>一个<strong>小小的金币</strong>，在 5 米外就只占几个像素 → <strong>早该降级</strong>。</li>
+</ul>
+<p><strong>"屏幕占比"天然把"物体大小"和"距离"合在一起了</strong> —— <strong>这才是"看不清"的准确度量。</strong></p>
+<blockquote>
+<p>📌 <strong>所以 LOD Group 里那个百分比参数（比如 <code>60% / 30% / 10% / 0%</code>）是"包围盒占屏幕高度的比例"</strong>，不是距离。<strong>理解这一点，你才能解释"为什么同一个 LOD 设置，在大物体和小物体上表现完全不同"。</strong></p>
+</blockquote>
+<p><strong>LOD 的两个实践坑（书里没提）：</strong></p>
+<p><strong>① 切换会"跳"。</strong> 高模到低模是"突变"，如果玩家正好在看着，会看到"模型突然变简单"。<strong>解法：<code>Cross Fade</code>（交叉淡出）</strong> —— LOD Group 里可以勾，用两个模型淡入淡出过渡。<strong>代价是多画一次（overdraw）。</strong></p>
+<p><strong>② LOD 不是"等比减面"。</strong> 好的 LOD 是<strong>"保留轮廓、砍掉细节"</strong> —— 一个 1000 面的角色，LOD1 可能 500 面（轮廓几乎不变），LOD2 可能 150 面（轮廓开始变形），LOD3 可能 50 面（只剩剪影）。<strong>粗暴 decimate 的 LOD2 会让角色"塌成纸片"。</strong></p>
+<blockquote>
+<p>🎯 <strong>LOD 的本质是"用'你看不清'换'少算点'"</strong> —— 它<strong>不改变视觉效果的主观质量</strong>（因为远处本来就看不见细节），<strong>这是最"划算"的优化</strong>：<strong>玩家感知不到，性能却实实在在降了。</strong> <strong>这也是为什么 LOD 是所有 3D 项目的标配。</strong></p>
+</blockquote>
+<hr>
+<h2>五、视锥剔除 vs 遮挡剔除：两个完全不同的判据</h2>
+<blockquote>
+<p>我们最后要介绍的顶点优化策略就是<strong>遮挡剔除（Occlusion culling）技术</strong>。遮挡剔除可以用来<strong>消除那些在其他物件后面看不到的物件</strong>，这意味着<strong>资源不会浪费在计算那些看不到的顶点上</strong>，进而提升性能。</p>
+<p>我们需要<strong>把遮挡剔除和摄像机的视锥体剔除（Frustum Culling）区分开来</strong>。<strong>视锥体剔除只会剔除掉那些不在摄像机的视野范围内的对象，但不会判断视野中是否有物体被其他物体挡住。</strong> 而<strong>遮挡剔除会使用一个虚拟的摄像机来遍历场景，从而构建一个潜在可见的对象集合的层级结构</strong>。在运行时刻，每个摄像机将会使用这个数据来识别<strong>哪些物体是可见的，而哪些被其他物体挡住不可见</strong>。</p>
+</blockquote>
+<p><strong>这两个东西经常被混为一谈，作者专门点了出来。我做一张对照表：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>视锥剔除（Frustum Culling）</th>
+<th>遮挡剔除（Occlusion Culling）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>剔除谁</strong></td>
+<td><strong>不在相机视野里的</strong>（屏幕外的）</td>
+<td><strong>在视野里但被挡住的</strong>（墙后的）</td>
+</tr>
+<tr>
+<td><strong>判据</strong></td>
+<td><strong>在不在视锥体内</strong>（几何计算）</td>
+<td><strong>看不看得见</strong>（预计算的可见性数据）</td>
+</tr>
+<tr>
+<td><strong>谁做</strong></td>
+<td><strong>引擎自动做</strong>（免费、每帧）</td>
+<td><strong>需要烘焙（bake）</strong></td>
+</tr>
+<tr>
+<td><strong>成本</strong></td>
+<td>几乎为零</td>
+<td><strong>烘焙耗时 + 内存占用</strong></td>
+</tr>
+<tr>
+<td><strong>效果</strong></td>
+<td>只能剔除"屏幕外"</td>
+<td>能剔除"屏幕内的幕后物体"</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>一个比喻记住它：</strong></p>
+<ul>
+<li><strong>视锥剔除</strong> = <strong>"关掉你没对准的摄像头"</strong> —— 你只关心"镜头拍得到什么"；</li>
+<li><strong>遮挡剔除</strong> = <strong>"知道那个人站在墙后面，所以不画他"</strong> —— 你关心"镜头拍到的，到底能不能看见"。</li>
+</ul>
+<p><strong>前者是"裁剪画面"，后者是"判断可见性"。</strong></p>
+</blockquote>
+<p><strong>作者接着说了遮挡剔除的"额外收益"：</strong></p>
+<blockquote>
+<p>使用遮挡剔除技术，<strong>不仅可以减少处理的顶点数目，还可以减少 overdraw，提高游戏性能。</strong></p>
+<p>🔥 <strong>这句话非常重要：遮挡剔除是"16.5（顶点）"和"16.6（片元）"两节</strong>都<strong>受益的优化。</strong></p>
+<p>因为它<strong>把整个物体干掉了</strong> —— <strong>顶点不算了、片元也不画了。</strong> <strong>而 LOD 只是"少算顶点"，物体照样画；batching 只是"少提交"，像素照样算。</strong></p>
+<p>📌 <strong>所以"遮挡剔除"在"收益/成本"上是最猛的</strong>（一次干掉一整个物体），<strong>代价是"要烘焙、只对静态有效"。</strong></p>
+</blockquote>
+<hr>
+<h2>六、遮挡剔除要"烘焙"，所以它只对"静态"有效</h2>
+<p><strong>作者很诚实地把实现细节推给了手册：</strong></p>
+<blockquote>
+<p>要在 Unity 中使用遮挡剔除技术，我们需要进行<strong>一系列额外的处理工作</strong>。具体步骤可以参见 Unity 手册的相关内容（<code>OcclusionCulling.html</code>），<strong>本书不再赘述</strong>。</p>
+</blockquote>
+<p><strong>但"一系列额外的处理工作"这几个字，含义很重，我补一下：</strong></p>
+<p><strong>遮挡剔除的做法是"预计算"</strong>：</p>
+<ol>
+<li><strong>把场景里的"遮挡物"（Occluder）标出来</strong>（墙、建筑、大山）；</li>
+<li><strong>Unity 用一个"虚拟摄像机"在场景里到处飞</strong>，从各个角度"看"，记录"从哪儿能看到什么"；</li>
+<li><strong>生成一张"可见性数据"（umbra / PVS，Potentially Visible Set）</strong>；</li>
+<li><strong>运行时，相机根据自己所在的位置，查表知道"哪些物体可能是可见的"</strong> —— <strong>剩下的全不画。</strong></li>
+</ol>
+<blockquote>
+<p>⚠️ <strong>"烘焙"带来三个直接后果：</strong></p>
+<ol>
+<li><strong>只对静态物体有效</strong> —— 因为"可见性"是预先算的，<strong>跑起来才移动的东西，预先算不出来</strong>（除非用"动态遮挡物"或运行时更新的方案）；</li>
+<li><strong>场景改了要重烘</strong> —— 挪一堵墙、开一扇门，可见性全变了；<strong>"可开关的门"通常是"关门时烘焙、开门时实时计算"的组合</strong>；</li>
+<li><strong>烘焙很慢</strong> —— 大场景可能烘几十分钟到几小时。<strong>所以"关卡设计定型后"才烘，不是边做边烘。</strong></li>
+</ol>
+<p>📌 <strong>这也解释了为什么"室内游戏"特别依赖遮挡剔除</strong>（房间之间互相遮挡，收益极大），<strong>而"开阔的野外"几乎没用</strong>（没什么能挡住什么）。<strong>优化永远是"看场景"的，没有银弹。</strong></p>
+</blockquote>
+<p><strong>最后作者做了本节的总收尾：</strong></p>
+<blockquote>
+<p>模型的 <strong>LOD 技术</strong>和<strong>遮挡剔除</strong>技术<strong>可以同时减少 CPU 和 GPU 的负荷</strong>。<strong>CPU 可以提交更少的 draw call，而 GPU 需要处理的顶点和片元数目也减少了。</strong></p>
+<p>🎯 <strong>这句话值得抄下来，因为它把"三个策略"的收益对象说清了：</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>策略</th>
+<th>减 CPU（draw call）？</th>
+<th>减 GPU（顶点）？</th>
+<th>减 GPU（片元）？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>优化几何体</strong></td>
+<td>❌ 不变</td>
+<td>✅ <strong>减</strong></td>
+<td>略减（更少的三角形覆盖像素）</td>
+</tr>
+<tr>
+<td><strong>模型 LOD</strong></td>
+<td>✅ <strong>减</strong>（远处用低模，往往也合并了 draw call）</td>
+<td>✅ <strong>减</strong></td>
+<td>略减</td>
+</tr>
+<tr>
+<td><strong>遮挡剔除</strong></td>
+<td>✅ <strong>减</strong>（被挡住的物体根本不提交）</td>
+<td>✅ <strong>减</strong></td>
+<td>✅ <strong>减（减 overdraw）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>遮挡剔除是唯一"三项全减"的。</strong></p>
+<hr>
+<h2>七、一个"优先级"问题：顶点、draw call、overdraw，先治谁？</h2>
+<p><strong>书里把顶点放在 16.5、片元放在 16.6，但我建议你按下面的顺序判断（这是实践里的经验）：</strong></p>
+<p><strong>① 先看 overdraw（16.6）</strong> —— <strong>因为它作用在"每像素"上，是"乘数"。</strong> <strong>一个全屏的半透明层，就是 200 万像素的重复计算。</strong> <strong>这是移动端的头号问题。</strong></p>
+<p><strong>② 再看 draw call（16.4）</strong> —— <strong>因为它作用在"CPU 每帧"，是"固定成本"。</strong> <strong>1000 个 draw call 就是 1000 次"准备 + 提交"，无论画得多少。</strong></p>
+<p><strong>③ 最后看顶点（16.5）</strong> —— <strong>因为"顶点"只在"顶点密集"的场景才成瓶颈</strong>（百万面地形、大量角色）。<strong>一个普通关卡几千个顶点，根本不算压力。</strong></p>
+<blockquote>
+<p>📌 <strong>换句话说："减少顶点"是最后才做的，而且往往"LOD / 遮挡剔除"已经把大部分工作做完了</strong> —— <strong>它们同时也减了 draw call。</strong> <strong>真正"为了顶点而改模型"的情况，比你想象的少。</strong></p>
+<p>🎯 <strong>这也解释了为什么 16.6（片元）比 16.5（顶点）"更重"</strong> —— <strong>虽然书里 16.5 在前，但实践中的优先级是反的。</strong> <strong>读技术书要分清"章节顺序"（教学顺序）和"实战优先级"（决策顺序），这两个常常不一样。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>本节从一个"很多人嘀咕过但从没深究"的问题开始：为什么 Unity 显示的顶点数比建模软件多得多？</strong> <strong>答案：三维软件按"人的角度"数点，Unity 按"GPU 的角度"数顶点。</strong></li>
+<li>🔥 <strong>答案的钥匙是一句话："对 GPU 来说，顶点的每一个属性和顶点之间必须是一对一。"</strong> <strong>一个位置如果有两套 UV 或两套法线，就必须拆成两个顶点。</strong></li>
+<li>🔥 <strong>UV splits</strong>：<strong>立方体展开 UV 时，8 个角每个被 3 个面共用、每个面有自己的 UV → 8 个位置变 24 个顶点。</strong> <strong>任何"UV 接缝"都会产生 splits</strong>（球上的西瓜切口、衣服接缝、贴图拼接），<strong>接缝越多顶点越多。</strong></li>
+<li>🔥 <strong>Smoothing splits</strong>：<strong>硬边（hard edge）是"法线上断"，靠"顶点分裂"实现</strong> —— <strong>一个位置存两套法线，一条棱两边各用一套。</strong> <strong>如果不拆，棱会被"磨圆"，立方体变成圆角方块。</strong></li>
+<li>🎯 <strong>所以"硬边不是几何上尖，是法线上断"</strong> —— <strong>这句话是本节最值得带走的一句。</strong> <strong>立方体 12 个面、24 个顶点，全是 UV + 法线分裂的账。</strong></li>
+<li>⚠️ <strong>最后那条"移除不必要的硬边和纹理衔接"听着像技术建议，其实是一句美术语言</strong> —— <strong>"移除硬边"= 模型更圆润，"减少接缝"= UV 更整片但精度下降。</strong> <strong>"程序告诉你这里能省 300 个顶点，但'这个棱该圆该尖'是美术的事。"</strong></li>
+<li>📌 <strong>现实里减顶点最有效的手段不是"移除硬边"，是"高模烘焙低模"</strong> —— <strong>5000 面高模烘法线贴图，500 面低模假装细节。</strong> <strong>书里说"建模软件有自动优化选项"稍显轻描淡写：自动 decimate 常搞坏 UV 和硬边。</strong></li>
+<li>🎯 <strong>LOD 的原理一句话：远处看不清，就用低模。</strong> <strong>它是最"划算"的优化 —— 玩家感知不到，性能实实在在降了。</strong></li>
+<li>⚠️ <strong>但"远离摄像机"是通俗说法，Unity 实际按"屏幕占比（screen relative transition height）"切换</strong> —— <strong>因为"距离"不是好判据</strong>：<strong>巨大建筑 100 米外还占半屏（不该降级），小金市 5 米外只剩几像素（早该降级）。</strong> <strong>"屏幕占比"天然把"大小 + 距离"合在一起。</strong></li>
+<li>⚠️ <strong>LOD 两个实践坑</strong>：<strong>① 切换会"跳" → 用 <code>Cross Fade</code> 交叉淡出（代价是多画一次 overdraw）</strong>；<strong>② LOD 不是等比减面 → 好 LOD 是"保轮廓、砍细节"，粗暴 decimate 会让角色"塌成纸片"。</strong></li>
+<li>🎯🔥 <strong>视锥剔除 vs 遮挡剔除，作者专门点的区别</strong>：<strong>视锥剔除剔除"不在视野里的"（屏幕外的），只能靠"在不在视锥体内"判断，引擎自动做、免费</strong>；<strong>遮挡剔除剔除"在视野里但被挡住的"（墙后的），要靠预计算的可见性数据。</strong></li>
+<li>🎯 <strong>比喻记住</strong>：<strong>视锥剔除 = "关掉你没对准的摄像头"；遮挡剔除 = "知道那人站在墙后所以不画他"。</strong> <strong>前者是"裁剪画面"，后者是"判断可见性"。</strong></li>
+<li>🔥 <strong>遮挡剔除是"唯一三项全减"的优化</strong>：<strong>减 draw call（被挡住的根本不提交）+ 减顶点 + 减 overdraw（片元也不画）</strong>。<strong>LOD 只减顶点，batching 只减提交，它一整块干掉。</strong></li>
+<li>⚠️ <strong>但遮挡剔除要"烘焙"，三个后果</strong>：<strong>① 只对静态有效（跑起来才动的东西预先算不出来）</strong>；<strong>② 场景改了要重烘（挪墙、开关门都会失效）</strong>；<strong>③ 烘焙很慢（大场景几十分钟起）。</strong> <strong>所以"关卡定型后才烘"。</strong></li>
+<li>📌 <strong>所以"室内游戏"特别依赖遮挡剔除（房间互相遮挡，收益极大），"开阔野外"几乎没用</strong> —— <strong>优化永远"看场景"，没有银弹。</strong></li>
+<li>🎯 <strong>作者的总收尾值得抄</strong>：<strong>"LOD 和遮挡剔除可以同时减少 CPU 和 GPU 的负荷 —— CPU 提交更少的 draw call，GPU 处理的顶点和片元也减少了。"</strong></li>
+<li>🎯🔥 <strong>一个"实战优先级"（我补的，和章节顺序相反）</strong>：<strong>① 先治 overdraw（每像素、乘数效应，移动端头号问题）→ ② 再治 draw call（CPU 固定成本）→ ③ 最后治顶点（只在"顶点密集"场景才成瓶颈）。</strong></li>
+<li>📌 <strong>所以"减少顶点"是最后才做的，而且 LOD / 遮挡剔除往往已经顺手做完了</strong>（它们同时减 draw call）。<strong>真正"为了顶点而改模型"的情况比想象中少。</strong></li>
+<li>🎯 <strong>方法论</strong>：<strong>读技术书要分清"章节顺序"（教学顺序）和"实战优先级"（决策顺序），这两个常常不一样。</strong> <strong>书里 16.5 在 16.6 之前，实践中片元比顶点更要紧。</strong></li>
+<li><strong>下一段（16.6 减少需要处理的片元数目）预告</strong>：<strong>overdraw = 同一像素被画了多次</strong>；<strong>Scene 视图的 <code>Overdraw</code> 模式（把所有物体画成透明轮廓，看颜色累计程度）</strong>；<strong>16.6.1 控制绘制顺序 —— 不透明队列（&lt; 2500）天生"从前到后"、透明队列"从后往前"，所以要"尽量用不透明队列"</strong>；<strong>还有那个 RTS/FPS 的技巧：主角先画（挡屏幕大、Shader 复杂），杂兵后画。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_68.html" rel="noopener noreferrer">上一篇：静态批处理、动态批处理与 Draw Call</a>　·　<a href="posts-draft_unity_shader_70.html" rel="noopener noreferrer">下一篇：Overdraw 与片元优化</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_70.html">‹ <!-- -->Unity Shader 入门精要 · 70｜Overdraw 与片元优化</a><a href="posts-draft_unity_shader_68.html">Unity Shader 入门精要 · 68｜静态批处理、动态批处理与 Draw Call<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

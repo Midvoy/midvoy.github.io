@@ -1,0 +1,315 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 16｜动手写第一个顶点片元着色器 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_16"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 16｜动手写第一个顶点片元着色器</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 16 段 · 原书第 5 章《开始 Unity Shader 学习之旅》</p>
+<h2>第 2 篇 初级篇 的开场白</h2>
+<blockquote>
+<p>在学习完基础篇后，我们就正式开始了 Unity Shader 的学习之旅。<strong>初级篇将会从最简单的 Shader 开始，讲解 Shader 中基础的光照模型、纹理和透明效果等初级渲染效果。</strong><br>
+需要注意的是，<strong>我们在初级篇中实现的 Unity Shader 大多不能直接用于真实项目中，因为它们缺少了完整的光照计算，例如阴影、光照衰减等，仅仅是为了阐述一些实现原理。在第 9 章，会给出包含了完整光照计算的 Unity Shader。</strong></p>
+</blockquote>
+<p>（这句很重要，能救你一大把时间：<strong>第 5~8 章的效果拿去做游戏会"看着对、实际不对"</strong>，比如没有阴影、没有衰减。<strong>它们是教学样例，不是生产代码。</strong>）</p>
+<h2>第 5 章导言</h2>
+<blockquote>
+<p>本章的结构如下：在 5.1 节，我们将给出编写本书时使用的软件，包括 Unity 的版本等。这是为了让读者可以在实践时不会出现因版本不同而造成困扰。<br>
+在 5.2 节，我们将看到一个最简单的顶点/片元着色器，并详细地解释这个顶点/片元着色器的组成结构。<br>
+5.3 节将介绍 Unity 内置的 Unity Shader 文件，以及提供给用户的一些包含文件、内置变量和函数等。<br>
+5.4 节则向读者阐述 Unity Shader 中使用的 CG 语法，这是很多初学者容易困惑的地方。<br>
+在 5.5 节中，我们会介绍如何对 Unity Shader 进行调试。<br>
+5.6 节将介绍平台差异对 Unity Shader 的影响。<br>
+最后，5.7 节将给出一些在编写 Unity Shader 时很容易实现的优化技巧。为了让读者养成良好的编程习惯，我们在这节也给出了一些建议。</p>
+</blockquote>
+<hr>
+<h2>5.1 本书使用的软件和环境</h2>
+<blockquote>
+<p>本书使用的 Unity 版本是 <strong>Unity 5.2.1 免费版</strong>。<strong>使用更高版本的 Unity 通常不会有什么影响。但如果你打算使用更低版本的 Unity，那么在学习本书时可能就会遇到一些问题。</strong></p>
+<p>例如，<strong>你发现有些菜单或变量在你安装的 Unity 中找不到，可能就是因 Unity 版本不同造成的。绝大多数情况下，本书的代码和指令仍然可以工作良好，但在一些特殊情况下，Unity 可能会更改底层的实现细节，造成同样的代码得到不一样的效果</strong>（例如，在非统一缩放时对法线进行变换，详见 19.3 节）。</p>
+</blockquote>
+<p><strong>具体到"哪些东西会报错"，作者点了名：</strong></p>
+<blockquote>
+<p>还有一些问题是 Unity 提供的内置变量、宏和函数，例如<strong>我们在书中会经常使用 UnityObjectToWorldNormal 内置函数把法线从模型空间变换到世界空间中，但这个函数是在 Unity 5 中引入的，因此如果读者使用的是 Unity 5 之前的版本就会报错</strong>。类似的情况还有阴影相关的宏和变量等。</p>
+<p>和 Unity 4.x 版本相比，<strong>Unity 5.x 最大的变化之一就是很多以前只有在专业版才支持的功能，在免费版也同样提供了</strong>。因此，如果读者使用的是 <strong>Unity 4.x 免费版</strong>，可能会发现本书的某些示例无法实现。</p>
+</blockquote>
+<p><strong>操作系统与平台差异：</strong></p>
+<blockquote>
+<p>本书工程编写的系统环境是 <strong>Mac OS X 10.9.5</strong>。如果读者使用的是其他系统，绝大部分情况也不会有任何问题。<br>
+<strong>但有时会由于图像编程接口的种类和版本不同而有一些差别，这是因为 Mac 使用的图像编程接口是基于 OpenGL 的，而其他平台如 Windows，可能使用的是 DirectX。</strong><br>
+例如，<strong>在 OpenGL 中，渲染纹理（Render Texture）的 (0,0) 点是在左下角，而在 DirectX 中，(0,0) 点是在左上角</strong>。在 5.6 节，我们将总结一些由于平台而造成的差异问题。</p>
+</blockquote>
+<p>📌 <strong>给现在的你一句实话</strong>：你手上很可能是<strong>新版 Unity（甚至 URP）</strong>。所以看这本书时请这样用——<br>
+- <strong>结构、语义、原理</strong>：照学（几乎不变）；<br>
+- <strong><code>UNITY_MATRIX_MVP</code>、<code>UnityObjectToWorldNormal</code> 这类 API</strong>：<code>UNITY_MATRIX_MVP</code> 已弃用，新写法是 <code>UnityObjectToClipPos(v.vertex)</code>；<br>
+- <strong>内置管线 vs URP</strong>：URP 里内置的 <code>LightMode</code>、光照相关宏都不一样，代码需要改。</p>
+<hr>
+<h2>5.2 一个最简单的顶点/片元着色器</h2>
+<h3>5.2.1 顶点/片元着色器的基本结构</h3>
+<blockquote>
+<p>我们在 3.3 节已经看到了 Unity Shader 的基本结构。它包含了 Shader、Properties、SubShader、Fallback 等语义块。<strong>顶点/片元着色器的结构与之大体类似</strong>，它的结构如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "MyShaderName" {
+    Properties {
+        // 属性
+    }
+    SubShader {
+        // 针对显卡 A 的 SubShader
+        Pass {
+            // 设置渲染状态和标签
+
+            // 开始 CG 代码片段
+            CGPROGRAM
+            // 该代码片段的编译指令，例如：
+            #pragma vertex vert
+            #pragma fragment frag
+
+            // CG 代码写在这里
+
+            ENDCG
+
+            // 其他设置
+        }
+        // 其他需要的 Pass
+    }
+    SubShader {
+        // 针对显卡 B 的 SubShader
+    }
+
+    // 上述 SubShader 都失败后用于回调的 Unity Shader
+    Fallback "VertexLit"
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>最重要的部分是 Pass 语义块，我们绝大部分的代码都是写在这个语义块里面的</strong>。下面我们就来创建一个最简单的顶点/片元着色器。</p>
+</blockquote>
+<p><strong>操作步骤（作者一步一步带做）：</strong></p>
+<blockquote>
+<p>（1）新建一个场景，把它命名为 <strong>Scene_5_2</strong>。在 Unity 5 中可以得到图 5.1 中的效果。<br>
+可以看到，<strong>场景中已经包含了一个摄像机、一个平行光</strong>。而且，<strong>场景的背景不是纯色，而是一个天空盒子（Skybox）</strong>。这是因为在 <strong>Unity 5.x 版本中，默认的天空盒子不为空，而是 Unity 内置的一个天空盒子</strong>。<br>
+<strong>为了得到更加原始的效果，我们选择去掉这个天空盒子。做法是，在 Unity 的菜单中，选择 Window -&gt; Lighting -&gt; Skybox，把该项置为空。</strong> 注意，在 Unity 4.x 版本中，设置天空盒子的位置与这里并不一样。</p>
+<p>（2）<strong>新建一个 Unity Shader，把它命名为 Chapter5-SimpleShader。</strong><br>
+（3）<strong>新建一个材质，把它命名为 SimpleShaderMat。把第 2 步中新建的 Unity Shader 赋给它。</strong><br>
+（4）<strong>新建一个球体，拖曳它的位置以便在 Game 视图中可以合适地显示出来。把第 3 步中新建的材质拖曳给它。</strong><br>
+（5）<strong>双击打开第 2 步中创建的 Unity Shader</strong>。删除里面的所有代码，把下面的代码粘贴进去：</p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 5/Simple Shader" {
+    SubShader {
+        Pass {
+            CGPROGRAM
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            float4 vert(float4 v : POSITION) : SV_POSITION {
+                return mul (UNITY_MATRIX_MVP, v);
+            }
+
+            fixed4 frag() : SV_Target {
+                return fixed4(1.0, 1.0, 1.0, 1.0);
+            }
+
+            ENDCG
+        }
+    }
+}
+</code></pre>
+<blockquote>
+<p>保存并返回 Unity 查看结果。最后，我们得到的结果如图 5.2 所示（<strong>一个纯白色的球</strong>）。</p>
+</blockquote>
+<h4>逐行拆解（这段是本章精华）</h4>
+<blockquote>
+<p>这是我们遇见的<strong>第一个真正意义上的顶点/片元着色器</strong>，我们有必要来详细地解释一下它。</p>
+</blockquote>
+<p><strong>① 名字</strong></p>
+<blockquote>
+<p>首先，<strong>代码的第一行通过 Shader 语义定义了这个 Unity Shader 的名字——"Unity Shaders Book/Chapter 5/Simple Shader"</strong>。<br>
+<strong>保持良好的命名习惯有助于我们在为材质球选择 Shader 时快速找到自定义的 Unity Shader。</strong><br>
+需要注意的是，<strong>在上面的代码里我们并没有用到 Properties 语义块。Properties 语义块并不是必需的，我们可以选择不声明任何材质属性。</strong></p>
+</blockquote>
+<p><strong>② SubShader 和 Pass</strong></p>
+<blockquote>
+<p>然后，<strong>我们声明了 SubShader 和 Pass 语义块。在本例中，我们不需要进行任何渲染设置和标签设置，因此 SubShader 将使用默认的渲染设置和标签设置。</strong><br>
+<strong>在 SubShader 语义块中，我们定义了一个 Pass，在这个 Pass 中我们同样没有进行任何自定义的渲染设置和标签设置。</strong></p>
+</blockquote>
+<p><strong>③ 编译指令（这就是你一直想问的 <code>#pragma</code>）</strong></p>
+<blockquote>
+<p>接着，<strong>就是由 CGPROGRAM 和 ENDCG 所包围的 CG 代码片段。这是我们的重点。</strong><br>
+首先，我们遇到了<strong>两行非常重要的编译指令</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">#pragma vertex vert
+#pragma fragment frag
+</code></pre>
+<blockquote>
+<p><strong>它们将告诉 Unity，哪个函数包含了顶点着色器的代码，哪个函数包含了片元着色器的代码。</strong> 更通用的编译指令表示如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">#pragma vertex name
+#pragma fragment name
+</code></pre>
+<blockquote>
+<p>其中 <strong>name 就是我们指定的函数名，这两个函数的名字不一定是 vert 和 frag，它们可以是任意合法的自定义函数名，但我们一般使用 vert 和 frag 来定义这两个函数，因为它们很直观。</strong></p>
+</blockquote>
+<p><strong>④ vert 函数</strong></p>
+<blockquote>
+<p>接下来，我们具体看一下 vert 函数的定义：</p>
+</blockquote>
+<pre><code class="language-hlsl">float4 vert(float4 v : POSITION) : SV_POSITION {
+    return mul (UNITY_MATRIX_MVP, v);
+}
+</code></pre>
+<blockquote>
+<p><strong>这就是本例使用的顶点着色器代码，它是逐顶点执行的。</strong><br>
+<strong>vert 函数的输入 v 包含了这个顶点的位置，这是通过 POSITION 语义指定的。它的返回值是一个 float4 类型的变量，它是该顶点在裁剪空间中的位置。</strong><br>
+<strong>POSITION 和 SV_POSITION 都是 CG/HLSL 中的语义（semantics），它们是不可省略的</strong>，这些语义将告诉系统用户需要哪些输入值，以及用户的输出是什么。</p>
+<p>例如这里，<strong>POSITION 将告诉 Unity，把模型的顶点坐标填充到输入参数 v 中</strong>；<strong>SV_POSITION 将告诉 Unity，顶点着色器的输出是裁剪空间中的顶点坐标</strong>。<br>
+<strong>如果没有这些语义来限定输入和输出参数的话，渲染器就完全不知道用户的输入输出是什么，因此就会得到错误的效果。</strong> 在 5.4 节中，我们将总结这些语义。</p>
+<p><strong>在本例中，顶点着色器只包含了一行代码，这行代码读者应该已经很熟悉了</strong>（起码对这个数学操作应该很熟悉了），<strong>这一步就是把顶点坐标从模型空间转换到裁剪空间中。UNITY_MATRIX_MVP 矩阵是 Unity 内置的模型·观察·投影矩阵</strong>，我们在 4.8 节已经见过了。</p>
+</blockquote>
+<p><strong>⑤ frag 函数</strong></p>
+<blockquote>
+<p>然后，我们再来看一下 frag 函数：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag() : SV_Target {
+    return fixed4(1.0, 1.0, 1.0, 1.0);
+}
+</code></pre>
+<blockquote>
+<p>在本例中，<strong>frag 函数没有任何输入</strong>。<strong>它的输出是一个 fixed4 类型的变量，并且使用了 SV_Target 语义进行限定。</strong><br>
+<strong>SV_Target 是 HLSL 中的一个系统语义，它等同于告诉渲染器，把用户的输出颜色存储到一个渲染目标（render target）中，这里将输出到默认的帧缓存中。</strong></p>
+<p><strong>片元着色器中的代码很简单，返回了一个表示白色的 fixed4 类型的变量。片元着色器输出的颜色的每个分量范围在 [0,1]，其中 (0,0,0) 表示黑色，而 (1,1,1) 表示白色。</strong></p>
+<p>至此，我们已经对第一个顶点/片元着色器进行了详细的解释。<strong>但是，现在得到的效果实在是太简单了，如何丰富它呢？下面我们将一步步为它添加更多的内容，以得到一个更加具有实践意义的顶点/片元着色器。</strong></p>
+</blockquote>
+<p>（这一步的心智模型：<strong><code>#pragma</code> 是"报名表"，<code>vert</code> 是"改形状"，<code>frag</code> 是"定颜色"，语义是"这格数据是什么"。</strong> 后面的所有 Shader，都是在这个骨架上加东西。）</p>
+<h3>5.2.2 模型数据从哪来？</h3>
+<blockquote>
+<p>在上面的例子中，<strong>在顶点着色器中我们使用 POSITION 语义得到了模型的顶点位置。那么，如果我们想要得到更多模型数据怎么办呢？</strong></p>
+<p>现在，<strong>我们想要得到模型上每个顶点的纹理坐标和法线方向。这个需求是很常见的，我们需要使用纹理坐标来访问纹理，而法线可用于计算光照。</strong><br>
+因此，<strong>我们需要为顶点着色器定义一个新的输入参数，这个参数不再是一个简单的数据类型，而是一个结构体。</strong> 修改后的代码如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 5/Simple Shader" {
+    SubShader {
+        Pass {
+            CGPROGRAM
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            // 使用一个结构体来定义顶点着色器的输入
+            struct a2v {
+                // POSITION 语义告诉 Unity，用模型空间的顶点坐标填充 vertex 变量
+                float4 vertex : POSITION;
+                // NORMAL 语义告诉 Unity，用模型空间的法线方向填充 normal 变量
+                float3 normal : NORMAL;
+                // TEXCOORD0 语义告诉 Unity，用模型的第一套纹理坐标填充 texcoord 变量
+                float4 texcoord : TEXCOORD0;
+            };
+
+            float4 vert(a2v v) : SV_POSITION {
+                // 使用 v.vertex 来访问模型空间的顶点坐标
+                return mul (UNITY_MATRIX_MVP, v.vertex);
+            }
+
+            fixed4 frag() : SV_Target {
+                return fixed4(1.0, 1.0, 1.0, 1.0);
+            }
+
+            ENDCG
+        }
+    }
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们声明了一个新的结构体 a2v，它包含了顶点着色器需要的模型数据。</strong><br>
+<strong>在 a2v 的定义中，我们用到了更多 Unity 支持的语义，如 NORMAL 和 TEXCOORD0，当它们作为顶点着色器的输入时都是有特定含义的，因为 Unity 会根据这些语义来填充这个结构体。</strong></p>
+<p><strong>对于顶点着色器的输出，Unity 支持的语义有：POSITION、TANGENT、NORMAL、TEXCOORD0、TEXCOORD1、TEXCOORD2、TEXCOORD3、COLOR 等。</strong></p>
+<p>为了创建一个自定义的结构体，<strong>我们必须使用如下格式来定义它</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">struct StructName {
+    Type Name : Semantic;
+    Type Name : Semantic;
+    ......
+};
+</code></pre>
+<blockquote>
+<p>其中，<strong>语义是不可以被省略的。</strong> 在 5.4 节中，我们将给出这些语义的含义和用法。</p>
+<p>然后，<strong>我们修改了 vert 函数的输入参数类型，把它设置为我们新定义的结构体 a2v。通过这种自定义结构体的方式，我们就可以在顶点着色器中访问模型数据。</strong></p>
+</blockquote>
+<p><strong>那个经典问题：<code>a2v</code> 是什么缩写？</strong></p>
+<blockquote>
+<p>读者：<strong>a2v 的名字是什么意思呢？</strong><br>
+我们：<strong>a 表示应用（application），v 表示顶点着色器（vertex shader），a2v 的意思就是把数据从应用阶段传递到顶点着色器中。</strong></p>
+</blockquote>
+<p><strong>🔥 数据到底是谁送到 GPU 的？（这段解决"我是谁、我在哪"的根本疑惑）</strong></p>
+<blockquote>
+<p>那么，<strong>填充到 POSITION、TANGENT、NORMAL 这些语义中的数据究竟是从哪里来的呢？</strong><br>
+<strong>在 Unity 中，它们是由使用该材质的 Mesh Renderer 组件提供的。在每帧调用 Draw Call 的时候，Mesh Renderer 组件会把它负责渲染的模型数据发送给 Unity Shader。</strong><br>
+我们知道，<strong>一个模型通常包含了一组三角面片，每个三角面片由 3 个顶点构成，而每个顶点又包含了一些数据，例如顶点位置、法线、切线、纹理坐标、顶点颜色等。通过上面的方法，我们就可以在顶点着色器中访问顶点的这些模型数据。</strong></p>
+</blockquote>
+<p>（这句话把第 2 章的"Draw Call"和现在的 Shader 接上了：<strong>Draw Call 不只是"喊开工"，顺带把这批顶点数据一起递过去。</strong>）</p>
+<h3>5.2.3 顶点着色器和片元着色器之间如何通信</h3>
+<blockquote>
+<p>在实践中，<strong>我们往往希望从顶点着色器输出一些数据，例如把模型的法线、纹理坐标等传递给片元着色器。这就涉及顶点着色器和片元着色器之间的通信。</strong><br>
+为此，<strong>我们需要再定义一个新的结构体。</strong> 修改后的代码如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 5/Simple Shader" {
+    SubShader {
+        Pass {
+            CGPROGRAM
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            struct a2v {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float4 texcoord : TEXCOORD0;
+            };
+
+            // 使用一个结构体来定义顶点着色器的输出
+            struct v2f {
+                // SV_POSITION 语义告诉 Unity，pos 里包含了顶点在裁剪空间中的位置信息
+                float4 pos : SV_POSITION;
+                // COLOR0 语义可以用于存储颜色信息
+                fixed3 color : COLOR0;
+            };
+
+            v2f vert(a2v v) : SV_POSITION {
+                // 声明输出结构
+                v2f o;
+                o.pos = mul (UNITY_MATRIX_MVP, v.vertex);
+                // v.normal 包含了顶点的法线方向，其分量范围在 [-1.0, 1.0]
+                // 下面的代码把分量范围映射到了 [0.0, 1.0]
+                // 存储到 o.color 中传递给片元着色器
+                o.color = v.normal * 0.5 + fixed3(0.5, 0.5, 0.5);
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target {
+                // 将插值后的 i.color 显示到屏幕上
+                return fixed4(i.color, 1.0);
+            }
+
+            ENDCG
+        }
+    }
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们声明了一个新的结构体 v2f。v2f 用于在顶点着色器和片元着色器之间传递信息。</strong><br>
+同样的，<strong>v2f 中也需要指定每个变量的语义。在本例中，我们使用了 SV_POSITION 和 COLOR0 语义。</strong></p>
+</blockquote>
+<p>⚠️ <strong>一条硬规矩（写错了会黑屏，而且不容易查）：</strong></p>
+<blockquote>
+<p><strong>顶点着色器的输出结构体中，必须包含一个变量，它的语义是 SV_POSITION。否则，渲染器将无法得到裁剪空间中的顶点坐标，也就无法把顶点渲染到屏幕上。</strong></p>
+<p><strong>COLOR0 语义中的数据则可以由用户自行定义，但一般都是存储颜色，例如逐顶点的漫反射颜色或逐顶点的高光反射颜色。类似的语义还有 COLOR1 等，具体可以详见 5.4 节。</strong></p>
+</blockquote>
+<p><strong>🔥 最后一句，是把第 2 章"插值"落地的关键：</strong></p>
+<blockquote>
+<p>至此，我们就完成了顶点着色器和片元着色器之间的通信。需要注意的是，<strong>顶点着色器是逐顶点调用的，而片元着色器是逐片元调用的。片元着色器中的输入实际上是把顶点着色器的输出进行插值后得到的结果。</strong></p>
+</blockquote>
+<p>（所以那个 <code>v.normal * 0.5 + 0.5</code> 的技巧：<strong>法线分量是 [-1,1]，而颜色必须 [0,1]，所以要"乘 0.5 加 0.5"把它压进去</strong>。这也是调试法线最常用的可视化手段，你以后会反复用到。）</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>初级篇的示例是"教学代码"</strong>，缺阴影和光照衰减，<strong>别直接拿去上线</strong>；完整版在第 9 章。</li>
+<li><strong>顶点/片元着色器的骨架</strong>：<code>Shader "名字"</code> → <code>SubShader</code> → <code>Pass</code> → <code>CGPROGRAM … ENDCG</code>，核心就在 <strong>Pass</strong> 里。</li>
+<li><strong><code>#pragma vertex vert</code> / <code>#pragma fragment frag</code> 是"报名表"</strong>：告诉 Unity 哪个函数是顶点着色器、哪个是片元着色器（函数名可以随便起）。</li>
+<li><strong>语义（semantic）不可省略</strong>：<code>POSITION</code> 是输入（模型空间顶点）、<code>SV_POSITION</code> 是输出（裁剪空间坐标，<strong>必须有</strong>）、<code>SV_Target</code> 是片元输出的颜色、<code>NORMAL</code>/<code>TEXCOORD0</code>/<code>COLOR0</code> 是常见数据通道。</li>
+<li><strong><code>a2v</code> = 应用→顶点着色器</strong>（vertex/normal/texcoord 从 Mesh Renderer 来，<strong>Draw Call 时随模型数据一起送到</strong>）；<strong><code>v2f</code> = 顶点→片元</strong>（<strong>片元拿到的是插值后的结果</strong>）。</li>
+<li><strong>法线可视化小技巧</strong>：<code>v.normal * 0.5 + 0.5</code> 把 [-1,1] 映射到 [0,1] 才画得出来。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_15.html" rel="noopener noreferrer">上一篇：坐标系答疑与数学练习题</a>　·　<a href="posts-draft_unity_shader_17.html" rel="noopener noreferrer">下一篇：Shader 属性、内置文件与语义</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_17.html">‹ <!-- -->Unity Shader 入门精要 · 17｜Shader 属性、内置文件与语义</a><a href="posts-draft_unity_shader_15.html">Unity Shader 入门精要 · 15｜坐标系答疑与数学练习题<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

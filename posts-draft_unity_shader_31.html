@@ -1,0 +1,475 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 31｜前向渲染路径 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_31"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 31｜前向渲染路径</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 31 段 · 原书第 9 章《更复杂的光照》</p>
+<h2>先说清楚"中级篇"的读法变了</h2>
+<blockquote>
+<p>从本章开始，我们就进入了中级篇的学习。在初级篇中，<strong>我们对实现的 Unity Shader 中的每一行代码都进行了详细解释</strong>。我们相信通过初级篇的学习，读者已经对 Shader 的基本语法有了一定了解，因此<strong>在中级篇以及之后的篇节中，我们不再列出 Unity Shader 中的每一行代码，而是选择其中的关键代码进行解释</strong>。读者可以在本书资源中找到完整的实现。<br>
+<strong>需要注意的是，本章实现的代码大多是为了阐述一些计算的实现原理，并不可以直接用于项目中。我们会在 9.5 节给出包含完整光照计算的 Unity Shader。</strong></p>
+</blockquote>
+<p>⚠️ <strong>这段话必须划重点，因为它直接决定你怎么读后面几章</strong>：</p>
+<blockquote>
+<p><strong>第 9.2~9.4 节里的那些 Shader，是"教学道具"，不是"生产代码"。</strong><br>
+<strong>作者自己说"不可以直接用于项目中"</strong>——意思是它们为了让你看清"某个效果是怎么算出来的"，故意写得简陋（只手写一个光源、衰减写死、阴影只处理平行光）。<br>
+<strong>真正的生产版本在 9.5 节</strong>，而且 9.5 那个会一直用到本书后面所有场景。</p>
+</blockquote>
+<p>🔥 <strong>换句话说</strong>：<strong>别把 9.2 的代码抄进你的项目然后抱怨"为什么多光源就崩了"</strong>——<strong>它本来就没打算支持多光源。</strong></p>
+<blockquote>
+<p>在前面的学习中，<strong>我们的场景中都仅有一个光源且光源类型是平行光</strong>（如果你的场景不是这样的话，可能会得到错误的结果）。但在实际的游戏开发过程中，<strong>我们往往需要处理数目更多、类型更复杂的光源</strong>。更重要的是，<strong>我们想要得到阴影</strong>。在本章我们就会学习如何在 Unity 中实现上面的功能。</p>
+</blockquote>
+<p><strong>这就是整章的问题清单</strong>，四件事：</p>
+<ol>
+<li><strong>多个光源</strong>怎么办（9.2）；</li>
+<li><strong>不同光源类型</strong>（点光源、聚光灯）怎么办（9.2）；</li>
+<li><strong>距离越远越暗</strong>——光照衰减（9.3）；</li>
+<li><strong>阴影</strong>（9.4）。</li>
+</ol>
+<blockquote>
+<p>在学习这些之前，我们有必要知道 <strong>Unity 到底是如何处理这些光源的</strong>。也就是说，<strong>当我们在场景里放置了各种类型的光源后，Unity 的底层渲染引擎是如何让我们在 Shader 中访问到它们的</strong>，因此 9.1 节首先介绍了 Unity 的渲染路径。</p>
+</blockquote>
+<p>🎯 <strong>这句话是本章的"地基"</strong>：<strong>你不懂渲染路径，就永远解释不了"为什么我的 Shader 在某些光源下不亮"</strong>。所以这一段我们只啃 9.1，啃透它。</p>
+<hr>
+<h2>9.1 Unity 的渲染路径</h2>
+<blockquote>
+<p>在 Unity 里，<strong>渲染路径（Rendering Path）决定了光照是如何应用到 Unity Shader 中的</strong>。因此，<strong>如果我们要和光源打交道，我们需要为每个 Pass 指定它使用的渲染路径</strong>，只有这样才能让 Unity 知道，"哦，原来这个程序员想要这种渲染路径，那么好的，<strong>我把光源和处理后的光照信息都放在这些数据里，你可以访问啦！</strong>"<br>
+也就是说，<strong>我们只有为 Shader 正确地选择和设置了需要的渲染路径，该 Shader 的光照计算才能被正确执行。</strong></p>
+</blockquote>
+<p>🔥 <strong>作者这个"哦，原来这个程序员想要这种渲染路径"的拟人化不是卖萌，是在讲一件很硬的机制</strong>：</p>
+<blockquote>
+<p><strong>渲染路径是"Unity 和你的 Shader 之间的数据协议"。</strong><br>
+<strong>你声明 <code>ForwardBase</code>，Unity 就负责在绘制这个 Pass 之前，把"当前该算的那个平行光"塞进 <code>_LightColor0</code>、<code>_WorldSpaceLightPos0</code> 这些变量里。</strong><br>
+<strong>你没声明，Unity 就不知道你要什么，于是什么都不塞</strong>——<strong>你的 <code>_LightColor0</code> 拿到的是零，算出来一片黑。</strong></p>
+</blockquote>
+<p>⚠️ <strong>这就是"前面章节的 Shader 只在单平行光下正常"的真正原因</strong>：<strong>因为那些 Shader 全部只写了 <code>ForwardBase</code>，而 <code>ForwardBase</code> 只负责"一个最重要的平行光 + 一批逐顶点/SH 光"</strong>。<strong>你往场景里再放一盏点光源，它根本不会被算进这个 Pass。</strong></p>
+<h3>9.1.0 三种渲染路径，以及 Unity 5 的那次"砍树"</h3>
+<blockquote>
+<p>Unity 支持多种类型的渲染路径。<strong>在 Unity 5.0 版本之前，主要有 3 种：前向渲染路径（Forward Rendering Path）、延迟渲染路径（Deferred Rendering Path）和顶点照明渲染路径（Vertex Lit Rendering Path）</strong>。<br>
+但在 Unity 5.0 版本以后，Unity 做了很多更改，主要有两个变化：<strong>首先，顶点照明渲染路径已经被 Unity 抛弃</strong>（<strong>但目前仍然可以对之前使用了顶点照明渲染路径的 Unity Shader 兼容</strong>）；<strong>其次，新的延迟渲染路径代替了原来的延迟渲染路径</strong>（同样，目前也提供了对较旧版本的兼容）。</p>
+</blockquote>
+<p><strong>用一张表把"谁还活着"说清楚：</strong></p>
+<table>
+<thead>
+<tr>
+<th>渲染路径</th>
+<th>Unity 5 之前</th>
+<th>Unity 5 之后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>前向渲染 Forward</strong></td>
+<td>有</td>
+<td><strong>有，而且默认就是它</strong></td>
+</tr>
+<tr>
+<td><strong>延迟渲染 Deferred</strong></td>
+<td>有（旧版）</td>
+<td><strong>有，但是重写过的"新延迟"</strong></td>
+</tr>
+<tr>
+<td><strong>顶点照明 Vertex Lit</strong></td>
+<td>有</td>
+<td><strong>名义上被抛弃</strong>，只剩兼容（<code>Vertex</code> / <code>VertexLMRGBM</code> / <code>VertexLM</code> 标签还能用）</td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>"顶点照明被抛弃"这件事值得多嘴一句</strong>：<strong>它不是"删掉"，是"不再作为独立渲染路径推广"</strong>。原因很实在——<strong>它只能在顶点上算光照，不支持阴影、法线映射、高精度高光</strong>（9.1.2 开头原话），<strong>在 2016 年那会儿已经是"老手机的救命方案"了</strong>。作者还专门提到 Unity 论坛搞过投票问"要不要抛弃它"。</p>
+<blockquote>
+<p>大多数情况下，<strong>一个项目只使用一种渲染路径</strong>，因此我们可以为整个项目设置渲染时的渲染路径。我们可以通过在 Unity 的 <strong>Edit → Project Settings → Player → Other Settings → Rendering Path</strong> 中选择项目所需的渲染路径。<strong>默认情况下，该设置选择的是前向渲染路径</strong>，如图 9.1 所示。</p>
+<p>但有时，<strong>我们希望可以使用多个渲染路径</strong>，例如<strong>摄像机 A 渲染的物体使用前向渲染路径，而摄像机 B 渲染的物体使用延迟渲染路径</strong>。这时，我们可以在<strong>每个摄像机的渲染路径设置</strong>中设置该摄像机使用的渲染路径，以覆盖 Project Settings 中的设置，如图 9.2 所示。</p>
+<p>在上面的设置中，<strong>如果选择了 Use Player Settings，那么这个摄像机会使用 Project Settings 中的设置；否则就会覆盖掉 Project Settings 中的设置。</strong><br>
+<strong>需要注意的是，如果当前的显卡并不支持所选择的渲染路径，Unity 会自动使用更低一级的渲染路径。</strong> 例如，<strong>如果一个 GPU 不支持延迟渲染，那么 Unity 就会使用前向渲染。</strong></p>
+</blockquote>
+<p>🔥 <strong>"自动降级"这条是个隐藏的坑</strong>：<strong>你在编辑器里看到的是延迟渲染的效果，打包到某台老机器上就变成了前向</strong>——<strong>如果你的 Shader 只写了延迟渲染的 Pass，那台机器上就是一片黑或者一片粉。</strong> 所以<strong>生产级 Shader 通常要同时准备前向和延迟两套 Pass</strong>（或者至少带 <code>Fallback</code>）。</p>
+<h3>9.1.1 Pass 上的"门牌"：LightMode 标签</h3>
+<blockquote>
+<p>完成了上面的设置后，我们就可以<strong>在每个 Pass 中使用标签来指定该 Pass 使用的渲染路径</strong>。这是通过设置 Pass 的 <strong>LightMode</strong> 标签实现的。不同类型的渲染路径可能会包含多种标签设置。例如，我们之前在代码中写的：</p>
+</blockquote>
+<pre><code class="language-hlsl">Pass {
+    Tags { "LightMode" = "ForwardBase" }
+}
+</code></pre>
+<blockquote>
+<p>上面的代码将告诉 Unity，<strong>该 Pass 使用前向渲染路径中的 ForwardBase 路径</strong>。而前向渲染路径还有一种路径叫做 <strong>ForwardAdd</strong>。表 9.1 给出了 Pass 的 LightMode 标签支持的渲染路径设置选项。</p>
+</blockquote>
+<p><strong>表 9.1 LightMode 标签支持的渲染路径设置选项</strong></p>
+<table>
+<thead>
+<tr>
+<th>标签名</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Always</strong></td>
+<td>不管使用哪种渲染路径，<strong>该 Pass 总是会被渲染，但不会计算任何光照</strong></td>
+</tr>
+<tr>
+<td><strong>ForwardBase</strong></td>
+<td>用于前向渲染。该 Pass 会计算<strong>环境光、最重要的平行光、逐顶点/SH 光源和 Lightmaps</strong></td>
+</tr>
+<tr>
+<td><strong>ForwardAdd</strong></td>
+<td>用于前向渲染。该 Pass 会计算<strong>额外的逐像素光源，每个 Pass 对应一个光源</strong></td>
+</tr>
+<tr>
+<td><strong>Deferred</strong></td>
+<td>用于延迟渲染。该 Pass 会渲染 <strong>G 缓冲（G-buffer）</strong></td>
+</tr>
+<tr>
+<td><strong>ShadowCaster</strong></td>
+<td>把物体的<strong>深度信息</strong>渲染到<strong>阴影映射纹理（shadowmap）</strong>或一张深度纹理中</td>
+</tr>
+<tr>
+<td><strong>PrepassBase</strong></td>
+<td>用于<strong>遗留</strong>的延迟渲染。该 Pass 会渲染<strong>法线和高光反射的指数部分</strong></td>
+</tr>
+<tr>
+<td><strong>PrepassFinal</strong></td>
+<td>用于<strong>遗留</strong>的延迟渲染。该 Pass 通过<strong>合并纹理、光照和自发光</strong>来渲染得到最后的颜色</td>
+</tr>
+<tr>
+<td><strong>Vertex、VertexLMRGBM 和 VertexLM</strong></td>
+<td>用于<strong>遗留</strong>的顶点照明渲染</td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>这张表第一次看会觉得"好多名字"，其实它是按用途分四堆的</strong>：</p>
+<blockquote>
+<p><strong>① 不干活只凑数</strong>：<code>Always</code>（永远画，但不算光照——<strong>常用于纯色、UI、调试</strong>）。<br>
+<strong>② 前向渲染的两个兄弟</strong>：<code>ForwardBase</code>（老大，干主力活）+ <code>ForwardAdd</code>（小弟，一盏灯一个）。<br>
+<strong>③ 延迟渲染</strong>：<code>Deferred</code>（新版，画 G-buffer）+ <code>PrepassBase</code>/<code>PrepassFinal</code>（<strong>旧版遗留，别用了</strong>）。<br>
+<strong>④ 阴影专用</strong>：<code>ShadowCaster</code>（<strong>这是阴影的全部秘密</strong>——它就是"从光源视角再画一遍深度"）。</p>
+</blockquote>
+<p>🔥 <strong>"ShadowCaster = 把深度渲到 shadowmap"这一行，是整个 9.4 节阴影的种子。</strong> 现在先记住：<strong>阴影不是什么魔法，就是把场景从光源的角度再画一次深度图，然后在正常渲染时"看看自己有没有被挡住"。</strong></p>
+<blockquote>
+<p>那么指定渲染路径到底有什么用呢？<strong>如果一个 Pass 没有指定任何渲染路径会有什么问题吗？</strong><br>
+<strong>通俗来讲，指定渲染路径是我们和 Unity 的底层渲染引擎的一次重要的沟通。</strong> 例如，如果我们为一个 Pass 设置了前向渲染路径的标签，相当于会告诉 Unity："<strong>嘿，我准备使用前向渲染了，你把那些光照属性都按前向渲染的流程给我准备好，我一会儿要用！</strong>"随后，我们可以通过 Unity 提供的内置光照变量来访问这些属性。<br>
+<strong>如果我们没有指定任何渲染路径</strong>（实际上，在 Unity 5.x 版本中如果使用了前向渲染又没有为 Pass 指定任何前向渲染适合的标签，<strong>就会被当成一个和顶点照明渲染路径等同的 Pass</strong>），<strong>那么一些光照变量很可能不会被正确赋值，我们计算出的效果也就很有可能是错误的。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"没写 LightMode 会被当成顶点照明的 Pass"——这句话能解释一大类诡异 Bug</strong>：</p>
+<blockquote>
+<p>你写了个自定义 Shader，<strong>忘了写 <code>Tags { "LightMode"="ForwardBase" }</code></strong>，结果：<br>
+<strong>物体能画出来，但光照完全不对</strong>（要么死黑，要么亮得莫名其妙）。<br>
+<strong>你以为是自己光照公式算错了，改了半个小时公式</strong>——<strong>其实 Unity 压根没给你填 <code>_LightColor0</code>。</strong><br>
+<strong>这跟第 30 段那个"忘了写 Blend"是同一类错误</strong>：<strong>不是算错，是"没跟引擎打招呼"。</strong></p>
+</blockquote>
+<hr>
+<h2>9.1.1（正文）前向渲染路径</h2>
+<blockquote>
+<p>前向渲染路径是<strong>传统的渲染方式</strong>，也是我们<strong>最常用的一种渲染路径</strong>。在本节，我们首先会概括前向渲染路径的原理，然后再给出 Unity 对于前向渲染路径的实现细节和要求，最后给出 Unity Shader 中哪些内置变量是用于前向渲染路径的。</p>
+</blockquote>
+<h3>1. 前向渲染路径的原理</h3>
+<blockquote>
+<p>每进行一次完整的前向渲染，<strong>我们需要渲染该对象的渲染图元，并计算两个缓冲区的信息：一个是颜色缓冲区，一个是深度缓冲区。</strong><br>
+<strong>我们利用深度缓冲来决定一个片元是否可见，如果可见就更新颜色缓冲区中的颜色值。</strong> 我们可以用下面的伪代码来描述前向渲染路径的大致过程：</p>
+</blockquote>
+<pre><code class="language-c">Pass {
+    for (each primitive in this model) {
+        for (each fragment covered by this primitive) {
+            if (failed in depth test) {
+                // 如果没有通过深度测试，说明该片元是不可见的
+                discard;
+            } else {
+                // 如果该片元可见
+                // 就进行光照计算
+                float4 color = Shading(materialInfo, pos, normal, lightDir, viewDir);
+                // 更新帧缓冲
+                writeFrameBuffer(fragment, color);
+            }
+        }
+    }
+}
+</code></pre>
+<p>🔥 <strong>这段伪代码是"前向渲染"的身份证</strong>，请你把它和<strong>延迟渲染</strong>对比着记（一段话就够）：</p>
+<blockquote>
+<p><strong>前向渲染："我画一个片元，就当场把光照算完，然后写进帧缓冲。"</strong><br>
+<strong>延迟渲染："我先把法线、位置、颜色这些"原料"写进 G-buffer，等所有物体都画完了，再统一拿光源去算。"</strong></p>
+</blockquote>
+<p><strong>这就是"前向"和"延迟"这两个词的来源</strong>：<strong>前向 = 光照计算在前（跟着绘制走）</strong>；<strong>延迟 = 光照计算推迟到后面统一做</strong>。</p>
+<p>📌 <strong>前向渲染的流程和我们在第 2 章说的"光栅化 + 逐片元操作"完全对得上</strong>：<strong>深度测试 → 通过则着色 → 写入颜色缓冲</strong>。这也说明，<strong>前向渲染不是什么新东西，它就是"最朴素的那条流水线"</strong>。</p>
+<blockquote>
+<p>对于<strong>每个逐像素光源</strong>，我们都需要进行上面一次完整的渲染流程。<strong>如果一个物体在多个逐像素光源的影响区域内，那么该物体就需要执行多个 Pass，每个 Pass 计算一个逐像素光源的光照结果，然后在帧缓冲中把这些光照结果混合起来得到最终的颜色值。</strong><br>
+<em><em>假设，场景中有 N 个物体，每个物体受 M 个光源的影响，那么要渲染整个场景一共需要 N<em>M 个 Pass。</em></em> 可以看出，</em><em>如果有大量逐像素光照，那么需要执行的 Pass 数目也会很大。因此，渲染引擎通常会限制每个物体的逐像素光照的数目。</em>*</p>
+</blockquote>
+<p>🔥 <strong><code>N × M</code> 这个公式太重要了，它直接决定了前向渲染的性能天花板</strong>：</p>
+<blockquote>
+<p><strong>10 个物体 × 10 盏灯 = 100 个 Pass</strong>。<br>
+<strong>每个 Pass 都要把物体的顶点重新变换一遍</strong>（顶点着色器跑 N×M 次），<strong>每个 Pass 都要做一次完整的着色</strong>。<br>
+<strong>物体一多、灯一多，前向渲染就"爆炸"</strong>——<strong>这就是为什么延迟渲染会被发明出来</strong>（延迟渲染的 Pass 数 ≈ 物体数 + 光源数个全屏 Pass，<strong>跟 N×M 无关</strong>）。</p>
+</blockquote>
+<p>⚠️ <strong>注意"帧缓冲中把这些光照结果混合起来"这句——它就是在说 <code>Blend One One</code>。</strong> 上一段（第 30 段）刚学的"混合"，<strong>在这一段里立刻变成了必需品</strong>：多盏灯的结果要叠加，<code>Blend One One</code> 就是那个"叠加"。<strong>知识是连着的，不是一章一章孤立的。</strong></p>
+<h3>2. Unity 中的前向渲染：三种处理光照的方式</h3>
+<blockquote>
+<p>事实上，<strong>一个 Pass 不仅仅可以用来计算逐像素光照，它也可以用来计算逐顶点等其他光照</strong>。这取决于<strong>光照计算所处流水线阶段</strong>以及<strong>计算时使用的数学模型</strong>。当我们渲染一个物体时，<strong>Unity 会计算哪些光源照亮了它，以及这些光源照亮该物体的方式</strong>。</p>
+<p>在 Unity 中，<strong>前向渲染路径有 3 种处理光照（即照亮物体）的方式：逐顶点处理、逐像素处理、球谐函数（Spherical Harmonics, SH）处理</strong>。<br>
+而决定一个光源使用哪种处理模式取决于它的<strong>类型</strong>和<strong>渲染模式</strong>。<strong>光源类型</strong>指的是该光源是平行光还是其他类型的光源，而<strong>光源的渲染模式</strong>指的是该光源<strong>是否是重要的（Important）</strong>。<br>
+如果我们把一个光照的模式设置为 <strong>Important</strong>，意味着我们告诉 Unity，"<strong>嘿老兄，这个光源很重要，我希望你可以认真对待它，把它当成一个逐像素光源来处理！</strong>"我们可以在光源的 Light 组件中设置这些属性，如图 9.3 所示。</p>
+</blockquote>
+<p>🔥 <strong>三档"认真程度"——这个比喻我觉得比原书更直观</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>档次</th>
+<th>处理方式</th>
+<th>大白话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>最认真</strong></td>
+<td><strong>逐像素（Per-Pixel）</strong></td>
+<td><strong>每个像素都单独算光照</strong>，最贵，最好看（高光、阴影都能出）</td>
+</tr>
+<tr>
+<td><strong>凑合</strong></td>
+<td><strong>逐顶点（Per-Vertex）</strong></td>
+<td><strong>只在三角形顶点算，中间靠插值</strong>，便宜，但光斑会"块状""不匀"</td>
+</tr>
+<tr>
+<td><strong>敷衍</strong></td>
+<td><strong>SH（球谐函数）</strong></td>
+<td><strong>连顶点都不算，只记住"这个方向大概多亮"</strong>，最便宜，只能提供柔和的环境感</td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>SH 到底是个啥？</strong> 别被"球谐函数"这四个字吓到。<strong>它的本质是"用几个系数，粗略记住"这个物体大概被哪些方向的光照着"</strong>。所以：</p>
+<blockquote>
+<p><strong>它算不出高光，算不出清晰的光斑，也算不出阴影</strong>——<strong>但"整个房间微微发亮"这种氛围感它能给</strong>。<br>
+<strong>Unity 里它叫"环境光/间接光"的一部分</strong>，很便宜，所以<strong>那些 Not Important 的小灯，Unity 干脆就用 SH 打发掉。</strong></p>
+<p>在前向渲染中，<strong>当我们渲染一个物体时，Unity 会根据场景中各个光源的设置以及这些光源对物体的影响程度（例如，距离该物体的远近、光源强度等）对这些光源进行一个重要度排序</strong>。<br>
+其中，<strong>一定数目的光源会按逐像素的方式处理，然后最多有 4 个光源按逐顶点的方式处理，剩下的光源可以按 SH 方式处理。</strong> Unity 使用的判断规则如下。</p>
+</blockquote>
+<p><strong>🔥 这四条规则请背下来，它们是"为什么我的灯不亮了"的唯一答案：</strong></p>
+<blockquote>
+<ul>
+<li><strong>场景中最亮的平行光总是按逐像素处理的。</strong></li>
+<li><strong>渲染模式被设置成 Not Important 的光源，会按逐顶点或者 SH 处理。</strong></li>
+<li><strong>渲染模式被设置成 Important 的光源，会按逐像素处理。</strong></li>
+<li><strong>如果根据以上规则得到的逐像素光源数量小于 Quality Setting 中的逐像素光源数量（Pixel Light Count），会有更多的光源以逐像素的方式进行渲染。</strong></li>
+</ul>
+</blockquote>
+<p>📌 <strong>逐条翻译一下，顺便解释那些"经典困惑"</strong>：</p>
+<p><strong>① "最亮的平行光总是逐像素"</strong></p>
+<blockquote>
+<p><strong>为什么？</strong> 因为<strong>平行光（Directional Light）通常就是"太阳"</strong>，是整个场景的主光。<strong>没有它，画面就没有方向感。</strong> 所以 Unity <strong>无条件</strong>把它拉到逐像素档——<strong>哪怕你把它的 Render Mode 设成 Not Important 也没用。</strong></p>
+</blockquote>
+<p><strong>② Not Important → 逐顶点或 SH</strong></p>
+<blockquote>
+<p><strong>所以"我把灯设成 Not Important 想省性能"，结果它变成了逐顶点/SH</strong>，<strong>高光和阴影全没了</strong>。<strong>这不是 Bug，是你要的"省"。</strong></p>
+</blockquote>
+<p><strong>③ Important → 逐像素</strong></p>
+<blockquote>
+<p><strong>手动指定"这盏灯我要认真对待"。</strong> 代价是<strong>多一个 Pass</strong>（<code>N×M</code> 里的 M 加一）。</p>
+</blockquote>
+<p><strong>④ 逐像素数量 &lt; Pixel Light Count → 更多灯升为逐像素</strong></p>
+<blockquote>
+<p><strong>这条最反直觉</strong>：<strong>即使你把灯全设成 Not Important，只要 Pixel Light Count 还有名额，Unity 仍会把一部分灯"提拔"成逐像素。</strong><br>
+<strong>所以在 Quality Setting 里调 <code>Pixel Light Count</code>（默认通常是 4），会直接改变画面亮度和性能</strong>——<strong>这也是"同一个工程在我机器上和你机器上效果不一样"的常见原因。</strong></p>
+</blockquote>
+<h3>3. Base Pass 和 Additional Pass：两个 Pass 的分工</h3>
+<blockquote>
+<p>那么，在哪里进行光照计算呢？<strong>当然是在 Pass 里。</strong> 前面提到过，<strong>前向渲染有两种 Pass：Base Pass 和 Additional Pass</strong>。通常来说，这两种 Pass 进行的<strong>标签和渲染设置</strong>以及<strong>常规光照计算</strong>如图 9.4 所示。</p>
+</blockquote>
+<p><strong>把图 9.4 那张"两张卡片"翻译成文字：</strong></p>
+<p><strong>Base Pass 卡片：</strong></p>
+<blockquote>
+<p><strong>渲染设置</strong>：<code>Tags { "LightMode"="ForwardBase" }</code> + <code>#pragma multi_compile_fwdbase</code><br>
+<strong>光照计算</strong>：<strong>一个逐像素的平行光</strong> + <strong>所有逐顶点和 SH 光源</strong><br>
+<strong>可实现的光照效果</strong>：✅ 光照纹理 ✅ 环境光 ✅ 自发光 ✅ 阴影（<strong>平行光的阴影</strong>）</p>
+</blockquote>
+<p><strong>Additional Pass 卡片（注意它是"一叠"）：</strong></p>
+<blockquote>
+<p><strong>渲染设置</strong>：<code>Tags { "LightMode"="ForwardAdd" }</code> + <code>Blend One One</code> + <code>#pragma multi_compile_fwddadd</code><br>
+<strong>光照计算</strong>：<strong>其他影响该物体的逐像素光源，每个光源执行一次 Pass</strong><br>
+<strong>可实现的光照效果</strong>：✅ <strong>默认情况下不支持阴影</strong>，但<strong>可以通过使用 <code>#pragma multi_compile_fwddadd_fullshadows</code> 编译指令来开启阴影</strong></p>
+</blockquote>
+<p>🔥 <strong>这两张卡片一对比，本章最大的谜团就解开了</strong>：<strong>为什么第 6 章那些 Shader 在多光源场景里只亮一盏？</strong> 因为<strong>它们只有 Base Pass</strong>，<strong>而 Base Pass 只负责"一个逐像素平行光"</strong>——<strong>其他灯根本没地方算。</strong></p>
+<blockquote>
+<p>图 9.4 中有几点需要说明的地方。</p>
+</blockquote>
+<p><strong>（1）那两条 <code>#pragma multi_compile_xxx</code> 不是可有可无的</strong></p>
+<blockquote>
+<p>首先，可以发现在渲染设置中，我们<strong>除了设置了 Pass 的标签外，还使用了 <code>#pragma multi_compile_fwdbase</code> 这样的编译指令</strong>。<br>
+<strong>虽然 <code>#pragma multi_compile_fwdbase</code> 和 <code>#pragma multi_compile_fwddadd</code> 在官方文档中还没有给出相关说明，但实验表明，只有分别为 Base Pass 和 Additional Pass 使用这两个编译指令，我们才可以在相关的 Pass 中得到一些正确的光照变量，例如光照衰减值等。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"官方文档没说明，但实验表明"——这句话本身就是个宝藏</strong>：<strong>作者在告诉你"这是玄学，但必须照写"</strong>。<strong>你不写这两行，<code>UNITY_LIGHT_ATTENUATION</code> 这类宏算出来的衰减就是错的</strong>（或者干脆为 1），<strong>阴影也接收不到</strong>。</p>
+<p>📌 <strong>为什么它叫 "multi_compile"（多编译）？</strong> 因为<strong>它会根据"当前有没有阴影、用什么光照贴图、光源是不是 cookie"等条件，编译出好几个变体（variant）</strong>。<strong>Shader 变体爆炸的根源之一就在这儿</strong>——<strong>这也是为什么手机项目里要小心"每个 Pass 都开 multi_compile"</strong>。</p>
+<p><strong>（2）Base Pass 才管"算一次就够"的东西</strong></p>
+<blockquote>
+<ul>
+<li>
+<p><strong>Base Pass 中渲染的平行光默认是支持阴影的</strong>（如果开启了光源的阴影功能），而 <strong>Additional Pass 中渲染的光源在默认情况下是没有阴影效果的</strong>，即便我们在它的 Light 组件中设置了有阴影的 Shadow Type。<br>
+但我们<strong>可以在 Additional Pass 中使用 <code>#pragma multi_compile_fwddadd_fullshadows</code> 代替 <code>#pragma multi_compile_fwddadd</code> 编译指令，为点光源和聚光灯开启阴影效果</strong>，但<strong>这需要 Unity 在内部使用更多的 Shader 变种</strong>。</p>
+</li>
+<li>
+<p><strong>环境光和自发光也是在 Base Pass 中计算的</strong>。这是因为，<strong>对于一个物体来说，环境光和自发光我们只希望计算一次即可</strong>，而<strong>如果我们在 Additional Pass 中计算这两种光照，就会造成叠加多次环境光和自发光</strong>，这不是我们想要的。</p>
+</li>
+</ul>
+</blockquote>
+<p>🔥 <strong>这句"环境光和自发光只希望计算一次"是理解 Base/Add 分工的钥匙</strong>：</p>
+<blockquote>
+<p><strong>Base Pass = "只该算一次的东西"</strong>（环境光、自发光、最亮的平行光、光照纹理）。<br>
+<strong>Additional Pass = "每盏灯都得算一遍、而且要叠加的东西"</strong>（其他逐像素光源）。<br>
+<strong>如果把环境光也放进 Additional Pass，那 5 盏灯就会让环境光亮 5 倍</strong>——<strong>画面白得像过曝，而且你根本查不出原因。</strong></p>
+</blockquote>
+<p><strong>（3）Additional Pass 为什么要 <code>Blend One One</code></strong></p>
+<blockquote>
+<ul>
+<li><strong>在 Additional Pass 的渲染设置中，我们还开启和设置了混合模式。</strong> 这是因为，<strong>我们希望每个 Additional Pass 可以与上一次的光照结果在帧缓存中进行叠加，从而得到最终的有多个光照的渲染效果。</strong><br>
+<strong>如果我们没有开启和设置混合模式，那么 Additional Pass 的渲染结果会覆盖掉之前的渲染结果，看起来就好像该物体只受该光源的影响。</strong> 通常情况下，<strong>我们选择的混合模式是 <code>Blend One One</code>。</strong></li>
+</ul>
+</blockquote>
+<p>🔥 <strong>这就是上一段（第 30 段）学的"线性减淡 <code>Blend One One</code>"在这里的正式用途</strong>：<strong>不是为了"发光"，是为了"多盏灯的结果相加"</strong>。</p>
+<blockquote>
+<p><strong>不写 <code>Blend One One</code> 会怎样？</strong> 后果非常直观：<strong>每盏灯都会把上一盏灯的结果"擦掉重画"</strong>，最后<strong>你只能看到最后一盏灯照亮的部分</strong>，其他灯像是"消失了"。<br>
+⚠️ <strong>而且这个 Bug 特别容易误判</strong>——<strong>你会以为"我的灯没生效"，其实是被覆盖了。</strong></p>
+</blockquote>
+<p><strong>（4）Base 一个、Additional 一堆</strong></p>
+<blockquote>
+<ul>
+<li>对于前向渲染来说，<strong>一个 Unity Shader 通常会定义一个 Base Pass</strong>（<strong>Base Pass 也可以定义多次，例如需要双面渲染等情况</strong>）<strong>以及一个 Additional Pass</strong>。<br>
+<strong>一个 Base Pass 仅会执行一次</strong>（定义了多个 Base Pass 的情况除外），而<strong>一个 Additional Pass 会根据影响该物体的其他逐像素光源的数目被多次调用，即每个逐像素光源会执行一次 Additional Pass。</strong></li>
+</ul>
+</blockquote>
+<p>📌 <strong>"Base Pass 也可以定义多次，例如需要双面渲染"——这句话是不是很眼熟？</strong> 对，<strong>就是上一段 8.7.2 那个"两个 Pass 画双面"</strong>。<strong>那里两个 Pass 都是 Base Pass，所以两个都写 <code>ForwardBase</code>。</strong> 知识点对上了。</p>
+<blockquote>
+<p>图 9.4 给出的光照计算是<strong>通常情况下我们在每种 Pass 中进行的计算</strong>。实际上，<strong>渲染路径的设置用于告诉 Unity 该 Pass 在前向渲染路径中的位置，然后底层的渲染引擎会进行相关计算并填充一些内置变量（如 <code>_LightColor0</code> 等），如何使用这些内置变量进行计算完全取决于开发者的选择。</strong><br>
+例如，<strong>我们完全可以利用 Unity 提供的内置变量在 Base Pass 中只进行逐顶点光照</strong>；同样，<strong>我们也完全可以在 Additional Pass 中按逐顶点的方式进行光照计算，不进行任何逐像素光照计算。</strong></p>
+</blockquote>
+<p>🎯 <strong>这段话非常重要，它把因果顺序摆正了</strong>：</p>
+<blockquote>
+<p><strong>不是"写了 ForwardBase 就自动有逐像素光照"，而是"写了 ForwardBase，Unity 才把那一盏平行光的数据给你，然后你爱怎么算怎么算"。</strong><br>
+<strong>标签是"拿数据的凭证"，不是"算光照的开关"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>所以"在 Base Pass 里只算逐顶点"是完全合法的</strong>——<strong>性能紧张时，把主光降级成逐顶点，是一种真实存在的手动优化手段。</strong></p>
+<h3>4. 内置的光照变量和函数</h3>
+<blockquote>
+<p>前面说过，<strong>根据我们使用的渲染路径（即 Pass 标签中 LightMode 的值），Unity 会把不同的光照变量传递给 Shader。</strong><br>
+在 Unity 5 中，对于前向渲染（即 <strong>LightMode 为 ForwardBase 或 ForwardAdd</strong>）来说，表 9.2 给出了我们可以在 Shader 中访问到的光照变量。</p>
+</blockquote>
+<p><strong>表 9.2 前向渲染可以使用的内置光照变量</strong></p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>类型</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>_LightColor0</strong></td>
+<td>float4</td>
+<td>该 Pass 处理的<strong>逐像素光源的颜色</strong></td>
+</tr>
+<tr>
+<td><strong>_WorldSpaceLightPos0</strong></td>
+<td>float4</td>
+<td>该 Pass 处理的<strong>逐像素光源的位置</strong>。如果是平行光，那么 <code>_WorldSpaceLightPos0.w</code> 是 <strong>0</strong>，其他光源类型 w 值为 <strong>1</strong></td>
+</tr>
+<tr>
+<td><strong>_LightMatrix0</strong></td>
+<td>float4×4</td>
+<td><strong>从世界空间到光源空间的变换矩阵</strong>。可以用于采样 cookie 和<strong>光强衰减（attenuation）纹理</strong></td>
+</tr>
+<tr>
+<td><strong>unity_4LightPosX0、unity_4LightPosY0、unity_4LightPosZ0</strong></td>
+<td>float4</td>
+<td><strong>仅用于 Base Pass</strong>。<strong>前 4 个非重要的点光源</strong>在世界空间中的位置</td>
+</tr>
+<tr>
+<td><strong>unity_4LightAtten0</strong></td>
+<td>float4</td>
+<td><strong>仅用于 Base Pass</strong>。存储了<strong>前 4 个非重要的点光源的衰减因子</strong></td>
+</tr>
+<tr>
+<td><strong>unity_LightColor</strong></td>
+<td>half4[4]</td>
+<td><strong>仅用于 Base Pass</strong>。存储了<strong>前 4 个非重要的点光源的颜色</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🔥 <strong>这张表里藏着三个"恍然大悟"的点：</strong></p>
+<p><strong>① <code>_WorldSpaceLightPos0.w</code> 是 0 还是 1——这是"平行光 vs 点光源"的开关</strong></p>
+<blockquote>
+<p><strong>平行光没有"位置"，只有"方向"</strong>，所以<strong>当 w = 0 时，<code>.xyz</code> 表示的是"光的方向"</strong>；<br>
+<strong>点光源/聚光灯有位置</strong>，所以<strong>w = 1 时，<code>.xyz</code> 是"光的位置"</strong>。<br>
+📌 <strong>这就解释了第 6 章那个 <code>WorldSpaceLightDir</code> 函数为什么能"一个函数搞定两种光"</strong>——<strong>它内部就是判断这个 w。</strong></p>
+</blockquote>
+<p><strong>② <code>_LightMatrix0</code> 是"进光源空间"的门票</strong></p>
+<blockquote>
+<p><strong>要判断"我在不在光锥里"、要采样 cookie、要读衰减纹理，都得先进光源空间</strong>。<strong>这张矩阵就是门票。</strong> 9.3 讲衰减时会用到它。</p>
+</blockquote>
+<p><strong>③ <code>unity_4LightXxx</code> 那三个是"Base Pass 专属的漏"</strong></p>
+<blockquote>
+<p><strong>名字里带 <code>4Light</code>，就是"最多 4 个非重要的点光源"</strong>——<strong>这正好对应前面那句"最多有 4 个光源按逐顶点方式处理"</strong>。<br>
+<strong>所以"逐顶点光照"在前向渲染里，其实是"Base Pass 顺手多算 4 盏点光"</strong>，用 <code>Shade4PointLights</code> 就能一次算完。</p>
+<p>为了完整性，我们在表 9.3 中再次列出了前向渲染中可以使用的内置光照函数。</p>
+</blockquote>
+<p><strong>表 9.3 前向渲染可以使用的内置光照函数</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数名</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>float3 WorldSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中</strong>。输入一个<strong>模型空间中的顶点位置</strong>，返回<strong>世界空间中从该点到光源的光照方向</strong>。内部实现使用了 <code>UnityWorldSpaceLightDir</code> 函数。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 UnityWorldSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中</strong>。输入一个<strong>世界空间中的顶点位置</strong>，返回<strong>世界空间中从该点到光源的光照方向</strong>。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 ObjSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中</strong>。输入一个<strong>模型空间中的顶点位置</strong>，返回<strong>模型空间中从该点到光源的光照方向</strong>。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 Shade4PointLights(...)</strong></td>
+<td><strong>仅可用于前向渲染中</strong>。计算<strong>四个点光源</strong>的光照，它的参数是<strong>已经打包进矢量的光照数据</strong>，通常就是表 9.2 中的内置变量，如 <code>unity_4LightPosX0</code>、<code>unity_4LightPosY0</code>、<code>unity_4LightPosZ0</code>、<code>unity_LightColor</code> 和 <code>unity_4LightAtten0</code> 等。前向渲染通常会使用这个函数来计算逐顶点光照</td>
+</tr>
+</tbody>
+</table>
+<p>🔥 <strong>"没有被归一化"这五个字必须圈出来</strong>——<strong>这是初学者最高频的"光照亮得像开了挂"的原因</strong>：</p>
+<blockquote>
+<p><strong><code>WorldSpaceLightDir</code> 返回的只是"从点到光的向量"，长度不保证是 1。</strong><br>
+<strong>如果你直接拿它做 <code>dot(N, L)</code>，而 L 长度是 5，那结果就是正常值的 5 倍</strong>——<strong>物体亮得发光、白成一片。</strong><br>
+✅ <strong>正解</strong>：<strong><code>dot(normalize(N), normalize(L))</code></strong>，或者<strong>先用 <code>normalize</code> 转一下再用</strong>。<br>
+📌 顺带一句：<code>UnityWorldSpaceLightDir</code> 和 <code>ObjSpaceLightDir</code> <strong>同样没归一化</strong>。</p>
+<p>需要说明的是，<strong>上面给出的变量和函数并不是完整的</strong>，一些前向渲染可以使用的内置变量和函数<strong>官方文档中并没有给出说明</strong>。在后面的学习中，<strong>我们会使用到一些不在这些表中的变量和函数，那时我们会特别说明的。</strong></p>
+</blockquote>
+<hr>
+<h2>9.1 还剩什么没讲</h2>
+<p>📌 <strong>9.1 这一节其实还有两个小节</strong>（下次接着读）：</p>
+<blockquote>
+<p><strong>9.1.2 顶点照明渲染路径</strong>——开头原话就是"<strong>对硬件配置要求最少、运算性能最高，但同时也是得到的效果最差的一种类型</strong>"，<strong>不支持阴影、法线映射、高精度高光</strong>。它已经被 Unity 5 抛弃，但<strong>"因为仍有大量老工程在用"，所以还得懂</strong>。</p>
+<p><strong>9.1.3 延迟渲染路径</strong>——<strong>"前向渲染的对手"，把光照计算推迟到 G-buffer 之后</strong>，<strong>物体再多、灯再多，Pass 数也不爆炸</strong>，但<strong>吃带宽、不支持透明（透明物体还得回退到前向）</strong>。</p>
+</blockquote>
+<p>🎯 <strong>本段先把"前向"啃透，是因为它是</strong>：</p>
+<blockquote>
+<p><strong>① Unity 的默认渲染路径；</strong><br>
+<strong>② 后面 8 章（9.2~16 章）几乎所有 Shader 的运行时环境；</strong><br>
+<strong>③ 理解"为什么有些效果出不来"的唯一钥匙。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>第 9 章起读法变了</strong>：<strong>不再逐行解释代码，只讲关键代码</strong>；<strong>9.2~9.4 的 Shader 是"教学道具，作者明说不能直接用于项目"</strong>，<strong>生产版在 9.5</strong>。</li>
+<li><strong>渲染路径 = Unity 和你 Shader 之间的"数据协议"</strong>：<strong>声明了 <code>ForwardBase</code>，Unity 才把那一盏平行光塞进 <code>_LightColor0</code> / <code>_WorldSpaceLightPos0</code></strong>；<strong>没声明，变量不被正确赋值，算出来就是错的</strong>（"没写 LightMode 会被当成顶点照明的 Pass"）。</li>
+<li><strong>三种路径</strong>：<strong>前向（默认）</strong>/ <strong>延迟</strong>/ <strong>顶点照明（Unity 5 抛弃，只留兼容）</strong>。项目级在 <strong>Player Settings → Rendering Path</strong>，<strong>摄像机可覆盖</strong>，<strong>显卡不支持会自动降级</strong>。</li>
+<li><strong><code>LightMode</code> 标签四堆</strong>：<strong>凑数</strong>（<code>Always</code>）、<strong>前向</strong>（<code>ForwardBase</code> / <code>ForwardAdd</code>）、<strong>延迟</strong>（<code>Deferred</code> / 旧版 <code>PrepassBase</code> / <code>PrepassFinal</code>）、<strong>阴影</strong>（<code>ShadowCaster</code>）。</li>
+<li>🔥 <strong>前向渲染原理</strong>：<strong>画图元 → 深度测试 → 通过就当场着色 → 写颜色缓冲</strong>；<strong>光照计算"跟着绘制走"，所以叫"前向"</strong>。</li>
+<li>⚠️ <strong><code>N × M</code> 个 Pass</strong>：<strong>N 个物体 × M 个逐像素光源</strong>，<strong>每个 Pass 都要重新变换顶点</strong>——<strong>这是前向渲染的性能天花板，也是延迟渲染存在的理由</strong>。</li>
+<li><strong>Unity 前向渲染三档认真程度</strong>：<strong>逐像素（最贵最好）</strong> / <strong>逐顶点（最多 4 盏，便宜但块状）</strong> / <strong>SH（最便宜，只给氛围感，无高光无阴影）</strong>。</li>
+<li>🔥 <strong>重要度四条规则</strong>：<strong>最亮的平行光永远逐像素</strong> → <strong>Not Important 走逐顶点/SH</strong> → <strong>Important 逐像素</strong> → <strong>逐像素数不够 Pixel Light Count 就自动"提拔"更多灯</strong>（<strong>所以改 Quality 设置会改画面</strong>）。</li>
+<li>🎯 <strong>Base Pass vs Additional Pass</strong>：<strong>Base = 一个逐像素平行光 + 所有逐顶点/SH + 环境光 + 自发光 + 光照纹理 + 平行光阴影</strong>；<strong>Additional = 其余逐像素光源，一灯一 Pass</strong>。</li>
+<li>⚠️ <strong><code>#pragma multi_compile_fwdbase</code> / <code>fwddadd</code> 必须写</strong>（<strong>官方文档没写，但不写就拿不到正确的光照衰减和阴影</strong>）；写 <code>..._fwddadd_fullshadows</code> <strong>才给点光/聚光开阴影</strong>，代价是 <strong>Shader 变体更多</strong>。</li>
+<li>🔥 <strong>Additional Pass 必须 <code>Blend One One</code></strong>——<strong>不写就会"擦掉"上一盏灯的结果，看起来像其他灯都失效了</strong>（第 30 段的"线性减淡"在这里的正式用途）。</li>
+<li>⚠️ <strong>环境光/自发光只能在 Base Pass 算</strong>——<strong>放进 Additional 会被叠加多次，5 盏灯就亮 5 倍</strong>。</li>
+<li><strong><code>_WorldSpaceLightPos0.w</code></strong>：<strong>0 = 平行光（xyz 是方向）</strong>，<strong>1 = 点光/聚光（xyz 是位置）</strong>；<strong><code>_LightMatrix0</code> = 世界→光源空间，采样 cookie 和衰减纹理用</strong>。</li>
+<li>⚠️ <strong><code>WorldSpaceLightDir</code> / <code>UnityWorldSpaceLightDir</code> / <code>ObjSpaceLightDir</code> 全部"没有被归一化"</strong>——<strong>直接 dot 会亮到爆炸，必须 <code>normalize</code></strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_30.html" rel="noopener noreferrer">上一篇：ShaderLab 混合命令与双面渲染</a>　·　<a href="posts-draft_unity_shader_32.html" rel="noopener noreferrer">下一篇：顶点照明、延迟渲染与路径选择</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_32.html">‹ <!-- -->Unity Shader 入门精要 · 32｜顶点照明、延迟渲染与路径选择</a><a href="posts-draft_unity_shader_30.html">Unity Shader 入门精要 · 30｜ShaderLab 混合命令与双面渲染<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

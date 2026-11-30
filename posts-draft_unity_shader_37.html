@@ -1,0 +1,217 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 37｜半透明阴影与标准 Shader · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_37"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 37｜半透明阴影与标准 Shader</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 37 段 · 原书第 9 章《更复杂的光照》</p>
+<h2>9.4.5（续）透明度混合物体的阴影</h2>
+<blockquote>
+<p>与透明度测试的物体相比，<strong>想要为使用透明度混合的物体添加阴影是一件比较复杂的事情。</strong><br>
+<strong>事实上，所有内置的透明度混合的 Unity Shader，如 Transparent/VertexLit 等，都没有包含阴影投射的 Pass。</strong><br>
+<strong>这意味着，这些半透明物体不会参与深度图和阴影映射纹理的计算，也就是说，它们不会向其他物体投射阴影，同样它们也不会接收来自其他物体的阴影。</strong><br>
+我们在本书资源的 <strong>Scene_9_4_5_b</strong> 中提供了这样一个测试场景。我们使用了之前学习的<strong>透明度混合 + 阴影</strong>的方法来渲染一个正方体，它使用的材质和 Unity Shader 分别是 <strong>AlphaBlendWithShadowMat</strong> 和 <strong>Chapter9-AlphaBlendWithShadow</strong>。<br>
+Chapter9-AlphaBlendWithShadow 使用了和 <strong>8.4 节透明度混合中几乎完全相同的代码，只是添加了关于阴影的计算，并且它的 Fallback 是内置的 Transparent/VertexLit。</strong> 图 9.27 显示了渲染结果。</p>
+</blockquote>
+<p>📌 <strong>对比一下上一段的"透明度测试"，就能看出差别有多大</strong>：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>透明度测试（Alpha Test）</strong></th>
+<th><strong>透明度混合（Alpha Blend）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>阴影 Pass</strong></td>
+<td><strong>内置有</strong>（<code>Transparent/Cutout/VertexLit</code>）</td>
+<td><strong>内置全都没有</strong></td>
+</tr>
+<tr>
+<td><strong>能不能投影</strong></td>
+<td><strong>能</strong>（裁剪后投射）</td>
+<td>❌ <strong>不能</strong></td>
+</tr>
+<tr>
+<td><strong>能不能接影</strong></td>
+<td><strong>能</strong></td>
+<td>❌ <strong>不能</strong></td>
+</tr>
+<tr>
+<td><strong>图上的表现</strong></td>
+<td><strong>影子是"挖了洞"的形状</strong></td>
+<td><strong>完全像透明的一样，一点影子都没有</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Unity 会这样处理半透明物体是有它的原因的。由于透明度混合需要关闭深度写入，由此带来的问题也影响了阴影的生成。</strong><br>
+<strong>总体来说，要想为这些半透明物体产生正确的阴影，需要在每个光源空间下仍然严格按照从后往前的顺序进行渲染，这会让阴影处理变得非常复杂，而且也会影响性能。因此，在 Unity 中，所有内置的半透明 Shader 是不会产生任何阴影效果的。</strong></p>
+</blockquote>
+<p>🔥 <strong>这段解释非常"硬核"，值得展开，因为它把第 8 章和本章彻底打通了</strong>：</p>
+<blockquote>
+<p><strong>第 8 章说：半透明必须 <code>ZWrite Off</code></strong>（<strong>否则后面被挡住的东西看不见</strong>）。<br>
+<strong>阴影说：我要"从光源看一遍，记下每个方向最近的东西"</strong>（<strong>这必须靠深度缓冲</strong>）。<br>
+<strong>两件事直接冲突</strong>：<strong><code>ZWrite Off</code> 的物体，根本不会在 shadowmap 里留下自己的深度</strong>。<br>
+<strong>更麻烦的是"排序"</strong>：<strong>要从光源方向算阴影，还得保证"从后往前画"</strong>——<strong>而对每个光源都重新排一次序，代价惊人。</strong><br>
+📌 <strong>所以 Unity 的选择是"干脆不给"</strong>。<strong>不是做不到，是"不值得"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>注意"看起来就像完全透明一样"这个描述</strong>——<strong>图 9.27 里那半透明的立方体连一点影子都没有</strong>：</p>
+<blockquote>
+<p><strong>这不是"影子淡了"，是"影子完全没有"。</strong><br>
+<strong>初学者常在这里怀疑"是不是我的阴影宏写错了"</strong>——<strong>并不是，是 Fallback 那个 Shader 里压根没有 ShadowCaster Pass。</strong></p>
+</blockquote>
+<h3>那个"dirty trick"</h3>
+<blockquote>
+<p><strong>当然，我们可以使用一些 dirty trick 来强制为半透明物体生成阴影，这可以通过把它们的 Fallback 设置为 VertexLit、Diffuse 这些不透明物体使用的 Unity Shader</strong>，这样 <strong>Unity 就会在它的 Fallback 找到一个阴影投射的 Pass。</strong><br>
+然后，<strong>我们可以通过物体的 Mesh Renderer 组件上的 Cast Shadows 和 Receive Shadows 选项来控制是否需要向其他物体投射或接收阴影。</strong> 图 9.28 显示了把 Fallback 设为 VertexLit 并开启阴影投射和接收阴影后的半透明物体的渲染效果。</p>
+</blockquote>
+<p>🔥 <strong>作者用了 "dirty trick"（脏招）这个词，用得非常准——因为它确实"能出影子，但不对"</strong>：</p>
+<blockquote>
+<p><strong><code>Fallback "VertexLit"</code> 的意思不是"我变成不透明物体"</strong>，<strong>而是"当我的 Pass 不够用时，去借 VertexLit 的"</strong>。<br>
+<strong>借来的 ShadowCaster 会把半透明立方体当成"完全不透明"来算深度</strong>——<strong>所以影子是"实心方块"，而且它还会接收影子</strong>（<strong>哪怕它本该透光</strong>）。<br>
+📌 <strong>这就是"脏"的地方</strong>：<strong>你得到的不是"正确的半透明阴影"，是"一个不透明物体投出的影子，套在了一个半透明物体上"。</strong></p>
+<p>可以看出，<strong>此时右侧平面的阴影投射到了半透明的立方体上，但它不会再穿透立方体把阴影投射到下方的平面上，这其实是不正确的。同时，立方体也可以把自身的阴影投射到下面的平面上。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"阴影不会再穿透立方体"——这个错误特别值得记，因为它揭示了一个本质限制</strong>：</p>
+<blockquote>
+<p><strong>物理上应该是什么样？</strong> <strong>光穿过一层半透明玻璃 → 变弱一点 → 继续往下照 → 地上还有一个"淡一点的影子"。</strong><br>
+<strong>Unity 实际给你的是什么？</strong> <strong>玻璃把光"完全挡住了"</strong>——<strong>地上的影子浓得跟不透明物体一样。</strong><br>
+📌 <strong>为什么做不到"淡影子"？</strong> 因为<strong>shadowmap 存的是"最近表面的深度"，它是一个 0/1 的"挡不挡"判断，没有"挡了多少"这个维度</strong>。<br>
+<strong>要做"半透明阴影"，得改成"透射率贴图"那一套</strong>（<strong>这就是后来很多引擎/demo 里做的 translucent shadow</strong>），<strong>超出这本书的范围，也超出 Unity 内置的能力。</strong></p>
+</blockquote>
+<p>🎯 <strong>所以本段的结论，可以浓缩成一句"选型建议"</strong>：</p>
+<blockquote>
+<p><strong>你要"半透明物体有影子"吗？</strong><br>
+- <strong>要严格正确</strong> → <strong>Unity 内置做不到</strong>，得自己写 <code>ShadowCaster</code>（甚至做透射率），成本高。<br>
+- <strong>能接受"实心影子"</strong> → <strong><code>Fallback "VertexLit"</code> 这个 dirty trick 就能用</strong>，<strong>注意它同时会让物体接收别人的影子</strong>（可能过于浓）。<br>
+- <strong>宁可没影子也不要错影子</strong> → <strong>保持 <code>Transparent/VertexLit</code>，接受"半透明无阴影"</strong>——<strong>这往往是最安全的默认选择。</strong></p>
+</blockquote>
+<hr>
+<h2>9.5 本书使用的标准 Unity Shader</h2>
+<blockquote>
+<p><strong>到了实现诺言的时候了！</strong> 我们在之前的实现中一直强调，<strong>这些代码仅仅是为了阐述 Unity 中的各种光照实现原理，由于缺少一些光照计算，因此不可以直接使用到项目中。</strong><br>
+截止到本节，<strong>我们已经学习了 Unity 中所有的基础光照计算，如多光源、阴影和光照衰减等。现在是时候把它们整合到一起来实现一个标准光照着色器了！</strong><br>
+<strong>我们在本书资源的 <code>Assets/Shaders/Common</code> 文件夹下提供了两个这样标准的 Unity Shader——<code>BumpedDiffuse</code> 和 <code>BumpedSpecular</code>。</strong><br>
+<strong>这两个 Unity Shader 都包含了法线纹理、多光源、光照衰减和阴影的相关处理，唯一不同的是，BumpedDiffuse 使用了 Phong 光照模型，而 BumpedSpecular 使用了 Blinn-Phong 光照模型。</strong><br>
+<strong>读者可以打开这两个文件，此时可以发现里面的代码都是我们学习过的。</strong><br>
+我们使用这两个 Unity Shader <strong>创建了多个材质</strong>（在 <code>Assets/Material/Objects</code> 和 <code>Assets/Material/Walls</code> 文件夹下），<strong>这些材质将被用于后面章节的场景搭建中。读者可以参考这两个 Unity Shader 来实现透明版本的 Unity Shader。</strong></p>
+</blockquote>
+<p>📌 <strong>一个必须指出的事实：书里 9.5 只占了半页，一行代码都没贴。</strong></p>
+<blockquote>
+<p><strong>它只有一段"交代"</strong>：<strong>代码在资源包里（<code>BumpedDiffuse</code> / <code>BumpedSpecular</code>），你自己打开看。</strong><br>
+📌 <strong>这不是作者偷懒，是"篇幅经济学"</strong>：<strong>这两个 Shader 每个都有一百多行，全贴出来要好几页，而里面 90% 是前面已经讲过的内容</strong>。<br>
+🎯 <strong>所以"9.5"的正确读法是</strong>：<strong>它不是一个"新知识点"，而是一份"验收清单"</strong>——<strong>你现在应该能读懂这两个文件，并且能说出每一行为什么这么写。</strong> <strong>读不懂，就回对应的段落补。</strong></p>
+</blockquote>
+<p>🔥 <strong>把这两个 Shader 的"配方"列出来，正好是整章的回收</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>组成</th>
+<th>来自哪一段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Properties（颜色、主纹理、法线纹理、凹凸强度、高光色、光泽度）</strong></td>
+<td>第 22~23 段（纹理、法线贴图）</td>
+</tr>
+<tr>
+<td><strong>切线空间 + 法线变换</strong></td>
+<td>第 23 段（切线空间）、第 15 段（法线变换矩阵）</td>
+</tr>
+<tr>
+<td><strong>Base Pass：环境光 + 自发光 + 最重要的平行光</strong></td>
+<td>第 31 段（渲染路径）、第 33 段（Base Pass 代码）</td>
+</tr>
+<tr>
+<td><strong>Additional Pass：其余逐像素光源，一灯一 Pass</strong></td>
+<td>第 31 段、第 33 段</td>
+</tr>
+<tr>
+<td><strong><code>Blend One One</code> 叠加多灯</strong></td>
+<td>第 30 段（混合）、第 31 段（Add Pass）</td>
+</tr>
+<tr>
+<td><strong>光照衰减（<code>UNITY_LIGHT_ATTENUATION</code>）</strong></td>
+<td>第 34 段（衰减纹理）、第 36 段（统一宏）</td>
+</tr>
+<tr>
+<td><strong>阴影（<code>SHADOW_COORDS</code> / <code>TRANSFER_SHADOW</code> / <code>SHADOW_ATTENUATION</code>）</strong></td>
+<td>第 35 段（三剑客与命名坑）</td>
+</tr>
+<tr>
+<td><strong>逐顶点/SH 光源（<code>unity_4LightXxx</code> 或 <code>Shade4PointLights</code>）</strong></td>
+<td>第 31、33 段（Not Important 的陷阱）</td>
+</tr>
+<tr>
+<td><strong><code>Fallback</code> 借 ShadowCaster</strong></td>
+<td>第 35 段（Fallback 链、pass #3）</td>
+</tr>
+<tr>
+<td><strong>Phong vs Blinn-Phong</strong></td>
+<td>第 20 段（高光模型）</td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>看一眼这张表就会发现</strong>：<strong>"标准 Shader"里没有一行是新知识。</strong><br>
+<strong>它就是"把前面所有零件焊在一起"。</strong> <strong>所以 9.5 真正的价值不是"学新东西"，而是"确认自己真的学会了"。</strong></p>
+<hr>
+<h2>第 9 章到此结束（同样没有本章小结）</h2>
+<p>📌 <strong>一个需要记录的事实</strong>：<strong>第 9 章到 9.5 就结束了，也没有"9.6 本章小结"。</strong> 翻过 p209（9.5 那半页）之后，下一页直接就是<strong>「第 10 章 高级纹理」</strong>的章首页。</p>
+<p>⚠️ <strong>这已经是本书第二次出现"没有本章小结"了</strong>（<strong>上一次是第 8 章</strong>）。<strong>所以别指望每章都有一份"官方总结"</strong>——<strong>后面我会自己给你做章末回望。</strong></p>
+<h2>第 9 章全景回望</h2>
+<p>🔥 <strong>第 9 章是整本书的"架构章"</strong>。前面 8 章都在教你"怎么算一个颜色"，<strong>这一章第一次告诉你"这些颜色是怎么被组织起来、被引擎调度的"</strong>。我把七段串成一条线：</p>
+<blockquote>
+<p><strong>① 引擎问："你要什么数据？"</strong>（第 31 段：渲染路径是数据协议，<code>LightMode</code> 是凭证）<br>
+<strong>② 引擎说："我给你分三档认真程度"</strong>（第 31 段：逐像素 / 逐顶点（最多 4 盏）/ SH）<br>
+<strong>③ 引擎说："一盏灯一个 Pass，最亮的走 Base"</strong>（第 33 段：Base + Additional，<code>N×M</code>）<br>
+<strong>④ 引擎说："距离衰减别自己算，查表"</strong>（第 34 段：<code>_LightTexture0</code>、距离平方当 UV、<code>UNITY_ATTEN_CHANNEL</code>）<br>
+<strong>⑤ 引擎说："阴影就是'从光源看一遍'，两张深度图比一比"</strong>（第 35 段：<code>ShadowCaster</code> + 屏幕空间阴影图）<br>
+<strong>⑥ 引擎说："衰减和阴影都是乘数，我给你合成一个"</strong>（第 36 段：<code>UNITY_LIGHT_ATTENUATION</code>）<br>
+<strong>⑦ 引擎说："半透明的影子？我不做，你可以用脏招"</strong>（第 36~37 段：dirty trick vs 正确性）</p>
+</blockquote>
+<p>🎯 <strong>如果只能记住一句话，记这句</strong>：</p>
+<blockquote>
+<p><strong>"在 Unity 里，光照不是你算的，是引擎'按你声明的方式'喂给你的。"</strong><br>
+<strong>你写 <code>ForwardBase</code>，它喂一盏平行光；你写 <code>ForwardAdd</code>，它喂一盏点光；你不写 <code>LightMode</code>，它什么都不喂。</strong><br>
+<strong>所以"我的 Shader 不亮"这件事，九成不是公式错，是"没跟引擎说清楚要什么"。</strong></p>
+</blockquote>
+<p>📌 <strong>这一章里我个人觉得最该画横线的三个"坑"</strong>（都是那种"书上写了但很容易滑过去、实际一踩就半天"的）：</p>
+<blockquote>
+<p><strong>① <code>Not Important</code> 不是"让灯暗一点"，是"把灯的贡献换一条渠道送"</strong>——<strong>渠道没接头，灯就消失。</strong>（第 34 段）<br>
+<strong>② <code>SHADOW_COORDS(n)</code> 的 n 是"数出来的"</strong>，不是背出来的——<strong>每加一个插值变量就要 +1。</strong>（第 35~36 段）<br>
+<strong>③ <code>TRANSFER_SHADOW</code> 要求变量名必须叫 <code>vertex</code> / <code>v</code> / <code>pos</code></strong>——<strong>宏是文本替换，它不认识你的命名。</strong>（第 35 段）</p>
+</blockquote>
+<hr>
+<h2>第 10 章要开始了（预告）</h2>
+<blockquote>
+<p>（第 10 章章首）<strong>我们在第 7 章学习了关于基础纹理的内容，这些纹理包括法线纹理、渐变纹理和遮罩纹理等。这些纹理尽管用处不同，但它们都属于低维（一维或二维）纹理。在本章中，我们将学习一些更复杂的纹理。</strong><br>
+<strong>在 10.1 节中，我们会学习如何使用立方体纹理（Cubemap）实现环境映射。</strong><br>
+<strong>然后，我们会在 10.2 节介绍一类特殊的纹理——渲染纹理（Render Texture），我们会发现渲染纹理是多么的强大。</strong><br>
+<strong>最后，10.3 节将介绍程序纹理（Procedure Texture）。</strong></p>
+</blockquote>
+<p>📌 <strong>这三节正好对应三种"不是普通贴图"的贴图</strong>：</p>
+<blockquote>
+<p><strong>Cubemap</strong>：<strong>六张图拼成一个"包围盒"，用来做反射和天空盒</strong>。<br>
+<strong>Render Texture</strong>：<strong>"渲染的结果"本身当贴图用</strong>——<strong>这就是镜子、监控屏、后处理的基础</strong>。<br>
+<strong>程序纹理</strong>：<strong>不存图，用代码/公式"算"出来</strong>——<strong>可以做无限细节、可以随参数变化。</strong></p>
+</blockquote>
+<p>🔥 <strong>而且 10.1 开头那句就直接点破了 Cubemap 的本质</strong>（下一段细讲）：</p>
+<blockquote>
+<p><strong>"立方体纹理一共包含了 6 张图像，这些图像对应了一个立方体的 6 个面"</strong>，<strong>采样时"提供一个三维的纹理坐标，表示世界空间下的一个 3D 方向"</strong>，<strong>这个方向从立方体中心出发，向外延伸和 6 个面之一相交，交点就是采样结果。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>透明度混合的物体，所有内置半透明 Shader 都没有 <code>ShadowCaster</code> Pass</strong>——<strong>既不投影也不接收</strong>，画面上"看起来就像完全透明一样"（<strong>不是影子淡了，是完全没有</strong>）。</li>
+<li>🔥 <strong>Unity 这么做的原因</strong>：<strong>半透明必须 <code>ZWrite Off</code>，而 shadowmap 恰恰依赖深度缓冲</strong>；<strong>要让半透明正确投影，得对每个光源都重新"从后往前排序"，复杂到不值当</strong>。<strong>不是做不到，是不值得。</strong></li>
+<li><strong>对比上一段</strong>：<strong>透明度测试（<code>Transparent/Cutout/VertexLit</code>）有阴影 Pass，能投能接</strong>；<strong>透明度混合（<code>Transparent/VertexLit</code>）一个都没有。</strong></li>
+<li>⚠️ <strong>dirty trick：<code>Fallback "VertexLit"</code> 能"强行出影子"，但它是把半透明物体当"完全不透明"来算深度</strong>——<strong>结果是"实心方块影子"，而且还会接收别人的影子</strong>（可能过浓）。</li>
+<li>⚠️🔥 <strong>"阴影不会穿透立方体"揭示本质限制</strong>：<strong>物理上光穿过玻璃该变弱、地上该有"淡影子"，但 shadowmap 只存"最近表面深度"，是个 0/1 的"挡不挡"，没有"挡了多少"这个维度</strong>——<strong>所以内置能力做不出"半透明阴影"。</strong></li>
+<li>🎯 <strong>三条选型</strong>：<strong>要严格正确 → 自己写 <code>ShadowCaster</code>（成本高）；能接受实心影子 → 用 dirty trick；宁可没影子 → 保持默认</strong>（<strong>往往最安全</strong>）。</li>
+<li>📌 <strong>9.5 只占半页、一行代码没贴</strong>——<strong>代码在资源包 <code>BumpedDiffuse</code> / <code>BumpedSpecular</code></strong>（<strong>Phong vs Blinn-Phong，都含法线纹理 + 多光源 + 衰减 + 阴影</strong>），<strong>后面章节搭场景都用它们。</strong></li>
+<li>🎯 <strong>9.5 的正确读法是"验收清单"</strong>：<strong>它没有新知识，是把前面所有零件焊在一起</strong>；<strong>读不懂就回对应段落补</strong>（我把"每个零件来自哪一段"列成了表）。</li>
+<li>📌 <strong>第 9 章到 9.5 结束，也没有本章小结</strong>（<strong>这是第二次，上一次是第 8 章</strong>）——<strong>别指望每章都有官方总结。</strong></li>
+<li>🔥 <strong>第 9 章是"架构章"</strong>：<strong>前面 8 章教"怎么算一个颜色"，这一章教"这些颜色怎么被组织、被引擎调度"</strong>。</li>
+<li>🎯 <strong>一句话记住第 9 章</strong>：<strong>"光照不是你算的，是引擎按你声明的方式喂给你的"</strong>——<strong>"我的 Shader 不亮"，九成不是公式错，是"没跟引擎说清楚要什么"。</strong></li>
+<li><strong>三个最该画横线的坑</strong>：<strong><code>Not Important</code> 是换渠道不是调暗</strong>、<strong><code>SHADOW_COORDS(n)</code> 的 n 要数</strong>、<strong><code>TRANSFER_SHADOW</code> 要求变量名叫 <code>vertex</code>/<code>v</code>/<code>pos</code></strong>。</li>
+<li><strong>第 10 章预告</strong>：<strong>10.1 Cubemap 环境映射</strong>、<strong>10.2 渲染纹理（把渲染结果当贴图）</strong>、<strong>10.3 程序纹理（用公式算出来）</strong>——<strong>Cubemap 是"六张图拼立方体"，采样用"一个 3D 方向"</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_36.html" rel="noopener noreferrer">上一篇：统一处理衰减和阴影，兼谈透明物体</a>　·　<a href="posts-draft_unity_shader_38.html" rel="noopener noreferrer">下一篇：立方体纹理、天空盒与反射</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_38.html">‹ <!-- -->Unity Shader 入门精要 · 38｜立方体纹理、天空盒与反射</a><a href="posts-draft_unity_shader_36.html">Unity Shader 入门精要 · 36｜统一处理衰减和阴影，兼谈透明物体<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

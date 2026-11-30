@@ -1,0 +1,458 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 59｜用深度和法线做边缘检测 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_59"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 59｜用深度和法线做边缘检测</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 59 段 · 原书第 13 章《使用深度和法线纹理》</p>
+<h2>13.3 收尾：一个"投影类型"的限制</h2>
+<blockquote>
+<p>本节介绍的利用深度纹理重建像素的世界坐标的方法是非常有用的。<strong>但需要注意的是，这里的实现是基于摄像机的投影类型是透视投影的前提下。</strong><br>
+<strong>如果需要在正交投影的情况下重建世界坐标，需要使用不同的公式，但请读者相信，这个过程不会比透视投影的情况更加复杂。</strong> 有兴趣的读者可以尝试自行推导，或参考这篇博客（http://www.derschmale.com/2014/03/19/reconstructing-positions-from-the-depth-buffer-pt-2-perspective-and-orthographic-general-case/）来实现。</p>
+</blockquote>
+<p>📌 <strong>为什么"正交投影要换公式"？一句话</strong>：</p>
+<blockquote>
+<p><strong>透视投影的"射线"是"从摄像机一个点发散出去"的</strong>（<strong>所以可以用"4 个角的射线"插值）。<br>
+<strong>正交投影的"射线"是"互相平行"的</strong>（</strong>没有"发散点"<strong>）→ <strong>所以"摄像机位置 + 深度 × 射线"这个式子</strong>里，"射线"对每个像素都是同一个方向</strong> → <strong>不需要插值，但"scale"的算法不同。</strong><br>
+📌 <strong>提示</strong>：<strong>正交投影下，<code>interpolatedRay</code> 只需要"屏幕 4 个角的 NDC 坐标"</strong>，<strong>不用乘 <code>Near</code></strong>（<strong>因为没有"近大远小"</strong>）。<br>
+🎯 <strong>而且正交投影下深度是</strong>线性<strong>的</strong> → <strong>连 <code>LinearEyeDepth</code> 都不用</strong>（<strong>直接 <code>d * (Far - Near) + Near</code></strong>）。<br>
+<strong>所以作者说"不会更复杂"</strong> —— <strong>确实，正交反而更简单。</strong></p>
+</blockquote>
+<hr>
+<h2>13.4 再谈边缘检测</h2>
+<blockquote>
+<p>在 12.3 节中，我们曾介绍如何使用 Sobel 算子对屏幕图像进行边缘检测，实现描边的效果。<strong>但是，这种直接利用颜色信息进行边缘检测的方法会产生很多我们不希望得到的边缘线</strong>，如图 13.8 所示。<br>
+<strong>可以看出，物体的纹理、阴影等位置也被描上黑边，而这往往不是我们希望看到的。</strong><br>
+<strong>在本节中，我们将学习如何在深度和法线纹理上进行边缘检测，这些图像不会受纹理和光照的影响，而仅仅保存了当前渲染物体的模型信息，通过这样的方式检测出来的边缘更加可靠。</strong></p>
+</blockquote>
+<p>🔥 <strong>图 13.8 和 13.9 的对比，是这一节最好的"说明书"</strong>：</p>
+<blockquote>
+<p><strong>图 13.8 右边（颜色边缘检测）</strong>：<strong>墙上的砖缝、地上的阴影、物体表面的花纹，全被描成了黑线</strong> —— <strong>画面"脏得像铅笔草稿"。</strong><br>
+<strong>图 13.9 右边（深度/法线边缘检测）</strong>：<strong>只有"物体的轮廓"和"几何的转折"</strong>（<strong>球体的外沿、立方体的棱</strong>）—— <strong>干净得像"线稿"。</strong><br>
+📌 <strong>为什么？</strong> 因为<strong>"深度"和"法线"只反映"几何"，不包含"贴图"和"光照"</strong> —— <strong>砖缝是"贴图上的画"，深度/法线里根本没有它。</strong><br>
+🎯 <strong>一句话</strong>：<strong>"颜色边"是"看起来的边"，"深度/法线边"是"几何上的边"。</strong></p>
+<p><strong>与 12.3 节使用 Sobel 算子不同，本节将使用 Roberts 算子来进行边缘检测。</strong> 它使用的卷积核如图 13.10 所示。<br>
+<strong>Roberts 算子的本质就是计算左上角和右下角的差值、乘以右上角和左下角的差值，作为评估边缘的依据。</strong><br>
+<strong>在对角方向的深度或法线值比较，比较它们之间的差值，如果超过某个阈值（可由参数控制），就认为它们之间存在一条边。</strong></p>
+</blockquote>
+<p>📌 <strong>为什么从 Sobel 换成 Roberts？这是"需求决定算法"的典型</strong>：</p>
+<blockquote>
+<p><strong>12.3 要"画黑线"，需要"梯度的</strong>强度<strong>"</strong>（<strong>用来做柔边、抗锯齿</strong>）→ <strong>Sobel 的 9 个点、加权平均，能给出"连续的值"。</strong><br>
+<strong>13.4 只要"判断</strong>有没有<strong>边"</strong>（<strong>0 或 1</strong>）→ <strong>Roberts 的 4 个点、对角差分，够了，还更省</strong>（<strong>5 次采样 vs 9 次</strong>）。<br>
+📌 <strong>而且 Roberts 的"对角"特性和"深度/法线的突变"配合得极好</strong>：<strong>物体边界处，深度会"跳变"，法线也会"跳变"，对角差分一下就能抓到。</strong><br>
+🎯 <strong>所以"用什么算子"不取决于"哪个更高级"，取决于"你要连续值还是二值"。</strong></p>
+</blockquote>
+<h3>脚本：三个新参数</h3>
+<pre><code class="language-csharp">[Range(0.0f, 1.0f)]
+public float edgesOnly = 0.0f;
+
+public Color edgeColor = Color.black;
+
+public Color backgroundColor = Color.white;
+
+public float sampleDistance = 1.0f;
+
+public float sensitivityDepth = 1.0f;
+
+public float sensitivityNormals = 1.0f;
+</code></pre>
+<blockquote>
+<p><strong>sampleDistance 用于控制对深度+法线纹理采样时，使用的采样距离。从视觉上来看，sampleDistance 值越大，描边越宽。</strong><br>
+<strong>sensitivityDepth 和 sensitivityNormals 将会影响当邻域的深度值或法线值相差多少时，会被认为存在一条边界。如果把灵敏度调得很大，那么可能即使是深度或法线上很小的变化也会形成一条边。</strong></p>
+</blockquote>
+<p>📌 <strong>三个新参数，各管一件事，我用"调大了会怎样"来记</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>调大</th>
+<th>调小</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>sampleDistance</code></strong></td>
+<td><strong>采样点离得远 → 描边更</strong>粗**</td>
+<td><strong>采样点贴得近 → 描边更</strong>细</td>
+</tr>
+<tr>
+<td><strong><code>sensitivityDepth</code></strong></td>
+<td><strong>深度差一点就算边 → 描边更</strong>多**（容易脏）</td>
+<td><strong>要深度差很多才算边 → 描边更</strong>少**</td>
+</tr>
+<tr>
+<td><strong><code>sensitivityNormals</code></strong></td>
+<td><strong>同上，但针对"法线"</strong></td>
+<td><strong>同上</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>所以"粗细"和"多少"是两个维度</strong>：<strong><code>sampleDistance</code> 管"线有多宽"，<code>sensitivity*</code> 管"哪些地方有线"。</strong><br>
+🎯 <strong>调参顺序建议</strong>：<strong>先调 <code>sensitivity*</code>（决定"描不描"）→ 再调 <code>sampleDistance</code>（决定"多粗"）。</strong></p>
+<p><strong>由于本例需要获取摄像机的深度+法线纹理，我们在脚本的 OnEnable 函数中设置摄像机的相应状态：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">void OnEnable() {
+    GetComponent&lt;Camera&gt;().depthTextureMode |= DepthTextureMode.DepthNormals;
+}
+</code></pre>
+<blockquote>
+<p>（5）实现 OnRenderImage 函数，把各个参数传递给材质：</p>
+</blockquote>
+<pre><code class="language-csharp">[ImageEffectOpaque]
+void OnRenderImage (RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        material.SetFloat("_EdgeOnly", edgesOnly);
+        material.SetColor("_EdgeColor", edgeColor);
+        material.SetColor("_BackgroundColor", backgroundColor);
+        material.SetFloat("_SampleDistance", sampleDistance);
+        material.SetVector("_Sensitivity", new Vector4(sensitivityNormals, sensitivityDepth, 0.0f, 0.0f));
+
+        Graphics.Blit(src, dest, material);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>需要注意的是，这里我们为 OnRenderImage 函数添加了 [ImageEffectOpaque] 属性。</strong><br>
+<strong>我们曾在 12.1 节中提到过该属性的含义。在默认情况下，OnRenderImage 函数会在所有的不透明和透明的 Pass 执行完毕后被调用，以便对场景中所有游戏对象都产生影响。</strong><br>
+<strong>但有时，我们希望在不透明的 Pass（即渲染队列小于等于 2500 的 Pass，内置的 Background、Geometry 和 AlphaTest 渲染队列均在此范围内）执行完毕后立即调用该函数，而不对透明物体（渲染队列为 Transparent 的 Pass）产生影响。</strong><br>
+<strong>此时，我们可以在 OnRenderImage 函数前添加 ImageEffectOpaque 属性来实现这样的目的。在本例中，我们只希望对不透明物体进行描边，而不希望透明物体也被描边，因此需要添加该属性。</strong></p>
+</blockquote>
+<p>🔥 <strong>第 48 段埋的那个 <code>[ImageEffectOpaque]</code> 的伏笔，到这里</strong>终于<strong>兑现了</strong>：</p>
+<blockquote>
+<p><strong>第 48 段我说</strong>：<strong>"<code>[ImageEffectOpaque]</code> 解决的是美学问题——默认后处理是最后一道工序（透明物体也画完了），所以描边会把'半透明的烟'也描出硬轮廓；加上它之后'只描实体'。"</strong><br>
+<strong>现在原话就是这句</strong>：<strong>"我们只希望对不透明物体进行描边，而不希望透明物体也被描边，因此需要添加该属性。"</strong><br>
+📌 <strong>闭环了。</strong><br>
+🎯 <strong>而且注意那个"2500"又出现了一次</strong>（<strong>第 48 段解释过：<code>Background</code>=1000、<code>Geometry</code>=2000、<code>AlphaTest</code>=2450、<code>Transparent</code>=3000</strong>）—— <strong>"≤2500"就是"不透明 + 裁剪类"。</strong></p>
+</blockquote>
+<p>📌 <strong><code>_Sensitivity</code> 用 <code>Vector4</code> 传两个 float</strong> —— <strong>又一次"用现成类型装数据"</strong>（<strong>同第 42 段 TtoW、第 58 段 frustumCorners</strong>）：</p>
+<blockquote>
+<p><strong><code>SetFloat</code> 只能传一个，而这里有两组灵敏度</strong>（<strong>法线 + 深度</strong>） → <strong><code>SetVector</code> 一次传两个，<code>zw</code> 浪费。</strong><br>
+📌 <strong>为什么不用两次 <code>SetFloat</code>（<code>_SensitivityDepth</code> / <code>_SensitivityNormals</code>）？</strong> —— <strong>那样更清晰，但"多一次材质属性设置"</strong>（<strong>虽然微不足道</strong>）。<br>
+🎯 <strong>这纯粹是"省一个属性名"的写法，不是必须的</strong> —— <strong>你自己写的时候用两个 <code>SetFloat</code> 更好读。</strong></p>
+</blockquote>
+<h3>Shader：5 个 UV + CheckSame</h3>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _EdgeOnly ("Edge Only", Float) = 1.0
+    _EdgeColor ("Edge Color", Color) = (0, 0, 0, 1)
+    _BackgroundColor ("Background Color", Color) = (1, 1, 1, 1)
+    _SampleDistance ("Sample Distance", Float) = 1.0
+    _Sensitivity ("Sensitivity", Vector) = (1, 1, 1, 1)
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>_Sensitivity 的 xy 分量分别对应了法线和深度的检测灵敏度，zw 分量则没有实际用途。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">sampler2D _MainTex;
+half4 _MainTex_TexelSize;
+fixed _EdgeOnly;
+fixed4 _EdgeColor;
+fixed4 _BackgroundColor;
+float _SampleDistance;
+half4 _Sensitivity;
+sampler2D _CameraDepthNormalsTexture;
+</code></pre>
+<blockquote>
+<p><strong>在上面的代码中，我们声明了需要获取的深度+法线纹理 _CameraDepthNormalsTexture。</strong><br>
+<strong>由于我们需要对邻域像素进行纹理采样，所以还声明了存储纹素大小的变量 _MainTex_TexelSize。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    half2 uv[5]: TEXCOORD0;
+};
+
+v2f vert(appdata_img v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    half2 uv = v.texcoord;
+    o.uv[0] = uv;
+
+    #if UNITY_UV_STARTS_AT_TOP
+    if (_MainTex_TexelSize.y &lt; 0)
+        uv.y = 1 - uv.y;
+    #endif
+
+    o.uv[1] = uv + _MainTex_TexelSize.xy * half2(1,1) * _SampleDistance;
+    o.uv[2] = uv + _MainTex_TexelSize.xy * half2(-1,-1) * _SampleDistance;
+    o.uv[3] = uv + _MainTex_TexelSize.xy * half2(-1,1) * _SampleDistance;
+    o.uv[4] = uv + _MainTex_TexelSize.xy * half2(1,-1) * _SampleDistance;
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p><strong>我们在 v2f 结构中定义了一个维数为 5 的纹理坐标数组。</strong><br>
+<strong>这个数组的第一个坐标存储了屏幕颜色图像的采样纹理。</strong><br>
+<strong>我们对深度纹理的采样坐标进行了平台差异化处理，在必要情况下对它的竖直方向进行了翻转。</strong><br>
+<strong>数组中剩余的 4 个坐标则存储了使用 Roberts 算子时需要采样的纹理坐标，我们还使用了 _SampleDistance 来控制采样距离。</strong><br>
+<strong>通过把计算采样纹理坐标的代码从片元着色器中转移到顶点着色器中，可以减少运算，提高性能。由于从顶点着色器到片元着色器的插值是线性的，因此这样的转移并不会影响纹理坐标的计算结果。</strong></p>
+</blockquote>
+<p>📌 <strong>这 5 个 UV 的排列，是"为 Roberts 的对角"特制的，我画个图</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>下标</th>
+<th>偏移</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>uv[0]</code></strong></td>
+<td><strong>中心</strong></td>
+<td><strong>采样屏幕原图</strong>（<strong>不参与比较</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>uv[1]</code></strong></td>
+<td><strong>(+1, +1) 右下</strong></td>
+<td><strong>第一组对角的"一头"</strong></td>
+</tr>
+<tr>
+<td><strong><code>uv[2]</code></strong></td>
+<td><strong>(−1, −1) 左上</strong></td>
+<td><strong>第一组对角的"另一头"</strong></td>
+</tr>
+<tr>
+<td><strong><code>uv[3]</code></strong></td>
+<td><strong>(−1, +1) 右上</strong></td>
+<td><strong>第二组对角的"一头"</strong></td>
+</tr>
+<tr>
+<td><strong><code>uv[4]</code></strong></td>
+<td><strong>(+1, −1) 左下</strong></td>
+<td><strong>第二组对角的"另一头"</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>所以 <code>CheckSame(sample1, sample2)</code> 是"右下 vs 左上"，<code>CheckSame(sample3, sample4)</code> 是"右上 vs 左下"</strong> —— <strong>正好是 Roberts 的两组对角。</strong><br>
+🎯 <strong>注意"平台翻转只翻 <code>uv</code> 这个局部变量，而 <code>o.uv[0]</code> 在翻转</strong>之前<strong>就赋值了"</strong> —— <strong>所以"中心点"不受翻转影响</strong>（<strong>它本来就对称</strong>），<strong>只有 4 个偏移点会跟着翻。</strong><br>
+⚠️ <strong>这个顺序很微妙</strong>：<strong>如果先翻转再赋值 <code>uv[0]</code></strong>，<strong>其实也一样</strong>（<strong>因为 (0,0) 翻转后……不，<code>uv.y=1-uv.y</code> 会变</strong>）—— <strong>但"采样原图"用 <code>uv[0]</code>，它应该用"屏幕原始 UV"</strong>。<strong>所以作者把它放在翻转</strong>之前<strong>，是对的。</strong> <strong>（这也是个"肉眼看不出来"的细节。）</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 fragRobertsCrossDepthAndNormal(v2f i) : SV_Target {
+    half4 sample1 = tex2D(_CameraDepthNormalsTexture, i.uv[1]);
+    half4 sample2 = tex2D(_CameraDepthNormalsTexture, i.uv[2]);
+    half4 sample3 = tex2D(_CameraDepthNormalsTexture, i.uv[3]);
+    half4 sample4 = tex2D(_CameraDepthNormalsTexture, i.uv[4]);
+
+    half edge = 1.0;
+
+    edge *= CheckSame(sample1, sample2);
+    edge *= CheckSame(sample3, sample4);
+
+    fixed4 withEdgeColor = lerp(_EdgeColor, tex2D(_MainTex, i.uv[0]), edge);
+    fixed4 onlyEdgeColor = lerp(_EdgeColor, _BackgroundColor, edge);
+
+    return lerp(withEdgeColor, onlyEdgeColor, _EdgeOnly);
+}
+</code></pre>
+<blockquote>
+<p><strong>我们首先使用 4 个纹理坐标对深度+法线纹理进行采样，再调用 CheckSame 函数来分别计算对角线上两个纹理值的差值。</strong><br>
+<strong>CheckSame 函数的返回值要么是 0，要么是 1，返回 0 时表明这两点之间存在一条边界，反之则返回 1。</strong> 它的定义如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">half CheckSame(half4 center, half4 sample) {
+    half2 centerNormal = center.xy;
+    float centerDepth = DecodeFloatRG(center.zw);
+    half2 sampleNormal = sample.xy;
+    float sampleDepth = DecodeFloatRG(sample.zw);
+
+    // difference in normals
+    // do not bother decoding normals - there's no need here
+    half2 diffNormal = abs(centerNormal - sampleNormal) * _Sensitivity.x;
+    int isSameNormal = (diffNormal.x + diffNormal.y) &lt; 0.1;
+    // difference in depth
+    float diffDepth = abs(centerDepth - sampleDepth) * _Sensitivity.y;
+    // scale the required threshold by the distance
+    int isSameDepth = diffDepth &lt; 0.1 * centerDepth;
+
+    // return:
+    // 1 - if normals and depth are similar enough
+    // 0 - otherwise
+    return isSameNormal * isSameDepth ? 1.0 : 0.0;
+}
+</code></pre>
+<blockquote>
+<p><strong>CheckSame 首先对输入参数进行处理，得到两个采样点的法线和深度值。</strong><br>
+<strong>值得注意的是，这里我们并没有解码得到真正的法线值，而是直接使用了 xy 分量。这是因为我们只需要比较两个采样值之间的差异度，而并不需要知道它们真正的法线值。</strong><br>
+<strong>然后，我们把两个采样点的对应值相减并取绝对值，再乘以灵敏度参数，把差异值的每个分量相加再和一个阈值比较，如果它们的和小于阈值，则返回 1，说明差异不明显，不存在一条边界；否则返回 0。</strong><br>
+<strong>最后，我们把法线和深度的检查结果相乘，作为组合后的返回值。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong><code>CheckSame</code> 这二十行里，藏着四个"妙处"，我逐个讲</strong>：</p>
+<p><strong>① 为什么"不解码法线"？</strong></p>
+<blockquote>
+<p><strong>因为"编码"是</strong>保序<strong>的</strong>（<strong>大致上</strong>）：<strong>两个法线越"不一样"，它们的编码值也越"不一样"。</strong><br>
+📌 <strong>所以"比较差异大小"这件事，在"编码空间"里做，和在"解码空间"里做，</strong>结论一致<strong>（</strong>只是阈值要重新标定<strong>，</strong>而作者用 <code>0.1</code> 这个"经验阈值"盖过去了<strong>）。<br>
+<strong>省掉 <code>DecodeViewNormalStereo</code>（</strong>里面有 <code>*2-1</code> 和 <code>normalize</code></strong>），就是省了"每个像素两次运算"。**<br>
+🎯 <strong>这是"只比较、不重建"的典型优化</strong> —— <strong>和"只比大小、不取值"是一类思路。</strong></p>
+</blockquote>
+<p><strong>② <code>edge *= CheckSame(...)</code> 两次，为什么用乘不用加？</strong></p>
+<blockquote>
+<p><strong>两次 <code>CheckSame</code> 都返回 <code>1</code>（都相同）→ <code>1*1 = 1</code>（无边）</strong> ✅<br>
+<strong>只要有一组"不同"（返回 0）→ <code>1*0 = 0</code>（有边）</strong> ✅<br>
+📌 <strong>所以 <code>*</code> 在这里是"逻辑 AND"</strong> —— <strong>"两组对角都相同，才算没有边"。</strong><br>
+🎯 <strong>而 <code>+</code> 是"逻辑 OR"</strong>（<strong>只要有一个不同就算边</strong>）—— <strong>这里用的是 AND，因为"任意方向的边都该被描出来"。</strong><br>
+<strong>在 GPU 上"用乘法代替 AND、用 <code>saturate(a+b)</code> 代替 OR"是标准技巧</strong>（<strong>因为逻辑运算在 SIMD 里性能不稳定</strong>）。</p>
+</blockquote>
+<p><strong>③ ⚠️🔥 <code>diffDepth &lt; 0.1 * centerDepth</code> 里那个"乘以 centerDepth"是本节最巧的一行</strong></p>
+<blockquote>
+<p><strong>为什么不写"固定的 0.1"？</strong> 因为<strong>深度是</strong>非线性<strong>的</strong>：<br>
+<strong>近处</strong>：<strong>1 米的差异 → 巨大的 <code>d</code> 差</strong><br>
+<strong>远处</strong>：<strong>1 米的差异 → 微小的 <code>d</code> 差</strong><br>
+📌 <strong>如果阈值固定</strong> → <strong>远处"什么都算边"（阈值太松）、近处"什么都漏"（阈值太紧）</strong> → <strong>描边"近处断断续续、远处一团黑"。</strong><br>
+<strong>乘以 <code>centerDepth</code>（当前点的深度）</strong> → <strong>阈值"按距离缩放"</strong> → <strong>"远处的阈值大（要求差异大才算边）、近处的阈值小（小差异也算）"</strong> → <strong>视觉上"描边宽度一致"。</strong><br>
+🎯 <strong>这是"逆非线性"的近似补偿</strong> —— <strong>而且它只用"一次乘法"，比"先 <code>LinearEyeDepth</code> 再比较"便宜得多</strong>（<strong>又一次"用便宜运算替代贵运算"</strong>）。<br>
+⚠️ <strong>为什么"法线"那边不需要这个缩放？</strong> 因为<strong>法线是"方向"，和距离无关</strong> —— <strong>"近处的球"和"远处的球"，法线的变化率是一样的</strong>（<strong>只取决于曲率</strong>）。<br>
+<strong>所以只有"深度"这一项需要按距离补偿</strong> —— <strong>这个不对称，正是"深度非线性、法线线性"的直接后果。</strong></p>
+</blockquote>
+<p><strong>④ <code>0.1</code> 这个魔法数</strong></p>
+<blockquote>
+<p><strong>它是"基础阈值"</strong>（<strong>法线的 xy 差之和 &lt; 0.1、深度的相对差 &lt; 0.1</strong>），<strong>在所有灵敏度都为 1 时"看起来刚好"。</strong><br>
+📌 <strong>它没有物理含义</strong> —— <strong>纯粹是"调出来的经验值"。</strong><br>
+🎯 <strong>这也解释了为什么要有 <code>_Sensitivity</code></strong> —— <strong>因为你可能想要"更敏感的边"（</strong>乘 2<strong>）或"更保守的边"（</strong>乘 0.5<strong>），</strong>而不想改代码。**<br>
+<strong><code>0.1</code> 是"基准"，<code>_Sensitivity</code> 是"倍数"，两者相乘才是"最终阈值"。</strong></p>
+<p><strong>当通过 CheckSame 函数得到边缘信息后，片元着色器就利用该值进行颜色混合，这和 12.3 节中的步骤一致。</strong></p>
+</blockquote>
+<p>📌 <strong>"和 12.3 节中的步骤一致"——这三行确实和第 51 段一模一样</strong>：</p>
+<blockquote>
+<p><strong><code>lerp(_EdgeColor, 原图, edge)</code></strong> → <strong>"原图上画黑线"</strong><br>
+<strong><code>lerp(_EdgeColor, _BackgroundColor, edge)</code></strong> → <strong>"白底黑线"</strong><br>
+<strong><code>lerp(上面两个, _EdgeOnly)</code></strong> → <strong>"切换两种模式"</strong><br>
+📌 <strong>所以"13.4 换掉的只是'怎么算 edge'，'怎么用 edge'完全没变"</strong> —— <strong>这也说明 12.3 那套"三层 lerp"的设计是通用的、可复用的。</strong><br>
+🎯 <strong>"输入变了、输出契约不变"</strong> —— <strong>这是好的接口设计</strong>（<strong>换成深度/法线，还是同一个 <code>edge</code> 语义</strong>）。</p>
+</blockquote>
+<h3>那个"只给特定物体描边"的技巧</h3>
+<blockquote>
+<p><strong>本节实现的描边效果是基于整个屏幕空间进行的，也就是说，场景内的所有物体都会被添加描边效果。</strong><br>
+<strong>但有时，我们希望只对特定的物体进行描边，例如当玩家选中场景中的某个物体后，我们想要在该物体周围添加一层描边效果。</strong><br>
+<strong>这时，我们可以使用 Unity 提供的 <code>Graphics.DrawMesh</code> 或 <code>Graphics.DrawMeshNow</code> 函数把需要描边的物体再次渲染一遍（在所有不透明物体渲染完毕之后），然后再使用本节提到的边缘检测算法计算深度或法线纹理中每个像素的梯度值，判断它们是否小于某个阈值，如果是，就在 Shader 中使用 <code>clip()</code> 函数将该像素剔除掉，从而显示出原来的物体颜色。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>这个"再画一遍 + clip 剔除"的技巧非常实用，我把它讲成"业界常用做法"</strong>：</p>
+<blockquote>
+<p><strong>目标</strong>：<strong>"只给选中的那个单位加描边"</strong>（<strong>RTS 选兵、解谜游戏高亮可交互物体</strong>）。<br>
+<strong>做法</strong>：<br>
+<strong>① 正常渲染整个场景</strong>（<strong>不描边</strong>）<br>
+<strong>② 选中物体"再画一遍"</strong>（<strong>用 <code>Graphics.DrawMesh</code>，在不透明物体之后</strong>）<br>
+<strong>③ 这一遍用"边缘检测"算每个像素的梯度</strong> → <strong>"梯度小（不是边）"就 <code>clip()</code> 掉</strong><br>
+<strong>④ 结果</strong>：<strong>只有"这个物体的轮廓"被画了出来</strong>（<strong>别的地方全被剔除</strong>）<br>
+📌 <strong>为什么能"只描它"？</strong> 因为<strong>第二遍渲染时，深度/法线纹理里"只有它"</strong>（<strong>或者说"它的深度/法线和背景的差异"被单独检测</strong>）→ <strong>梯度只在"它和背景的交界"处大</strong> → <strong>只有它的轮廓被保留。</strong><br>
+🎯 <strong>这比"整个屏幕描边"好得多</strong> —— <strong>因为"整个屏幕描边"会把所有物体都描上（包括你不想描的）</strong>。<br>
+<strong>而且它"不影响原渲染"</strong>（<strong>只是多画一遍</strong>）—— <strong>这就是"多层渲染（multi-pass）"的经典用法。</strong><br>
+⚠️ <strong>代价</strong>：<strong>多一次 DrawCall + 一次全屏后处理</strong>（<strong>但只针对一个物体，通常可接受</strong>）。</p>
+</blockquote>
+<hr>
+<h2>13.5 扩展阅读</h2>
+<blockquote>
+<p>在本章中，我们介绍了如何使用深度和法线纹理实现诸如全局雾效、边缘检测等效果。<br>
+<strong>尽管我们只使用了深度和法线纹理，但实际上我们可以在 Unity 中创建任何需要的缓存纹理。</strong><br>
+<strong>这可以通过使用 Unity 的着色器替换（Shader Replacement）功能（即调用 <code>Camera.RenderWithShader(shader, replacementTag)</code> 函数）把整个场景再次渲染一遍来得到，而在很多时候，这实际也是 Unity 创建深度和法线纹理时使用的方法。</strong></p>
+<p><strong>深度和法线纹理在屏幕特效的实现中往往扮演了重要的角色。许多特殊的屏幕效果都需要依靠这两种纹理的帮助。</strong><br>
+<strong>Unity 曾在 2011 年的 SIGGRAPH（计算图形学的顶级会议）上做了一个关于使用深度纹理实现各种特效的演讲。</strong><br>
+<strong>在这个演讲中，Unity 的工作人员解释了如何利用深度纹理来实现特定物体的描边、角色护盾、相交线的高光模拟等效果。</strong><br>
+<strong>在 Unity 的 Image Effect 包中，读者也可以找到一些传统的使用深度纹理实现屏幕特效的例子，例如屏幕空间的环境遮挡（Screen Space Ambient Occlusion，SSAO）等效果。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>Camera.RenderWithShader(shader, replacementTag)</code> 这个 API，是"自定义缓存"的总开关，值得单独说</strong>：</p>
+<blockquote>
+<p><strong>它的作用是</strong>：<strong>"用一个</strong>指定的 Shader<strong>，把整个场景重新渲染一遍"</strong> —— <strong>而 <code>replacementTag</code> 决定"哪些物体参与"</strong>（<strong>比如 <code>"RenderType"</code> + <code>"Opaque"</code>，就是"所有不透明物体"</strong>）。<br>
+📌 <strong>Unity 自己创建深度/法线纹理，用的就是它</strong>（<strong>第 56 段说"Unity 用一个单独的 Pass 把整个场景再次渲染一遍"，这个"单独的 Pass"就是通过它调的</strong>）。<br>
+🎯 <strong>而它的价值在于"你可以自定义缓存"</strong>：<br>
+<strong>想存"世界坐标"？</strong> → <strong>写个 Shader 输出 <code>worldPos</code></strong> → <strong><code>RenderWithShader</code> 一遍</strong> → <strong>得到一张"世界坐标图"</strong>。<br>
+<strong>想存"粗糙度 / 金属度 / 自定义遮罩"？</strong> → <strong>同理。</strong><br>
+<strong>想存"物体的 ID"？</strong> → <strong>输出 <code>objectId</code></strong> → <strong>做"选中高亮/描边"就方便了。</strong><br>
+📌 <strong>这就是"延迟渲染（G-buffer）"的手动版</strong> —— <strong>你把"想要的信息"存进纹理，后面随便用。</strong><br>
+🎯 <strong>一句话</strong>：<strong>"深度/法线只是'最常见的两种缓存'，而你真正拥有的能力是'</strong>任意缓存<strong>'。"</strong></p>
+</blockquote>
+<p>📌 <strong>SIGGRAPH 2011 那个演讲提到的三个效果，值得记一下（都是"深度纹理的经典应用"）</strong>：</p>
+<blockquote>
+<p><strong>特定物体描边</strong> → <strong>就是上一段那个"再画一遍 + clip"。</strong><br>
+<strong>角色护盾</strong> → <strong>用"深度差"算"菲涅耳式的边缘光"</strong>（<strong>"靠近摄像机的地方弱、边缘强"</strong>），<strong>做出"能量罩"的感觉</strong>。<br>
+<strong>相交线高光</strong> → <strong>"两个物体的深度相同"的地方 = 它们的交线</strong> → <strong>在交线处画高光</strong>（<strong>做"水漫过地面""光剑插进墙里"的效果</strong>）。<br>
+📌 <strong>这三个"看起来很高深"的效果，底层都只是"读深度、比大小"。</strong><br>
+🎯 <strong>而 SSAO（屏幕空间环境光遮蔽）</strong> 是"深度 + 法线"的最重量级应用 —— <strong>用"周围多少点比它更靠近摄像机"来估算"这个点被遮挡了多少"</strong> → <strong>给缝隙和角落加暗</strong> → <strong>大幅提升"体积感"。</strong></p>
+</blockquote>
+<hr>
+<h2>第 13 章到此结束（第六次没有本章小结）</h2>
+<p>📌 <strong>记录事实</strong>：<strong>第 13 章到 13.5"扩展阅读"就结束了，同样</strong>没有<strong>"本章小结"。</strong> 翻过 p287 之后，下一页直接是<strong>「第 14 章 非真实感渲染」</strong>的章首页。</p>
+<p>⚠️ <strong>这已经是连续第六次了</strong>（<strong>第 8、9、10、11、12、13 章</strong>）。<strong>这个规律已经"铁"到可以当结论了</strong>：<strong>从中级篇开始，作者就彻底不写章末总结了。</strong></p>
+<h2>第 13 章全景回望：一个资源，四种用法</h2>
+<p>🔥🔥 <strong>这一章看起来讲了四节（获取、运动模糊、雾效、边缘检测），但它其实只有</strong>一个东西<strong>：深度纹理（和它的搭子法线纹理）。</strong></p>
+<blockquote>
+<p><strong>而"四节"就是"从这一个资源出发，能算出的四种东西"：</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>小节</th>
+<th>算出了什么</th>
+<th>关键手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>13.1 获取</strong></td>
+<td><strong>一张"每个像素有多远"的图</strong></td>
+<td><strong><code>depthTextureMode</code> + <code>_CameraDepthTexture</code> + 线性化</strong></td>
+</tr>
+<tr>
+<td><strong>13.2 运动模糊</strong></td>
+<td><strong>"每个像素这一帧跑了多远"</strong></td>
+<td><strong>深度 → 世界坐标 → 两帧投影差 → 速度</strong></td>
+</tr>
+<tr>
+<td><strong>13.3 全局雾效</strong></td>
+<td><strong>"每个像素在世界里的高度"</strong></td>
+<td><strong>视锥射线插值 + 深度 × 射线 + 摄像机位置</strong></td>
+</tr>
+<tr>
+<td><strong>13.4 边缘检测</strong></td>
+<td><strong>"哪里是几何边界"</strong></td>
+<td><strong>Roberts 对角差分（深度 + 法线）</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>看出主线了吗？</strong> <strong>13.2 和 13.3 其实都在做"从深度重建世界坐标"这件事</strong>，<strong>只是 13.3 用了更快的办法。</strong></p>
+<blockquote>
+<p><strong>而 13.4 是在"比较深度/法线的差异"。</strong><br>
+📌 <strong>所以如果你只能记住一句话</strong>：<br>
+<strong>"深度纹理 = 一张'距离图' → 有了它，你就能知道'每个像素在世界里的位置'（13.2/13.3），也能知道'哪里有几何边界'（13.4）。"</strong></p>
+</blockquote>
+<p>📌 <strong>这一章我个人觉得最该画横线的五个"坑/技巧"</strong>：</p>
+<blockquote>
+<p><strong>① <code>_CameraDepthTexture</code> 要线性化，<code>_CameraDepthNormalsTexture</code> 不要</strong>（<strong>"两套约定"，四次出现</strong>）。<br>
+<strong>② <code>LinearEyeDepth</code>（米）vs <code>Linear01Depth</code>（比例）的选型</strong> —— <strong>要"米"就用 Eye，量纲错了画面对不上</strong>（<strong>13.3 那个 <code>scale</code> 就是按米算的</strong>）。<br>
+<strong>③ "顶点算 + 插值"永远比"片元算"便宜</strong> —— <strong>13.3 那 4 条射线，把 6400 万次矩阵乘法变成 4 次</strong>。<br>
+<strong>④ <code>index = 3 - index</code> / <code>RealType</code> / 平台翻转</strong> —— <strong>"平台差异"永远是"不报错、只是效果怪"</strong>，<strong>最难查</strong>。<br>
+<strong>⑤ 深度是"非线性"的</strong>，<strong>所以"阈值要按距离缩放"</strong>（<strong>13.4 那个 <code>0.1 * centerDepth</code></strong>）。</p>
+</blockquote>
+<hr>
+<h2>第 14 章要开始了（预告）</h2>
+<p>📌 <strong>第 14 章「非真实感渲染（NPR, Non-Photorealistic Rendering）」</strong> —— <strong>如果说前 13 章都在"努力像真的"，那这一章就是"故意不像真的"。</strong></p>
+<blockquote>
+<p><strong>它要讲的是</strong>：<br>
+<strong>卡通渲染（Cel Shading）</strong> —— <strong>把渐变的光照"切成几档"，得到"动画片"的硬边阴影</strong>（<strong>这是"风格化"的招牌</strong>）。<br>
+<strong>素描风格渲染</strong> —— <strong>用"噪声 + 边缘 + 排线"模拟铅笔手绘</strong>。<br>
+<strong>描边</strong> —— <strong>第 12 章的"颜色描边"、第 13 章的"深度/法线描边"都会用上</strong>。<br>
+📌 <strong>而它的"技术底座"，恰恰是前面所有章节</strong>：<strong>光照（第 9 章）、纹理（第 7/10 章）、后处理（第 12 章）、深度/法线（第 13 章）。</strong><br>
+🎯 <strong>所以"第 14 章"不是"新东西"，是"用旧东西做新风格"</strong> —— <strong>这也是为什么它被放在"高级篇"的后半段。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong>正交投影重建世界坐标要换公式</strong>，<strong>但"不会更复杂"</strong>：<strong>因为正交的射线是平行的（不用插值），而且深度是线性的（连 <code>LinearEyeDepth</code> 都不用）。</strong></li>
+<li>🔥 <strong>13.4 的动机</strong>：<strong>12.3 的"颜色边缘检测"会把纹理、阴影、花纹都描成黑边（图 13.8 脏得像草稿）</strong>；<strong>深度/法线只反映几何</strong> → <strong>只描"轮廓和转折"（图 13.9 干净得像线稿）</strong>。<strong>"颜色边"是"看起来的边"，"深度/法线边"是"几何上的边"。</strong></li>
+<li>📌 <strong>为什么从 Sobel 换 Roberts</strong>：<strong>12.3 要"梯度</strong>强度<strong>"（做柔边）→ Sobel 9 点；13.4 只要"</strong>有没有<strong>边"（二值）→ Roberts 4 点，更省</strong>；<strong>而且"对角差分"和"深度/法线突变"配合极好。</strong></li>
+<li><strong>三个新参数的分工</strong>：<strong><code>sampleDistance</code> 管"线有多宽"</strong>、<strong><code>sensitivityDepth</code>/<code>sensitivityNormals</code> 管"哪些地方有线"</strong>；<strong>调参顺序：先灵敏度、再宽度。</strong></li>
+<li>🔥 <strong><code>[ImageEffectOpaque]</code> 第 48 段的伏笔在这里兑现</strong>：<strong>"只对不透明物体描边，透明物体不被描边"</strong>；<strong>那个"2500"就是"不透明 + 裁剪类"的分界。</strong></li>
+<li>📌 <strong>5 个 UV 是"为 Roberts 的对角特制"</strong>：<strong><code>[0]</code> 中心（采原图）、<code>[1]</code>(1,1)/<code>[2]</code>(-1,-1) 一组对角、<code>[3]</code>(-1,1)/<code>[4]</code>(1,-1) 另一组</strong>；⚠️<strong>平台翻转只翻局部 <code>uv</code>，<code>o.uv[0]</code> 在翻转</strong>之前<strong>赋值（采原图要用屏幕原始 UV）。</strong></li>
+<li>🔥 <strong><code>CheckSame</code> 的四个妙处</strong>：<strong>① 不解码法线（编码保序，"只比较不重建"）</strong>；<strong>② <code>edge *= ...</code> 两次 = 逻辑 AND（两组对角都相同才算无边）</strong>；<strong>③ ⚠️ <code>diffDepth &lt; 0.1 * centerDepth</code> 按距离缩放阈值（见下）</strong>；<strong>④ <code>0.1</code> 是"经验基准"，<code>_Sensitivity</code> 是倍数。</strong></li>
+<li>⚠️🔥 <strong><code>0.1 * centerDepth</code> 是本节最巧的一行</strong>：<strong>深度是</strong>非线性<strong>的（近处 1 米差很多、远处 1 米差很少）</strong> → <strong>固定阈值会"近处漏、远处脏"</strong> → <strong>乘 <code>centerDepth</code> 让阈值"按距离缩放"，视觉上描边宽度才一致</strong>；<strong>这是"逆非线性"的近似补偿，而且只用一次乘法</strong>（<strong>又省了一次 <code>LinearEyeDepth</code></strong>）。</li>
+<li>⚠️ <strong>为什么"法线"那边不需要缩放</strong>：<strong>法线是"方向"，和距离无关</strong>（<strong>近处的球和远处的球，法线变化率一样，只取决于曲率</strong>）—— <strong>这个"不对称"正是"深度非线性、法线线性"的直接后果。</strong></li>
+<li><strong>"和 12.3 步骤一致"这三行 <code>lerp</code></strong>：<strong>13.4 换掉的只是"怎么算 edge"，"怎么用 edge"完全没变</strong> —— <strong>"输入变了、输出契约不变"，是好的接口设计。</strong></li>
+<li>🔥🔥 <strong>"只给特定物体描边"的技巧</strong>（<strong>RTS 选兵、解谜高亮</strong>）：<strong>正常渲染 → <code>Graphics.DrawMesh</code> 把选中物体再画一遍 → 用边缘检测算梯度、<code>clip()</code> 掉"梯度小"的像素 → 只剩它的轮廓</strong>；<strong>不影响原渲染，只多一次 DrawCall</strong> —— <strong>多层渲染的经典用法。</strong></li>
+<li>🔥 <strong><code>Camera.RenderWithShader(shader, replacementTag)</code> 是"自定义缓存"的总开关</strong>：<strong>Unity 自己创建深度/法线纹理用的就是它</strong>；<strong>你可以用它存"世界坐标/粗糙度/物体 ID"等任意信息</strong> —— <strong>这就是"延迟渲染 G-buffer 的手动版"。</strong> <strong>"深度/法线只是最常见的两种缓存，而你真正拥有的能力是</strong>任意缓存<strong>。"</strong></li>
+<li>📌 <strong>SIGGRAPH 2011 那三个效果（特定物体描边、角色护盾、相交线高光）底层都只是"读深度、比大小"</strong>；<strong>而 SSAO 是"深度 + 法线"的最重量级应用</strong>（<strong>用"周围多少点比它更近"估算遮挡，给缝隙加暗，大幅提升体积感</strong>）。</li>
+<li>📌 <strong>第 13 章第六次没有本章小结</strong>（<strong>第 8~13 章连续</strong>）——<strong>这个规律已经铁到可以当结论。</strong></li>
+<li>🎯🔥 <strong>第 13 章的全景：一个资源，四种用法</strong> —— <strong>13.1 获取"距离图"</strong>、<strong>13.2 算"速度"</strong>、<strong>13.3 算"世界高度"</strong>、<strong>13.4 算"几何边界"</strong>；<strong>而 13.2 和 13.3 其实都在做"从深度重建世界坐标"，只是 13.3 更快。</strong></li>
+<li>🎯 <strong>一句话记住第 13 章</strong>：<strong>"深度纹理 = 一张距离图 → 有了它，你就能知道'每个像素在世界里的位置'（13.2/13.3），也能知道'哪里有几何边界'（13.4）。"</strong></li>
+<li><strong>第 13 章五个最该画横线的</strong>：<strong>两套约定（要不要线性化）</strong>、<strong>Eye vs 01 的选型</strong>、<strong>"顶点算 + 插值"比"片元算"便宜</strong>、<strong>平台差异永远"不报错只是效果怪"</strong>、<strong>深度非线性所以阈值要按距离缩放</strong>。</li>
+<li><strong>第 14 章预告</strong>：<strong>非真实感渲染（NPR）</strong> —— <strong>前 13 章都在"努力像真的"，这一章"故意不像真的"</strong>（<strong>卡通渲染的硬边阴影、素描风格的排线</strong>）；<strong>而它的技术底座恰恰是前面所有章节（光照/纹理/后处理/深度法线）</strong> —— <strong>"不是新东西，是用旧东西做新风格"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_58.html" rel="noopener noreferrer">上一篇：用视锥射线重建世界坐标和全局雾效</a>　·　<a href="posts-draft_unity_shader_60.html" rel="noopener noreferrer">下一篇：卡通渲染：描边方法与背面外扩</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_60.html">‹ <!-- -->Unity Shader 入门精要 · 60｜卡通渲染：描边方法与背面外扩</a><a href="posts-draft_unity_shader_58.html">Unity Shader 入门精要 · 58｜用视锥射线重建世界坐标和全局雾效<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

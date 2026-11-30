@@ -1,0 +1,261 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 51｜实现 Sobel 边缘检测着色器 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_51"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 51｜实现 Sobel 边缘检测着色器</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 51 段 · 原书第 12 章《屏幕后处理效果》</p>
+<h2>12.3.3（续）脚本参数</h2>
+<blockquote>
+<p>（3）在脚本中提供用于调整边缘线强度、描边颜色以及背景颜色的参数：</p>
+</blockquote>
+<pre><code class="language-csharp">[Range(0.0f, 1.0f)]
+public float edgesOnly = 0.0f;
+
+public Color edgeColor = Color.black;
+
+public Color backgroundColor = Color.white;
+</code></pre>
+<blockquote>
+<p><strong>当 edgesOnly 值为 0 时，边缘将会叠加在原渲染图像上；当 edgesOnly 值为 1 时，则会只显示边缘，不显示原渲染图像。</strong><br>
+<strong>其中，背景颜色由 backgroundColor 指定，边缘颜色由 edgeColor 指定。</strong></p>
+</blockquote>
+<p>📌 <strong><code>edgesOnly</code> 这个参数设计得很聪明，因为它给了你"两种观看方式"</strong>：</p>
+<blockquote>
+<p><strong><code>edgesOnly = 0</code>（叠加模式）</strong> → <strong>"在真实画面上画黑线"</strong> —— <strong>这是"描边效果"实际使用时该有的样子。</strong><br>
+<strong><code>edgesOnly = 1</code>（纯边缘模式）</strong> → <strong>"白底黑线，只看边缘"</strong> —— <strong>这是"调试/观察"时该有的样子</strong>（<strong>你能一眼看出"它到底检出了哪些边"）。</strong><br>
+🎯 <strong>所以这个参数同时是"效果开关"和"调试开关"</strong> —— <strong>写图像处理的人几乎都会留这么一个"只看中间结果"的开关</strong>，<strong>因为"不知道中间结果对不对"是这类工作的最大障碍。</strong></p>
+<p>（4）最后，我们定义 OnRenderImage 函数来进行真正的特效处理：</p>
+</blockquote>
+<pre><code class="language-csharp">void OnRenderImage (RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        material.SetFloat("_EdgeOnly", edgesOnly);
+        material.SetColor("_EdgeColor", edgeColor);
+        material.SetColor("_BackgroundColor", backgroundColor);
+
+        Graphics.Blit(src, dest, material);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>每当 OnRenderImage 函数被调用时，它会检查材质是否可用。如果可用，就把参数传递给材质，再调用 Graphics.Blit 进行处理；否则，直接把原图像显示到屏幕上，不做任何处理。</strong></p>
+</blockquote>
+<p>📌 <strong><code>SetFloat</code> / <code>SetColor</code> 三连，和 12.2 的节奏一模一样</strong> —— <strong>后处理脚本的"套路"又一次被印证</strong>：<strong>"取参数 → 塞进材质 → Blit"</strong>。</p>
+<blockquote>
+<p>下面，我们来实现 Shader 的部分。<br>
+（1）我们首先需要声明本例使用的各个属性：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _EdgeOnly ("Edge Only", Float) = 1.0
+    _EdgeColor ("Edge Color", Color) = (0, 0, 0, 1)
+    _BackgroundColor ("Background Color", Color) = (1, 1, 1, 1)
+}
+</code></pre>
+<blockquote>
+<p>_MainTex 对应了输入的渲染纹理。</p>
+</blockquote>
+<p>⚠️ <strong>注意这里有个"看不出来但不影响"的小细节：脚本里 <code>edgesOnly = 0.0f</code>，而 <code>Properties</code> 里 <code>_EdgeOnly = 1.0</code></strong> —— <strong>两边默认值不一样。</strong></p>
+<blockquote>
+<p><strong>为什么不影响？</strong> 因为<strong>脚本在每次 <code>OnRenderImage</code> 里都会 <code>SetFloat("_EdgeOnly", edgesOnly)</code> 覆盖它</strong> → <strong><code>Properties</code> 里的那个 1.0 从来没机会生效。</strong><br>
+📌 <strong>这也再次印证了第 49 段那句"<code>Properties</code> 对屏幕后处理来说只是仪式"</strong> —— <strong>真正起作用的是"脚本传值"。</strong><br>
+🎯 <strong>但如果哪天你把脚本里的 <code>SetFloat</code> 删了</strong>，<strong><code>_EdgeOnly</code> 就会变成 1.0</strong> → <strong>画面"只剩边缘、没有原图"</strong> → <strong>你会莫名其妙"我的画面怎么变白底黑线了"。</strong> <strong>记住它。</strong></p>
+<p>（2）定义用于屏幕后处理的 Pass，设置相关的渲染状态：</p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    Pass {
+        ZTest Always Cull Off ZWrite Off
+</code></pre>
+<blockquote>
+<p>（3）为了在代码中访问各个属性，我们需要在 CG 代码块中声明对应的变量：</p>
+</blockquote>
+<pre><code class="language-hlsl">sampler2D _MainTex;
+half4 _MainTex_TexelSize;
+fixed _EdgeOnly;
+fixed4 _EdgeColor;
+fixed4 _BackgroundColor;
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们还声明了一个新的变量 _MainTex_TexelSize。xxx_TexelSize 是 Unity 为我们提供的访问 xxx 纹理对应的每个纹素的大小。例如，一张 512×512 大小的纹理，该值大约为 0.001 953（即 1/512）。</strong><br>
+<strong>由于卷积需要对相邻区域内的纹理进行采样，因此我们需要利用 _MainTex_TexelSize 来计算各个相邻区域的纹理坐标。</strong></p>
+</blockquote>
+<p>📌 <strong><code>_MainTex_TexelSize</code> 又一次出现了</strong>（<strong>第 42 段玻璃效果那个"折射偏移"用的就是它</strong>），<strong>这次它是"卷积的尺子"</strong>：</p>
+<blockquote>
+<p><strong>你要采"左边一个像素"，就得知道"一个像素在 UV 空间里有多宽"</strong> —— <strong>那就是 <code>1/width</code>。</strong><br>
+📌 <strong>所以"九宫格采样"= <code>uv + TexelSize * (±1, ±1)</code></strong> —— <strong>一句话：<code>TexelSize</code> 就是"UV 空间里的一像素"。</strong><br>
+🎯 <strong>这是"屏幕空间处理"的核心工具</strong>：<strong>没有它，你就没法"精确地访问邻居像素"</strong>。</p>
+</blockquote>
+<h2>12.3.3（续）顶点着色器：把九个坐标一次算好</h2>
+<blockquote>
+<p>（4）在顶点着色器的代码中，我们计算了边缘检测时需要的纹理坐标：</p>
+</blockquote>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    half2 uv[9] : TEXCOORD0;
+};
+
+v2f vert(appdata_img v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    half2 uv = v.texcoord;
+
+    o.uv[0] = uv + _MainTex_TexelSize.xy * half2(-1, -1);
+    o.uv[1] = uv + _MainTex_TexelSize.xy * half2( 0, -1);
+    o.uv[2] = uv + _MainTex_TexelSize.xy * half2( 1, -1);
+    o.uv[3] = uv + _MainTex_TexelSize.xy * half2(-1,  0);
+    o.uv[4] = uv + _MainTex_TexelSize.xy * half2( 0,  0);
+    o.uv[5] = uv + _MainTex_TexelSize.xy * half2( 1,  0);
+    o.uv[6] = uv + _MainTex_TexelSize.xy * half2(-1,  1);
+    o.uv[7] = uv + _MainTex_TexelSize.xy * half2( 0,  1);
+    o.uv[8] = uv + _MainTex_TexelSize.xy * half2( 1,  1);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p><strong>我们在 v2f 结构中定义了一个维数为 9 的纹理数组，对应了使用 Sobel 算子采样时需要的 9 个邻域纹理坐标。</strong><br>
+<strong>通过把计算采样纹理坐标的代码从片元着色器中转移到顶点着色器中，可以减少运算，提高性能。</strong><br>
+<strong>由于从顶点着色器到片元着色器的插值是线性的，因此这样的转移并不会影响纹理坐标的计算结果。</strong></p>
+</blockquote>
+<p>🔥 <strong>"把九宫格坐标从片元挪到顶点"——这是个非常漂亮的优化，我把它讲清楚"为什么安全"</strong>：</p>
+<blockquote>
+<p><strong>九宫格的坐标 = "顶点 UV ± 一像素"</strong> —— <strong>它只跟"顶点位置"有关，跟"像素"无关。</strong><br>
+<strong>而"顶点 → 片元"的插值是线性的</strong>：<strong><code>(a+x) 插值</code> 等于 <code>a 插值 + x</code></strong> —— <strong>"加减一个常数"和"线性插值"可以交换顺序。</strong><br>
+📌 <strong>所以"在顶点里算 <code>uv±偏移</code>，再插值"和"先插值出 uv，再在片元里 <code>±偏移</code>"是</strong>完全等价<strong>的。</strong><br>
+🎯 <strong>但成本差很多</strong>：<strong>顶点只跑 4 次（全屏方片 4 个角），片元要跑"两百万次"（每个屏幕像素）。</strong> <strong>把 8 次乘加从片元挪到顶点，就是"省了两千多万次运算"。</strong><br>
+⚠️ <strong>这也是个通用的优化思路</strong>：<strong>"每个像素都一样的计算" → 挪到顶点；</strong> <strong>"只跟顶点有关的计算" → 也就该在顶点做。</strong> （<strong>第 44 段序列帧那个"帧号"其实也可以挪，只是它用到的 <code>_Time</code> 每帧才变一次，书里图省事留在了片元。</strong>）</p>
+</blockquote>
+<p>📌 <strong><code>half2 uv[9] : TEXCOORD0;</code> 这个"数组插值器"要花掉好几个寄存器</strong>：</p>
+<blockquote>
+<p><strong><code>half2</code> 占半个 <code>float4</code></strong>，<strong>9 个 <code>half2</code> 就是 4.5 个寄存器</strong>（<strong>实际会被打包，大约占 4~5 个 TEXCOORD 槽</strong>）。<br>
+📌 <strong>这可不是小数目</strong>（<strong>有些平台插值寄存器总共只有 8~10 个</strong>），<strong>所以"用空间换时间"在这里是真的有代价的。</strong><br>
+🎯 <strong>如果目标平台很紧</strong>，<strong>就只能在片元里实算 9 次</strong> —— <strong>这是"寄存器 vs 算力"的典型权衡</strong>，<strong>和第 42 段"TtoW0/1/2 省寄存器"正好是反方向的取舍。</strong></p>
+</blockquote>
+<h2>12.3.3（续）片元着色器：三层 lerp</h2>
+<pre><code class="language-hlsl">fixed4 fragSobel(v2f i) : SV_Target {
+    half edge = Sobel(i);
+
+    fixed4 withEdgeColor = lerp(_EdgeColor, tex2D(_MainTex, i.uv[4]), edge);
+    fixed4 onlyEdgeColor = lerp(_EdgeColor, _BackgroundColor, edge);
+    return lerp(withEdgeColor, onlyEdgeColor, _EdgeOnly);
+}
+</code></pre>
+<blockquote>
+<p><strong>我们首先调用 Sobel 函数计算当前像素的梯度值 edge，并利用该值分别计算了背景为原图和纯色下的颜色值，然后利用 _EdgeOnly 在两者之间插值得到最终的像素值。</strong></p>
+</blockquote>
+<p>🔥 <strong>这三行 <code>lerp</code> 是全节最需要"读懂语义"的地方，我把每个 <code>lerp</code> 的参数顺序讲清楚</strong>：</p>
+<p><strong>先记住 <code>edge</code> 的语义（这很反直觉，但极重要）</strong>：</p>
+<blockquote>
+<p><strong><code>edge</code> 不是"有多像边缘"，而是"有多像原图"。</strong><br>
+<strong><code>edge = 1</code></strong> → <strong>"这里没边缘，原样保留"</strong><br>
+<strong><code>edge = 0</code></strong> → <strong>"这里是边缘，画成边缘色"</strong><br>
+📌 <strong>为什么？</strong> 看下面 Sobel 的最后一行 <code>edge = 1 - abs(edgeX) - abs(edgeY)</code> —— <strong>"梯度越大" → <code>1 - 梯度</code> 越小 → <code>edge</code> 越小。</strong> <strong>所以 <code>edge</code> 是"梯度的反面"。</strong><br>
+🎯 <strong>记住这个"语义反转"，三行 lerp 就全部看懂了</strong>；<strong>不记住，你会一直觉得"参数写反了"。</strong></p>
+</blockquote>
+<p><strong>第一层：<code>lerp(边缘色, 原图, edge)</code></strong> → <strong>"原图上画黑线"</strong></p>
+<blockquote>
+<p><strong><code>edge=1</code>（非边缘）</strong> → <strong>取 <code>tex2D</code> 的原图</strong> ✅<br>
+<strong><code>edge=0</code>（边缘）</strong> → <strong>取 <code>_EdgeColor</code>（黑色）</strong> ✅<br>
+📌 <strong>注意 <code>lerp(a, b, t)</code> 的语义是"<code>t=0</code> 取 a、<code>t=1</code> 取 b"</strong> —— <strong>所以"边缘色"要放在</strong>第一个<strong>参数</strong>。<strong>这是最容易写反的地方。</strong></p>
+</blockquote>
+<p><strong>第二层：<code>lerp(边缘色, 背景色, edge)</code></strong> → <strong>"白底黑线"</strong></p>
+<blockquote>
+<p><strong><code>edge=1</code>（非边缘）</strong> → <strong>取 <code>_BackgroundColor</code>（白）</strong> ✅<br>
+<strong><code>edge=0</code>（边缘）</strong> → <strong>取 <code>_EdgeColor</code>（黑）</strong> ✅<br>
+📌 <strong>同一套 <code>edge</code>，换个"第二个参数"，就变成了"纯描边图"</strong> —— <strong>非常省事的复用。</strong></p>
+</blockquote>
+<p><strong>第三层：<code>lerp(带边缘的原图, 纯边缘图, _EdgeOnly)</code></strong> → <strong>"两种显示模式切换"</strong></p>
+<blockquote>
+<p><strong><code>_EdgeOnly = 0</code></strong> → <strong>取"带边缘的原图"</strong>（<strong>实战用</strong>）<br>
+<strong><code>_EdgeOnly = 1</code></strong> → <strong>取"纯边缘图"</strong>（<strong>调试用</strong>）<br>
+📌 <strong>这就是"一个滑条切换两种模式"</strong> —— <strong>和第 47 段那个 <code>normalDir.y *= _VerticalBillboarding</code> 是同一种"参数化设计"的思想。</strong></p>
+</blockquote>
+<p>🎯 <strong>三层 <code>lerp</code> 叠起来，其实是"先算好两个候选结果，再选一个"</strong> —— <strong>这比 <code>if</code> 分支好在哪？</strong></p>
+<blockquote>
+<p><strong>在 GPU 上，<code>if</code> 会"两个分支都算，然后挑一个"</strong>（<strong>因为同一批线程要走同一条路径</strong>），<strong>所以并不省。</strong><br>
+<strong>而 <code>lerp</code> 是"无条件地算两个、再线性混合"，没有分支判断，流水线更顺。</strong><br>
+📌 <strong>所以"用 lerp 代替 if"在 Shader 里不只是"写得漂亮"，是"真的更快"。</strong></p>
+<p>Sobel 函数将利用 Sobel 算子对原图进行边缘检测，它的定义如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed luminance(fixed4 color) {
+    return 0.2125 * color.r + 0.7154 * color.g + 0.0721 * color.b;
+}
+
+half Sobel(v2f i) {
+    const half Gx[9] = {-1, -2, -1,
+                         0,  0,  0,
+                         1,  2,  1};
+    const half Gy[9] = {-1,  0,  1,
+                        -2,  0,  2,
+                        -1,  0,  1};
+
+    half texColor;
+    half edgeX = 0;
+    half edgeY = 0;
+    for (int it = 0; it &lt; 9; it++) {
+        texColor = luminance(tex2D(_MainTex, i.uv[it]));
+        edgeX += texColor * Gx[it];
+        edgeY += texColor * Gy[it];
+    }
+
+    half edge = 1 - abs(edgeX) - abs(edgeY);
+
+    return edge;
+}
+</code></pre>
+<p>🔥 <strong>这个函数只有二十来行，但每一处都值得说，我逐段拆</strong>：</p>
+<p><strong>① 为什么先转灰度（<code>luminance</code>）？</strong></p>
+<blockquote>
+<p><strong>因为边缘是"亮度的突变"，不是"某个颜色通道的突变"。</strong><br>
+<strong>如果不转灰度，你会得到"红通道的边、绿通道的边、蓝通道的边"三套结果</strong> → <strong>不但成本 ×3，而且"纯色渐变"会被误判成边缘</strong>（<strong>比如"红到黄"的渐变，绿色通道在变、红色通道也在变，但人眼看着"差不多亮"</strong>）。<br>
+📌 <strong>所以"先转灰度再求梯度"是标准做法</strong> —— <strong>它把"颜色差异"过滤掉，只留"明暗差异"。</strong><br>
+🎯 <strong>注意那三个系数 <code>0.2125 / 0.7154 / 0.0721</code></strong> —— <strong>和第 49 段调色那个"亮度"是</strong>完全一样<strong>的一组</strong>（<strong>Rec.709 人眼权重</strong>）。<strong>同一套东西，在两节里各用了一次</strong> —— <strong>这也是"知识点复用"的好例子。</strong></p>
+</blockquote>
+<p><strong>② <code>const half Gx[9]</code> / <code>Gy[9]</code> 是"一维展开的九宫格"</strong></p>
+<blockquote>
+<p><strong>书里把 3×3 的核写成了"9 个元素的数组"</strong>：<strong><code>{-1,-2,-1, 0,0,0, 1,2,1}</code></strong> —— <strong>前面三个是第一行、中间三个第二行、后面三个第三行。</strong><br>
+📌 <strong>为什么要展平？</strong> 因为<strong>"数组 + 循环"在 GPU 上能被编译器</strong>完全展开（unroll）<strong>，</strong>变成 9 条独立的乘加指令<strong>；</strong>而"二维数组"在某些老编译器上会退化成慢速的间接寻址。**<br>
+🎯 <strong>这是"面向 GPU 的写法"</strong>：<strong>能用一维数组 + 固定循环，就别用二维嵌套。</strong></p>
+</blockquote>
+<p><strong>③ <code>i.uv[it]</code> 和 <code>Gx[it]</code> 是"一一对应"的</strong></p>
+<blockquote>
+<p><strong><code>uv[0]</code> 是左上角，<code>Gx[0]</code> 是 <code>-1</code></strong> —— <strong><code>uv[8]</code> 是右下角，<code>Gx[8]</code> 是 <code>1</code>。</strong><br>
+<strong>所以循环里"采样第 it 个邻居 × 核的第 it 个权重"</strong> —— <strong>这就是"卷积"在代码里的样子。</strong><br>
+📌 <strong>九宫格的遍历顺序必须和核的展平顺序一致</strong> —— <strong>这也是为什么顶点着色器里那 9 行是按 左上→中上→右上→左中→中→右中→左下→中下→右下 排的。</strong></p>
+</blockquote>
+<p><strong>④ <code>edge = 1 - abs(edgeX) - abs(edgeY)</code> —— 全书最巧的一行</strong></p>
+<blockquote>
+<p><strong><code>abs(edgeX) + abs(edgeY)</code></strong> → <strong>就是 12.3.2 那个"用绝对值和近似梯度模长"</strong>（<strong>省掉 <code>sqrt</code></strong>）。<br>
+<strong><code>1 - 那个值</code></strong> → <strong>"梯度越大，edge 越小"</strong> → <strong>把"边缘强度"翻转成"保留原图的程度"。</strong><br>
+📌 <strong>为什么要翻转？</strong> 因为<strong>后面的 <code>lerp</code> 需要"1 = 保留原图、0 = 画黑线"这个语义</strong>（<strong><code>lerp(a,b,t)</code> 里 <code>t=1</code> 取 b</strong>）。<br>
+🎯 <strong>而且这个翻转自带一个"钳制"的效果</strong>（<strong>虽然书里没提</strong>）：<strong>当梯度很大（&gt;1）时，<code>1 - 梯度</code> 会变成负数</strong> —— <strong>而颜色最终会被截断到 0，所以"负的 edge"和"0"在视觉上没区别</strong>（<strong>都是纯黑线</strong>）。<br>
+⚠️ <strong>所以这一行"顺便"处理了"强边缘"的情况</strong>，<strong>不需要额外的 <code>saturate</code></strong> —— <strong>当然，如果你严格要"值域干净"，写 <code>saturate(1 - ...)</code> 更稳</strong>（<strong>同第 40 段那个 <code>saturate</code> 的讨论</strong>）。</p>
+</blockquote>
+<p>⚠️ <strong>最后必须说一句这个效果的"局限"，因为它决定了你什么时候该用它</strong>：</p>
+<blockquote>
+<p><strong>它只看"像素差"，所以</strong>：<br>
+<strong>① 纹理细节会被描出来</strong>（<strong>花瓣上的纹路、砖墙的缝，全都会被当成边</strong>）。<br>
+<strong>② 明暗交界会被描出来</strong>（<strong>球体上的"亮面到暗面"，会被描成一条线</strong>）。<br>
+<strong>③ 阴影边缘会被描出来</strong>。<br>
+📌 <strong>所以它做出来的"描边"更像是"铅笔勾线"或"漫画网点"</strong> —— <strong>适合"卡通/手绘/复古"风格</strong>，<strong>不适合"给写实角色做轮廓光"。</strong><br>
+🎯 <strong>要"只描物体轮廓"，必须用第 13 章的"深度纹理 + 法线纹理"</strong> —— <strong>那里"物体边界"才有真正的几何含义</strong>（<strong>深度突变 = 不同物体；法线突变 = 表面转折</strong>）。<strong>书里 13.4 节就是干这个的，而且它还用了 <code>[ImageEffectOpaque]</code> 来避免透明物体被描边。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong><code>edgesOnly</code> 同时是"效果开关"和"调试开关"</strong>：<strong>0 = 原图上画黑线（实战）</strong>，<strong>1 = 白底黑线只留边缘（调试）</strong>——<strong>写图像处理的人几乎都会留这么一个"只看中间结果"的开关</strong>。</li>
+<li>⚠️ <strong>脚本 <code>edgesOnly=0</code> 与 <code>Properties _EdgeOnly=1.0</code> 默认值不一致但不影响</strong>——<strong>因为脚本每次都 <code>SetFloat</code> 覆盖</strong>；<strong>但如果你删掉那行 <code>SetFloat</code>，画面会突然变成"白底黑线"</strong>。</li>
+<li><strong><code>_MainTex_TexelSize</code> = "UV 空间里的一像素"</strong>（<code>1/width, 1/height</code>）——<strong>卷积累加"邻居坐标"就靠它</strong>；<strong>第 42 段玻璃折射也用过它</strong>。</li>
+<li>🔥 <strong>"把九宫格坐标从片元挪到顶点"为什么安全</strong>：<strong>九宫格 = <code>顶点UV ± 一像素</code>，只跟顶点有关；而"加减常数"和"线性插值"可交换顺序</strong> → <strong>等价，但顶点只跑 4 次、片元要跑两百万次。</strong></li>
+<li>🎯 <strong>通用优化思路</strong>：<strong>"每个像素都一样的计算" → 挪到顶点；"只跟顶点有关的计算" → 也该在顶点做。</strong></li>
+<li>⚠️ <strong><code>half2 uv[9] : TEXCOORD0</code> 要吃掉 4~5 个插值寄存器</strong>（<strong>有些平台总共只有 8~10 个</strong>）——<strong>这是"用空间换时间"的真实代价</strong>，<strong>和第 42 段"TtoW0/1/2 省寄存器"正好是反方向的取舍。</strong></li>
+<li>🔥 <strong><code>edge</code> 的语义是"有多像原图"，不是"有多像边缘"</strong>（<strong><code>edge = 1 - 梯度</code></strong>）；<strong>记住这个反转，三行 <code>lerp</code> 就全看懂了，否则会一直觉得"参数写反了"。</strong></li>
+<li><strong>三层 <code>lerp</code></strong>：<strong>① <code>lerp(边缘色, 原图, edge)</code> = 原图上画黑线</strong>；<strong>② <code>lerp(边缘色, 背景色, edge)</code> = 白底黑线</strong>；<strong>③ <code>lerp(①, ②, _EdgeOnly)</code> = 切换两种模式</strong>。</li>
+<li>⚠️ <strong><code>lerp(a, b, t)</code> 是"<code>t=0</code> 取 a、<code>t=1</code> 取 b"</strong> —— <strong>所以"边缘色"必须放在</strong>第一个<strong>参数</strong>，<strong>这是最容易写反的地方。</strong></li>
+<li>🔥 <strong>为什么用 <code>lerp</code> 而不是 <code>if</code></strong>：<strong>GPU 上 <code>if</code> 会"两个分支都算再挑一个"（同批线程要走同一路径），并不省</strong>；<strong><code>lerp</code> 无分支、流水线更顺</strong>——<strong>在 Shader 里"用 lerp 代替 if"是真的更快，不只是好看。</strong></li>
+<li><strong>为什么先转灰度再求梯度</strong>：<strong>边缘是"亮度突变"</strong>；<strong>不转灰度会得到"三套通道的边"（成本×3），而且"纯色渐变"会被误判成边缘</strong>。</li>
+<li><strong>那三个系数 <code>0.2125/0.7154/0.0721</code> 和第 49 段的"亮度"完全一样</strong>（<strong>Rec.709 人眼权重</strong>）——<strong>同一套东西在两节各用一次。</strong></li>
+<li><strong><code>const half Gx[9]</code> 是"3×3 核的一维展平"</strong>（<strong>前三=第一行、中三=第二行、后三=第三行</strong>）——<strong>因为"一维数组 + 固定循环"能被编译器完全展开成 9 条乘加，而二维数组在老编译器上可能退化成慢速间接寻址。</strong></li>
+<li><strong>九宫格遍历顺序必须和核的展平顺序一致</strong>（左上→中上→右上→左中→中→右中→左下→中下→右下）。</li>
+<li>🔥 <strong><code>edge = 1 - abs(edgeX) - abs(edgeY)</code> 是全书最巧的一行</strong>：<strong><code>abs</code> 之和 = 省掉 <code>sqrt</code> 的梯度近似</strong>，<strong><code>1 -</code> 把"边缘强度"翻转成"保留原图的程度"</strong>；<strong>而且梯度 &gt;1 时结果为负，最终截断到 0，顺便处理了强边缘（不需要额外 <code>saturate</code>）。</strong></li>
+<li>⚠️🔥 <strong>这个效果的局限必须知道</strong>：<strong>它只看"像素差"，所以纹理细节、明暗交界、阴影边缘都会被描出来</strong>——<strong>适合"卡通/手绘/复古"的铅笔勾线风格，不适合"给写实角色做轮廓光"</strong>；<strong>要"只描物体轮廓"，必须用第 13 章的深度/法线纹理（13.4 节还配了 <code>[ImageEffectOpaque]</code> 让透明物体不被描边）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_50.html" rel="noopener noreferrer">上一篇：卷积与 Sobel 边缘检测</a>　·　<a href="posts-draft_unity_shader_52.html" rel="noopener noreferrer">下一篇：可分离的高斯模糊与脚本优化</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_52.html">‹ <!-- -->Unity Shader 入门精要 · 52｜可分离的高斯模糊与脚本优化</a><a href="posts-draft_unity_shader_50.html">Unity Shader 入门精要 · 50｜卷积与 Sobel 边缘检测<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

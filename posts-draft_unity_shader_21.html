@@ -1,0 +1,353 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 21｜Phong、Blinn-Phong 与高光反射 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_21"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 21｜Phong、Blinn-Phong 与高光反射</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 21 段 · 原书第 6 章《Unity 中的基础光照》</p>
+<h2>6.5 在 Unity Shader 中实现高光反射光照模型</h2>
+<blockquote>
+<p>在 6.2.4 节中，我们给出了基本光照模型中高光反射部分的计算公式：</p>
+</blockquote>
+<pre><code>c_specular = (c_light · m_specular) max(0, v̂ · r̂)^m_gloss
+</code></pre>
+<blockquote>
+<p>从公式可以看出，<strong>要计算高光反射需要知道 4 个参数：入射光的颜色和强度 c_light，材质的高光反射系数 m_specular，视角方向 v̂ 以及反射方向 r̂。</strong><br>
+<strong>其中，反射方向 r̂ 可以由表面法线 n̂ 和光源方向 l̂ 计算而得</strong>：</p>
+</blockquote>
+<pre><code>r = 2(n̂ · l̂)n̂ - l̂
+</code></pre>
+<blockquote>
+<p>上述公式很简单，<strong>更幸运的是，CG 提供了计算反射方向的函数 reflect。</strong></p>
+<p><strong>函数</strong>：<code>reflect(i, n)</code><br>
+<strong>参数</strong>：i，入射方向；n，法线方向。可以是 float、float2、float3 等类型。<br>
+<strong>描述</strong>：<strong>当给定入射方向 i 和法线方向 n 时，reflect 函数可以返回反射方向。</strong></p>
+</blockquote>
+<h3>6.5.1 实践：逐顶点光照</h3>
+<p><strong>准备：</strong></p>
+<blockquote>
+<p>（1）在 Unity 中新建一个场景。<strong>Scene_6_5</strong>。在 Unity 5.2 中，默认情况下场景将包含一个摄像机和一个平行光，并且使用了内置的天空盒子。在 Window -&gt; Lighting -&gt; Skybox 中去掉场景中的天空盒子。<br>
+（2）新建一个材质。<strong>SpecularVertexLevelMat</strong>。<br>
+（3）新建一个 Unity Shader。<strong>Chapter6-SpecularVertexLevel</strong>。把新的 Shader 赋给第 2 步中创建的材质。<br>
+（4）在场景中创建一个胶囊体，并把第 2 步中的材质赋给该胶囊体。<br>
+（5）保存场景。</p>
+</blockquote>
+<p><strong>（1）名字</strong></p>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 6/Specular Vertex-Level" {
+</code></pre>
+<p><strong>（2）三个属性（注意多了高光色和光泽度）</strong></p>
+<blockquote>
+<p>为了在材质面板中能够方便地控制高光反射属性，我们在 Shader 的 Properties 语义块中声明了三个属性：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _Diffuse ("Diffuse", Color) = (1, 1, 1, 1)
+    _Specular ("Specular", Color) = (1, 1, 1, 1)
+    _Gloss ("Gloss", Range(8.0, 256)) = 20
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>新添加的 _Specular 用于控制材质的高光反射颜色，而 _Gloss 用于控制高光区域的大小。</strong></p>
+</blockquote>
+<p>（💡 <strong><code>Range(8.0, 256)</code> 是个很聪明的取值</strong>：太小 → 高光糊满整个物体；太大 → 高光成了一个针尖。<strong>8~256 正好覆盖"粗糙塑料"到"镜面金属"</strong>。）</p>
+<p><strong>（3）Pass + LightMode</strong></p>
+<pre><code class="language-hlsl">SubShader {
+    Pass {
+        Tags { "LightMode"="ForwardBase" }
+</code></pre>
+<p><strong>（4）(5) 老两样</strong></p>
+<pre><code class="language-hlsl">CGPROGRAM
+
+#pragma vertex vert
+#pragma fragment frag
+
+#include "Lighting.cginc"
+</code></pre>
+<p><strong>（6）三个对应变量（注意精度不同）</strong></p>
+<pre><code class="language-hlsl">fixed4 _Diffuse;
+fixed4 _Specular;
+float _Gloss;
+</code></pre>
+<blockquote>
+<p><strong>由于颜色属性的范围在 0 到 1 之间，因此对于 _Diffuse 和 _Specular 属性我们可以使用 fixed 精度的变量来存储它。而 _Gloss 的范围很大，因此我们使用 float 精度来存储。</strong></p>
+</blockquote>
+<p>（<strong>这就是 5.7.1 那条"精度分配法则"的第二次实战</strong>——颜色用 <code>fixed</code>，数值用 <code>float</code>。）</p>
+<p><strong>（7）结构体</strong></p>
+<pre><code class="language-hlsl">struct a2v {
+    float4 vertex : POSITION;
+    float3 normal : NORMAL;
+};
+
+struct v2f {
+    float4 pos : SV_POSITION;
+    fixed3 color : COLOR;
+};
+</code></pre>
+<p><strong>（8）顶点着色器：漫反射 + 高光反射全算在顶点里</strong></p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    // Transform the vertex from object space to projection space
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    // Get ambient term
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    // Transform the normal from object space to world space
+    fixed3 worldNormal = normalize(mul(v.normal, (float3x3)_World2Object));
+    // Get the light direction in world space
+    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);
+
+    // Compute diffuse term
+    fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * saturate(dot(worldNormal, worldLightDir));
+
+    // Get the reflect direction in world space
+    fixed3 reflectDir = normalize(reflect(-worldLightDir, worldNormal));
+    // Get the view direction in world space
+    fixed3 viewDir = normalize(_WorldSpaceCameraPos.xyz - mul(_Object2World, v.vertex).xyz);
+
+    // Compute specular term
+    fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(saturate(dot(reflectDir, viewDir)), _Gloss);
+
+    o.color = ambient + diffuse + specular;
+
+    return o;
+}
+</code></pre>
+<p><strong>作者的讲解（两个容易懵的点都在这）：</strong></p>
+<blockquote>
+<p>其中<strong>漫反射部分的计算和 6.4 节中的代码完全一致</strong>。<br>
+对于高光反射部分，<strong>我们首先计算了入射光线方向关于表面法线的反射方向 reflectDir。由于 CG 的 reflect 函数的入射方向要求是由光源指向交点处的，因此我们需要对 worldLightDir 取反后再传给 reflect 函数。</strong></p>
+</blockquote>
+<p>🔥 <strong>为什么 <code>reflect</code> 要传 <code>-worldLightDir</code>？</strong><br>
+因为 <strong><code>worldLightDir</code> 是"从交点指向光源"</strong>（光照方向），而 <strong><code>reflect</code> 要的是"从光源射向交点"（入射方向）</strong>——<strong>两个正好相反，所以要取负号</strong>。这是本节最容易写错的一个符号，写错了高光就跑到错误的位置。</p>
+<blockquote>
+<p>然后，<strong>我们通过 _WorldSpaceCameraPos 得到了世界空间中的摄像机位置，再把顶点位置从模型空间变换到世界空间下，再通过和 _WorldSpaceCameraPos 相减即可得到世界空间下的视角方向。</strong></p>
+<p>由此，我们已经得到了所有的 4 个参数，<strong>代入公式即可得到高光反射的光照部分。最后，再和环境光、漫反射光相加存储到最后的颜色中。</strong></p>
+</blockquote>
+<p><strong>（9）（10）片元 + 兜底</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    return fixed4(i.color, 1.0);
+}
+</code></pre>
+<pre><code class="language-hlsl">Fallback "Specular"
+</code></pre>
+<p><strong>逐顶点高光的问题（作者说得很直接）：</strong></p>
+<blockquote>
+<p><strong>使用逐顶点的方法得到的高光效果有比较大的问题，我们可以在图 6.10 中看出高光部分明显不平滑。</strong><br>
+<strong>这主要是因为，高光反射部分的计算是非线性的，而在顶点着色器中计算光照再进行插值的过程是线性的，破坏了原计算的非线性关系，就会出现较大的视觉问题。</strong><br>
+<strong>因此，我们就需要使用逐像素的方法来计算高光反射。</strong></p>
+</blockquote>
+<p>（🔥 <strong>这就是第 19 段那句"非线性的东西不能靠插值糊过去"的实证</strong>：<code>pow(..., _Gloss)</code> 是强非线性，<strong>在顶点算完再插值，等于把一条曲线用直尺连起来</strong>，所以高光会变成"有棱角的斑块"。）</p>
+<h3>6.5.2 实践：逐像素光照</h3>
+<p><strong>准备：</strong></p>
+<blockquote>
+<p>（1）使用和 6.5.1 小节同样的场景。<br>
+（2）新建一个材质。<strong>SpecularPixelLevelMat</strong>。<br>
+（3）新建一个 Unity Shader。<strong>Chapter6-SpecularPixelLevel</strong>。<br>
+（4）把第 2 步中创建的材质赋给胶囊体。</p>
+</blockquote>
+<p><strong>（1）结构体多传一个世界坐标</strong></p>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    float3 worldNormal : TEXCOORD0;
+    float3 worldPos : TEXCOORD1;
+};
+</code></pre>
+<p>（<strong>注意这里用了 <code>TEXCOORD1</code></strong>——就是第 17 段说的"通用快递通道"，<strong>没有特殊用途，纯粹用来传自定义数据</strong>。）</p>
+<p><strong>（2）顶点着色器只传数据，不算光照</strong></p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    // Transform the vertex from object space to projection space
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    // Transform the normal from object space to world space
+    o.worldNormal = mul(v.normal, (float3x3)_World2Object);
+    // Transform the vertex from object space to world space
+    o.worldPos = mul(_Object2World, v.vertex).xyz;
+
+    return o;
+}
+</code></pre>
+<p><strong>（3）片元着色器算完整光照</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    // Get ambient term
+    fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+    fixed3 worldNormal = normalize(i.worldNormal);
+    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);
+
+    // Compute diffuse term
+    fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * saturate(dot(worldNormal, worldLightDir));
+
+    // Get the reflect direction in world space
+    fixed3 reflectDir = normalize(reflect(-worldLightDir, worldNormal));
+    // Get the view direction in world space
+    fixed3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos.xyz);
+    // Compute specular term
+    fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(saturate(dot(reflectDir, viewDir)), _Gloss);
+
+    return fixed4(ambient + diffuse + specular, 1.0);
+}
+</code></pre>
+<blockquote>
+<p>上面的代码和 6.5.1 节中的基本相同，在此不再赘述。<br>
+<strong>可以看出，按逐像素的方式处理光照可以得到更加平滑的高光效果。至此，我们就实现了一个完整的 Phong 光照模型。</strong></p>
+</blockquote>
+<h3>6.5.3 Blinn-Phong 光照模型</h3>
+<blockquote>
+<p>在 6.5.2 小节中，我们给出了 Phong 光照模型在 Unity 中的实现，而在 6.2.4 节中，我们还提到了另一种高光反射的实现方法——<strong>Blinn 光照模型</strong>。<br>
+<strong>回忆一下，Blinn 模型没有使用反射方向，而是引入一个新的矢量 ĥ，它是通过对视角方向 v̂ 和光照方向 l̂ 相加后再归一化得到的。</strong></p>
+</blockquote>
+<pre><code>ĥ = (v̂ + l̂) / |v̂ + l̂|
+</code></pre>
+<blockquote>
+<p><strong>而 Blinn 模型计算高光反射的公式如下</strong>：</p>
+</blockquote>
+<pre><code>c_specular = (c_light · m_specular) max(0, n̂ · ĥ)^m_gloss
+</code></pre>
+<p><strong>Blinn-Phong 模型的实现和 6.5.2 节中的代码很类似：</strong></p>
+<blockquote>
+<p>（1）仍然使用和 6.5.2 节同样的场景。<br>
+（2）新建一个材质。<strong>BlinnPhongMat</strong>。<br>
+（3）新建一个 Unity Shader。<strong>Chapter6-BlinnPhong</strong>。<br>
+（4）把第 2 步中创建的材质赋给胶囊体。<br>
+打开 Chapter6-BlinnPhong，删除已有的 Shader 代码，并把 6.5.2 节中的 Chapter6-SpecularPixelLevel 代码直接粘贴进去。<strong>我们只需要修改片元着色器中对高光反射部分的计算代码。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    // ...
+
+    // Get the view direction in world space
+    fixed3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos.xyz);
+    // Get the half direction in world space
+    fixed3 halfDir = normalize(worldLightDir + viewDir);
+    // Compute specular term
+    fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
+
+    return fixed4(ambient + diffuse + specular, 1.0);
+}
+</code></pre>
+<blockquote>
+<p><strong>图 6.12 给出了逐顶点的高光反射光照、逐像素的高光反射光照（Phong 光照模型）和 Blinn-Phong 高光反射光照的对比结果。</strong></p>
+<p><strong>可以看出，Blinn-Phong 光照模型的高光反射部分看起来更大、更亮一些。在实际渲染中，绝大多数情况我们都会选择 Blinn-Phong 光照模型。</strong><br>
+<strong>需要再次提醒的是，这两种光照模型都是经验模型，也就是说，我们不应该认为 Blinn-Phong 模型是对"正确的"Phong 模型的近似。实际上，在一些情况下（详见第 18 章·基于物理的渲染），Blinn-Phong 模型更符合实验结果。</strong></p>
+</blockquote>
+<p>（<strong>为什么 Blinn 的高光更大</strong>？因为 <code>n·h</code> 的"宽容度"更高——<strong>只要视线和光线"平均方向"接近法线就算亮</strong>，而 Phong 要求视线<strong>严格接近镜面反射方向</strong>才亮。<strong>这也是为什么 Blinn 在掠射角度下反而更自然</strong>。）</p>
+<hr>
+<h2>6.6 召唤神龙：使用 Unity 内置的函数</h2>
+<blockquote>
+<p>读者可以发现，<strong>在计算光照模型的时候，我们往往需要得到光源方向、视角方向这两个基本信息。</strong><br>
+在上面的例子中，我们都是自行在代码里计算的，例如<strong>使用 normalize(_WorldSpaceLightPos0.xyz) 来得到光源方向（这种方法实际只适用于平行光）</strong>，<strong>使用 normalize(_WorldSpaceCameraPos.xyz - i.worldPos.xyz) 来得到视角方向</strong>。<br>
+⚠️ <strong>但如果需要处理更复杂的光源类型，如点光源和聚光灯，我们计算光源方向的方法就是错误的。</strong> 这需要我们在代码中先判断光源类型，再计算它的光源信息。具体方法会在 9.2 节中讲到。</p>
+<p><strong>手动计算这些光源信息的过程相对比较麻烦（但并不意味着你不需要了解它们的原理）。幸运的是，Unity 提供了一些内置函数来帮助我们计算这些信息。</strong></p>
+</blockquote>
+<p><strong>表 6.1 UnityCG.cginc 中一些常用的帮助函数（计算光照时的 9 个神器）</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数名</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>float3 WorldSpaceViewDir(float4 v)</strong></td>
+<td>输入一个<strong>模型空间</strong>中的顶点位置，返回<strong>世界空间</strong>中从该点到摄像机的观察方向。<strong>内部实现使用了 UnityWorldSpaceViewDir 函数</strong></td>
+</tr>
+<tr>
+<td><strong>float3 UnityWorldSpaceViewDir(float4 v)</strong></td>
+<td>输入一个<strong>世界空间</strong>中的顶点位置，返回<strong>世界空间</strong>中从该点到摄像机的观察方向</td>
+</tr>
+<tr>
+<td><strong>float3 ObjSpaceViewDir(float4 v)</strong></td>
+<td>输入一个模型空间中的顶点位置，返回<strong>模型空间</strong>中从该点到摄像机的观察方向</td>
+</tr>
+<tr>
+<td><strong>float3 WorldSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中。</strong> 输入一个模型空间中的顶点位置，返回世界空间中从该点到光源的光照方向。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 UnityWorldSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中。</strong> 输入一个世界空间中的顶点位置，返回世界空间中从该点到光源的光照方向。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 ObjSpaceLightDir(float4 v)</strong></td>
+<td><strong>仅可用于前向渲染中。</strong> 输入一个模型空间中的顶点位置，返回模型空间中从该点到光源的光照方向。<strong>没有被归一化</strong></td>
+</tr>
+<tr>
+<td><strong>float3 UnityObjectToWorldNormal(float3 norm)</strong></td>
+<td>把<strong>法线方向</strong>从模型空间转换到世界空间中</td>
+</tr>
+<tr>
+<td><strong>float3 UnityObjectToWorldDir(in float3 dir)</strong></td>
+<td>把<strong>方向矢量</strong>从模型空间转换到世界空间中</td>
+</tr>
+<tr>
+<td><strong>float3 UnityWorldToObjectDir(float3 dir)</strong></td>
+<td>把方向矢量从世界空间转换到模型空间中</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>注意，<strong>类似 UnityXXX 的几个函数是 Unity 5 中新添加的内置函数。这些帮助函数使得我们不需要跟各种变换矩阵、内置变量打交道，也不需要考虑各种不同的情况（例如使用了哪种光源），而仅仅调用一个函数就可以得到需要的信息。</strong><br>
+上面的 9 个帮助函数中，有 5 个我们已经掌握了其内部实现，例如 WorldSpaceViewDir 函数实现如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">// Computes world space view direction, from object space position
+inline float3 UnityWorldSpaceViewDir( in float3 worldPos )
+{
+    return _WorldSpaceCameraPos.xyz - worldPos;
+}
+</code></pre>
+<blockquote>
+<p>可以看出，<strong>这与之前计算视角方向的方法一致。需要注意的是，这些函数都没有保证得到的方向矢量是单位矢量，因此，我们需要在使用前把它们归一化。</strong></p>
+</blockquote>
+<p>🔥 <strong>一段非常重要的适用范围说明：</strong></p>
+<blockquote>
+<p>而计算光源方向的 3 个函数：WorldSpaceLightDir、UnityWorldSpaceLightDir 和 ObjSpaceLightDir，<strong>稍微复杂一些，这是因为，Unity 帮我们处理了不同种类光源的情况。</strong><br>
+<strong>需要注意的是，这 3 个函数仅可用于前向渲染</strong>（关于什么是前向渲染会在 9.1 节中讲到）。<br>
+<strong>这是因为只有在前向渲染时，这 3 个函数里使用的内置变量 _WorldSpaceLightPos0 等才会被正确赋值。</strong></p>
+</blockquote>
+<h3>用内置函数改写 Blinn-Phong（6.6 的实践）</h3>
+<blockquote>
+<p>下面，我们将使用这些内置函数来改写 6.5.3 小节中使用 Blinn-Phong 光照模型的 Unity Shader。为此：</p>
+<p>（1）在 Unity 中新建一个场景。<strong>Scene_6_6</strong>。<br>
+（2）新建一个材质。<strong>BlinnPhongUseBuildInFunctionMat</strong>。<br>
+（3）新建一个 Unity Shader。<strong>Chapter6-BlinnPhongUseBuildInFunction</strong>。<br>
+（4）创建一个胶囊体，并把第 2 步中创建的材质赋给它。<br>
+Chapter6-BlinnPhongUseBuildInFunction 中的代码几乎和 Chapter6-BlinnPhong 中的完全一样，<strong>只是计算时使用了 Unity 的内置函数。修改部分的代码如下：</strong></p>
+</blockquote>
+<p><strong>（1）顶点着色器里，用内置函数转法线</strong></p>
+<pre><code class="language-hlsl">v2f vert(a2v v) {
+    v2f o;
+    // ...
+    // Use the build-in function to compute the normal in world space
+    o.worldNormal = UnityObjectToWorldNormal(v.normal);
+    // ...
+    return o;
+}
+</code></pre>
+<p><strong>（2）片元着色器里，用内置函数求光方向和视线方向</strong></p>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    // ...
+
+    fixed3 worldNormal = normalize(i.worldNormal);
+    // Use the build-in function to compute the light direction in world space
+    // Remember to normalize the result
+    fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+
+    // ...
+
+    // Use the build-in function to compute the view direction in world space
+    // Remember to normalize the result
+    fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
+    // ...
+}
+</code></pre>
+<blockquote>
+<p><strong>需要注意的是，由内置函数得到的方向是没有归一化的，因此我们需要使用 normalize 函数来对结果进行归一化，再进行光照模型的计算。</strong></p>
+</blockquote>
+<p>📌 <strong>两行注释就是全部的重点</strong>：<strong><code>UnityObjectToWorldNormal</code> 帮你把"逆转置 + 3×3"那套脏活干完了</strong>；<strong><code>UnityWorldSpaceLightDir</code> 帮你处理了不同光源类型</strong>（但<strong>只在正向渲染里有效</strong>）。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>高光需要 4 个量</strong>：光色 <code>_LightColor0</code>、高光色 <code>_Specular</code>、<strong>视角方向 <code>viewDir</code>（<code>_WorldSpaceCameraPos - 世界坐标</code>）</strong>、<strong>反射方向 <code>reflectDir</code></strong>；<code>_Gloss</code> 控制高光的锐利度（<code>Range(8.0, 256)</code>）。</li>
+<li>⚠️ <strong><code>reflect(-worldLightDir, worldNormal)</code> 要取负号</strong>：<code>reflect</code> 要的是<strong>入射方向（光源→交点）</strong>，而 <code>worldLightDir</code> 是<strong>交点→光源</strong>。</li>
+<li><strong>高光是强非线性（<code>pow</code>）→ 逐顶点必翻车</strong>：<strong>插值是线性的，会把曲线拍平</strong>，所以高光斑块会有棱角；<strong>逐像素才平滑</strong>。</li>
+<li><strong>Blinn-Phong 只改一行</strong>：<code>halfDir = normalize(worldLightDir + viewDir)</code>，然后用 <code>dot(normal, halfDir)</code>；<strong>高光看起来更大更亮</strong>，实际项目基本都用它。</li>
+<li><strong>内置函数表 6.1 要会挑</strong>：<strong>法线 → <code>UnityObjectToWorldNormal</code></strong>（内部就是逆转置），<strong>视线 → <code>UnityWorldSpaceViewDir</code></strong>，<strong>光方向 → <code>UnityWorldSpaceLightDir</code></strong>。</li>
+<li>⚠️ <strong>两个坑</strong>：<strong>这些方向函数返回的都不是单位矢量 → 必须 <code>normalize</code></strong>；<strong><code>...LightDir</code> 系列只能用于前向渲染</strong>（因为依赖 <code>_WorldSpaceLightPos0</code>）。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_20.html" rel="noopener noreferrer">上一篇：环境光、自发光与漫反射</a>　·　<a href="posts-draft_unity_shader_22.html" rel="noopener noreferrer">下一篇：纹理属性与单张纹理采样</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_22.html">‹ <!-- -->Unity Shader 入门精要 · 22｜纹理属性与单张纹理采样</a><a href="posts-draft_unity_shader_20.html">Unity Shader 入门精要 · 20｜环境光、自发光与漫反射<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,502 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 73｜表面着色器的生成机制 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_73"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 73｜表面着色器的生成机制</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 73 段 · 原书第 17 章《Unity 的表面着色器探秘》</p>
+<p>第 328 页，<strong>第 5 篇（扩展篇）</strong> 的第一章。</p>
+<p>前面 16 章，我们一直是"写 Shader 的人"。<strong>这一章换了个位置：站在 Unity 的角度，看它怎么"替你写 Shader"。</strong></p>
+<hr>
+<h2>一、章首：一个 Unity 渲染工程师的"宣战书"</h2>
+<p>作者开篇没有讲技术，讲了一段历史：</p>
+<blockquote>
+<p>在 <strong>2009 年</strong>的时候（当时 Unity 的版本是 <strong>2.x</strong>），Unity 的渲染工程师 <strong>Aras</strong>（就是经常活跃在论坛和各种会议上的，大名鼎鼎的 <strong>Aras Pranckevičius</strong>）连续发表了 <strong>3 篇名为《Shaders must die》</strong> 的博客。</p>
+</blockquote>
+<p><strong>"Shaders must die"（着色器必须死）</strong> —— 这个标题放在一个"教你写着色器"的书里，非常刺眼。</p>
+<p><strong>他的理由是什么？</strong></p>
+<blockquote>
+<p>在这些博客里，<strong>Aras 认为，把渲染流程分为顶点和像素的抽象层面是错误的，是一种不易理解的抽象</strong>。目前，<strong>这种在顶点/几何/片元着色器上的操作是对硬件友好的一种方式，但不符合我们人类的思考方式</strong>。相反，他认为，<strong>应该划分成表面着色器、光照模型和光照着色器这样的层面</strong>。</p>
+</blockquote>
+<p><strong>"对硬件友好，但不符合人类的思考方式"</strong> —— 这句话是整章的出发点。</p>
+<p><strong>具体怎么分？作者列得很清楚：</strong></p>
+<blockquote>
+<p>其中，<strong>表面着色器定义了模型表面的反射率、法线和髙光等</strong>，<strong>光照模型则选择是使用兰伯特还是 Blinn-Phong 等模型</strong>。而<strong>光照着色器负责计算光照衰减、阴影等</strong>。</p>
+<p>这样，<strong>绝大部分时间我们只需要和表面着色器打交道</strong>，例如，<strong>混合纹理和颜色</strong>等。<strong>光照模型可以是提前定义好的，我们只需要选择哪种预定义的光照模型即可</strong>。而<strong>光照着色器一旦由系统实现后，更不会被轻易改动</strong>，从而<strong>大大减轻了 Shader 编写者的工作量</strong>。</p>
+<p>🔥 <strong>注意这个"三层"的划分顺序，它是一个"变化的频率"排序：</strong></p>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>谁在改</th>
+<th>改的频率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>表面着色器</strong></td>
+<td><strong>美术/技术美术</strong></td>
+<td><strong>每个物体都不同（最高）</strong></td>
+</tr>
+<tr>
+<td><strong>光照模型</strong></td>
+<td><strong>选一个（Lambert / Blinn-Phong / Standard）</strong></td>
+<td><strong>偶尔换</strong></td>
+</tr>
+<tr>
+<td><strong>光照着色器</strong>（衰减、阴影）</td>
+<td><strong>系统实现，不动</strong></td>
+<td><strong>几乎不改（最低）</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>所以这个抽象的动机是"关注点分离"：</strong> <strong>让你只改"变得最频繁的那一层"，把"几乎不变的样板代码"藏起来。</strong></p>
+<p><strong>这和 15.1 那个 <code>OUTLINE</code> Pass、12.4 那个 <code>UsePass</code> 是同一个思路</strong> —— <strong>"把不变的东西封装起来"。只是表面着色器封装得更彻底。</strong></p>
+</blockquote>
+<p><strong>然后是时间线：</strong></p>
+<blockquote>
+<p>有了这样的想法，Aras 在随后的文章中开始<strong>尝试把表面着色器整合到 Unity 中</strong>。最终，在 <strong>2010 年的 Unity 3</strong> 中，<strong>Surface Shader 被加入到了 Unity 的大家族中了</strong>。</p>
+</blockquote>
+<p><strong>接着是作者对"本质"的定性，很准：</strong></p>
+<blockquote>
+<p>虽然 Unity 换了一个新的"马甲"，但<strong>表面着色器（Surface Shader）实际上就是在顶点/片元着色器之上添加了一层抽象</strong>。按 <strong>Aras 的话来解释就是，顶点/几何/片元着色器是硬件能"理解"的渲染方式，而开发者应该使用一种更容易理解的方式</strong>。</p>
+</blockquote>
+<p><strong>作者还打了个很生动的比方：</strong></p>
+<blockquote>
+<p>很多时候，使用表面着色器，我们<strong>只需要告诉 Shader："嘿，使用这些纹理去填充颜色，使用这个法线纹理去填充表面法线，使用兰伯特光照模型，其他的就不要来烦我了！"</strong></p>
+<p>我们<strong>不需要考虑是使用前向渲染路径还是延迟渲染路径，场景中有多少光源，它们的类型是什么，怎样处理这些光源，每个 Pass 需要处理多少个光源等问题</strong>（正是因为这些事情，人们总会抱怨写一个 Shader 是多么的麻烦……）。<strong>这时，Unity 说："不要急，我来干！"</strong></p>
+<p>🎯 <strong>"Unity 说：不要急，我来干！"</strong> —— <strong>这一句把表面着色器的价值说尽了。</strong></p>
+<p><strong>回头看我们前 16 章手写过的那些东西</strong>：<code>LightMode=ForwardBase</code>、<code>multi_compile_fwdbase</code>、<code>SHADOW_COORDS</code>、<code>TRANSFER_SHADOW</code>、<code>UNITY_LIGHT_ATTENUATION</code>、<code>Lighting.cginc</code>、<code>AutoLight.cginc</code>……</p>
+<p><strong>这些全都是"Unity 现在替你干"的活。</strong> <strong>而这一章，就是让你知道"它干了什么"。</strong></p>
+</blockquote>
+<hr>
+<h2>二、17.1 那个 30 行的例子</h2>
+<p><strong>准备工作和其他章一样</strong>：<code>Scene_17_1</code>（去天空盒）、材质 <code>BumpedSpecularMat</code>、Shader <code>Chapter17-BumpedDiffuse</code>、<strong>场景里放一个胶囊体（capsule）</strong>。</p>
+<p><strong>为什么是胶囊体？</strong> 因为<strong>胶囊体有"曲面"（看法线贴图效果）+ 有"圆柱侧面"（看 UV 拉伸）</strong> —— <strong>一个模型同时暴露两种问题。</strong> 这又是"选模型有目的"。</p>
+<p><strong>完整代码（书页 329）：</strong></p>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 17/Bumped Diffuse" {
+    Properties {
+        _Color ("Main Color", Color) = (1,1,1,1)
+        _MainTex ("Base (RGB)", 2D) = "white" {}
+        _BumpMap ("Normalmap", 2D) = "bump" {}
+    }
+    SubShader {
+        Tags { "RenderType"="Opaque" }
+        LOD 300
+
+        CGPROGRAM
+        #pragma surface surf Lambert
+        #pragma target 3.0
+
+        sampler2D _MainTex;
+        sampler2D _BumpMap;
+        fixed4 _Color;
+
+        struct Input {
+            float2 uv_MainTex;
+            float2 uv_BumpMap;
+        };
+
+        void surf (Input IN, inout SurfaceOutput o) {
+            fixed4 tex = tex2D(_MainTex, IN.uv_MainTex);
+            o.Albedo = tex.rgb * _Color.rgb;
+            o.Alpha = tex.a * _Color.a;
+            o.Normal = UnpackNormal(tex2D(_BumpMap, IN.uv_BumpMap));
+        }
+
+        ENDCG
+    }
+
+    FallBack "Legacy Shaders/Diffuse"
+}
+</code></pre>
+<p><strong>大约 30 行。</strong></p>
+<p><strong>作者给的对比非常震撼：</strong></p>
+<blockquote>
+<p>从上面的例子可以看出，相比之前所学的顶点/片元着色器技术，<strong>表面着色器的代码量很少（只需要三十多行）</strong>，如果<strong>我们使用顶点/片元着色器来实现上述的功能，大概需要 150 多行代码</strong>（参考本书资源中的 "Unity Shaders Book/Common/Bumped Diffuse"）！</p>
+<p>而且，我们可以<strong>非常轻松地实现常见的光照模型，甚至不需要和任何光照变量打交道</strong>，Unity 就帮我们处理好了每个光源的光照结果。</p>
+</blockquote>
+<p><strong>30 行 vs 150 行 —— 5 倍的差距。</strong></p>
+<p><strong>而且这个对比还证明了"代码没变功能"：</strong></p>
+<blockquote>
+<p>保存程序后，返回 Unity 中查看。在 <code>BumpedDiffuseMat</code> 的面板上，我们把本书资源中的 <code>Mud_Diffuse.tif</code> 和 <code>Mud_Normal.tif</code> 分别拖曳到 <code>_MainTex</code> 和 <code>_BumpMap</code> 属性上，就可以得到类似图 17.1 中左图的结果。我们<strong>还可以向场景中添加一些点光源和聚光灯，并改变它们的颜色</strong>，就可以得到类似图 17.1 <strong>右图</strong>的结果。<strong>注意，在这个过程中，我们不需要对代码做任何改动。</strong></p>
+<p>🎯🔥 <strong>"不需要对代码做任何改动"</strong> —— 这句话是表面着色器最强的卖点。</p>
+<p><strong>加两个光源（一个点光、一个聚光），在顶点/片元版里你要做什么？</strong><br>
+- <strong>多写一个 <code>Pass { Tags{"LightMode"="ForwardAdd"} }</code></strong>；<br>
+- <strong>多写一套 <code>Blend One One</code>、<code>multi_compile_fwdadd</code></strong>；<br>
+- <strong>多写一遍阴影采样</strong>（第 9 章 9.4）。</p>
+<p><strong>在表面着色器里，你什么都不用做</strong> —— <strong>它自动为"每个影响该物体的光源"生成一个 Add Pass。</strong></p>
+</blockquote>
+<hr>
+<h2>三、这 30 行替你写掉了什么</h2>
+<p><strong>我把"省略掉的部分"列出来，你会发现它们和我们前 16 章手写过的每一块都对得上：</strong></p>
+<table>
+<thead>
+<tr>
+<th>表面着色器自动做的</th>
+<th>我们在哪手写过</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Tags { "LightMode"="ForwardBase" }</code> 的 Base Pass</strong></td>
+<td><strong>第 31 段（9.1 渲染路径）</strong></td>
+</tr>
+<tr>
+<td><strong>每个光源一个 <code>ForwardAdd</code> Pass + <code>Blend One One</code></strong></td>
+<td><strong>第 31 段 + 第 68 段（那个"2 变 8"）</strong></td>
+</tr>
+<tr>
+<td><strong><code>multi_compile_fwdbase</code> / <code>multi_compile_fwdadd_fullshadows</code></strong></td>
+<td><strong>第 31 段</strong></td>
+</tr>
+<tr>
+<td><strong><code>SHADOW_COORDS</code> + <code>TRANSFER_SHADOW</code> + <code>UNITY_LIGHT_ATTENUATION</code></strong></td>
+<td><strong>第 35 段（9.4 阴影）</strong></td>
+</tr>
+<tr>
+<td><strong>一个 <code>ShadowCaster</code> Pass（投射阴影）</strong></td>
+<td><strong>第 63 段（15.1 自己写那个）</strong></td>
+</tr>
+<tr>
+<td><strong>光照贴图（lightmap）的采样</strong></td>
+<td>书里没让我们手写过</td>
+</tr>
+<tr>
+<td><strong>雾效（<code>UNITY_FOG_COORDS</code> / <code>UNITY_APPLY_FOG</code>）</strong></td>
+<td>书里没让我们手写过</td>
+</tr>
+<tr>
+<td><strong>顶点光照（<code>VERTEXLIGHT_ON</code>）</strong></td>
+<td><strong>第 32 段（9.1.2 顶点照明）</strong></td>
+</tr>
+<tr>
+<td><strong>延迟渲染路径的 Pass</strong></td>
+<td><strong>第 33 段（9.1.3 延迟渲染）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🔥🔥 <strong>看着这张表，你就明白"30 行"是怎么来的了</strong> —— <strong>它不是"代码更聪明"，是"把 120 行样板代码搬进了引擎"。</strong></p>
+<p>🎯 <strong>所以"表面着色器"和"顶点/片元着色器"的关系，不是"高级 vs 低级"，是"自动化 vs 手动"。</strong> <strong>自动化省事，但你也失去了"控制权"</strong> —— <strong>你没法自己决定"这个 Pass 什么时候画"、"混合模式是什么"、"要不要写深度"。</strong></p>
+<p>📌 <strong>这就是"抽象"的永恒代价：</strong> <strong>你得到"不用管"，就失去"能干预"。</strong> <strong>而当你需要"干预"时（比如第 14 章那些 NPR 效果、第 15 章那些 <code>clip</code>），表面着色器就不够用了</strong> —— <strong>这也是为什么这本书前面 16 章全用顶点/片元。</strong></p>
+</blockquote>
+<hr>
+<h2>四、<code>Input</code> 里那些"魔法名字"（书里没讲，但读代码全靠它）</h2>
+<p><strong>这段代码里有一个"最神秘"的地方，书里没解释：</strong></p>
+<pre><code class="language-hlsl">struct Input {
+    float2 uv_MainTex;
+    float2 uv_BumpMap;
+};
+</code></pre>
+<p><strong><code>IN.uv_MainTex</code> 是谁赋值的？</strong> 代码里根本没写 <code>TRANSFORM_TEX</code>！</p>
+<p><strong>答案是：表面着色器有一套"命名约定（naming convention）"。</strong></p>
+<p><strong>你声明 <code>uv_</code> + 纹理名，Unity 就自动帮你算好"带 Tiling/Offset 的 UV"。</strong></p>
+<table>
+<thead>
+<tr>
+<th>你写的</th>
+<th>Unity 自动做的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>float2 uv_MainTex</code></strong></td>
+<td><strong><code>TRANSFORM_TEX(v.texcoord, _MainTex)</code></strong>（含 <code>_MainTex_ST</code>）</td>
+</tr>
+<tr>
+<td><strong><code>float3 worldPos</code></strong></td>
+<td><strong>世界坐标</strong></td>
+</tr>
+<tr>
+<td><strong><code>float3 worldNormal</code></strong></td>
+<td><strong>世界空间法线（已归一化）</strong></td>
+</tr>
+<tr>
+<td><strong><code>float4 screenPos</code></strong></td>
+<td><strong>屏幕坐标（含平台修正）</strong></td>
+</tr>
+<tr>
+<td><strong><code>float3 viewDir</code></strong></td>
+<td><strong>视角方向（已归一化）</strong></td>
+</tr>
+<tr>
+<td><strong><code>float4 color : COLOR</code></strong></td>
+<td><strong>顶点颜色</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>这就是"约定优于配置"的经典设计</strong>：<strong>你不用写"怎么算 UV"，只要写"我要哪个 UV"。</strong></p>
+<p><strong>而这也解释了"为什么表面着色器能那么短"</strong> —— <strong>那些"看起来必须写"的东西（<code>TRANSFORM_TEX</code>、<code>normalize</code>、屏幕坐标的翻转处理），全被"名字"接管了。</strong></p>
+<p>📌 <strong>副作用</strong>：<strong>如果你写的是 <code>float2 mainUV</code>（不叫 <code>uv_MainTex</code>），Unity 就不会自动填，编译能过但值是 0</strong> —— <strong>"不报错，只是全黑"</strong>。<strong>这是表面着色器最常见的坑。</strong></p>
+<p>⚠️ <strong>另一个坑</strong>：<strong><code>uv_MainTex</code> 用的是"原始 UV + <code>_MainTex_ST</code>"，如果你想用"第二套 UV（<code>TEXCOORD1</code>）"，得写 <code>uv2_MainTex</code>。</strong> <strong>写错了就用错 UV，同样不报错。</strong></p>
+</blockquote>
+<hr>
+<h2>五、17.2 编译指令：那一行 <code>#pragma surface</code></h2>
+<blockquote>
+<p><strong>一个表面着色器中最重要的部分是<code>两个结构体</code>以及它的<code>编译指令</code>。</strong> 其中，<strong>两个结构体是表面着色器中不同函数之间信息传递的桥梁，而编译指令是我们和 Unity 沟通的重要手段。</strong></p>
+<p>编译指令最重要的作用是<strong>指明该表面着色器使用的表面函数和光照函数</strong>，并设置一些可选参数。<strong>表面着色器的 CG 块中的第一句代码往往就是它的编译指令。</strong> 编译指令的一般格式如下：</p>
+<p>```hlsl</p>
+<h1>pragma surface surfaceFunction lightModel [optionalparams]</h1>
+<p>```</p>
+<p>其中，<strong><code>#pragma surface</code> 用于指明该编译指令是用于定义表面着色器的</strong>，在它后面需要指明<strong>使用的表面函数（<code>surfaceFunction</code>）</strong>和<strong>光照模型（<code>lightModel</code>）</strong>，同时还可以使用<strong>一些可选参数</strong>来控制表面着色器的一些行为。</p>
+</blockquote>
+<p><strong><code>#pragma surface surf Lambert</code> 这一行，就是"整个抽象层的入口"。</strong></p>
+<p><strong>它一句话告诉了 Unity 三件事：</strong></p>
+<ol>
+<li><strong><code>surf</code></strong> —— 用这个函数算表面属性；</li>
+<li><strong><code>Lambert</code></strong> —— 用这个光照模型算光照；</li>
+<li><strong>（隐含）</strong> —— 请根据上面两条，<strong>自动生成 Base Pass / Add Pass / ShadowCaster / 延迟路径……</strong></li>
+</ol>
+<blockquote>
+<p>🎯 <strong>所以表面着色器的"魔法"全在这一行</strong>：<strong>它不是一个"函数调用"，是一个"代码生成指令"。</strong> <strong>编译器看到它，才去"写"那 150 行。</strong></p>
+</blockquote>
+<p><strong>还有一个细节值得注意：</strong></p>
+<blockquote>
+<p>和顶点/片元着色器需要<strong>包含到一个特定的 <code>Pass</code> 块中</strong>不同，<strong>表面着色器的 CG 代码是直接而且也必须写在 <code>SubShader</code> 块中</strong>，<strong>Unity 会在背后为我们生成多个 Pass</strong>。</p>
+<p>⚠️ <strong>这是一个"结构性"的变化</strong>：<strong><code>SubShader</code> 里直接放 <code>CGPROGRAM</code>，没有 <code>Pass { }</code> 包裹。</strong></p>
+<p><strong>因为 Pass 是"Unity 生成的"，不是"你写的"</strong> —— <strong>你连"有几个 Pass"都不该知道</strong>（这正是抽象的意义）。</p>
+<p>📌 <strong>但这也带来一个限制：一个 SubShader 里"只能有一个表面着色器"。</strong> <strong>你想写多个 Pass（比如第 14 章那个 <code>OUTLINE</code>）</strong>，<strong>要么用"普通的 Pass + 表面着色器混着写"，要么就放弃表面着色器。</strong></p>
+</blockquote>
+<hr>
+<h2>六、17.2.1 表面函数：<code>inout</code> 为什么这么设计</h2>
+<blockquote>
+<p>我们之前说过，表面着色器的优点在于<strong>抽象出了"表面"这一概念</strong>。<strong>与之前遇到的顶点/片元抽象层不同，一个对象的表面属性定义了它的反射率、光滑度、透明度等值。</strong> 而编译指令中的 <code>surfaceFunction</code> 就用于<strong>定义这些表面属性</strong>。</p>
+<p><code>surfaceFunction</code> <strong>通常就是名为 <code>surf</code> 的函数（函数名可以是任意的）</strong>，它的<strong>函数格式是固定的</strong>：</p>
+<p><code>hlsl
+void surf (Input IN, inout SurfaceOutput o)
+void surf (Input IN, inout SurfaceOutputStandard o)
+void surf (Input IN, inout SurfaceOutputStandardSpecular o)</code></p>
+<p>其中，<strong>后两个是 Unity 5 中由于引入了基于物理的渲染而新添加的两种结构体</strong>。<code>SurfaceOutput</code>、<code>SurfaceOutputStandard</code> 和 <code>SurfaceOutputStandardSpecular</code> 都是 <strong>Unity 内置的结构体</strong>，它们需要<strong>配合不同的光照模型使用</strong>，我们会在下一节进行更详细地解释。</p>
+</blockquote>
+<p><strong>为什么用 <code>inout</code> 而不是"返回值"？</strong></p>
+<p><strong>因为表面属性有七八个字段（<code>Albedo</code>、<code>Normal</code>、<code>Emission</code>、<code>Specular</code>、<code>Gloss</code>、<code>Alpha</code>），而你可能只想改其中一两个。</strong></p>
+<pre><code class="language-hlsl">// 用 inout：只想改 Albedo，其他留默认
+o.Albedo = tex.rgb;
+
+// 如果用返回值：你必须把每个字段都赋一遍（否则是 0）
+return (SurfaceOutput){ albedo, normal, emission, specular, gloss, alpha };
+</code></pre>
+<blockquote>
+<p>🎯 <strong><code>inout</code> 让"按需填充"成为可能 —— 这是很实用的 API 设计。</strong></p>
+<p><strong>而且它还有一个"隐含的好处"：<code>o</code> 在进来之前已经被"初始化成默认值"了</strong>（<code>Albedo = 0</code>、<code>Normal = (0,0,1)</code>、<code>Alpha = 1</code>……）。<strong>你只改你要改的，其他保持合理默认。</strong></p>
+</blockquote>
+<p><strong>三个结构体的分水岭，值得记：</strong></p>
+<table>
+<thead>
+<tr>
+<th>结构体</th>
+<th>时代</th>
+<th>字段</th>
+<th>配套光照模型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>SurfaceOutput</code></strong></td>
+<td>Unity 3~4</td>
+<td><strong><code>Albedo</code>、<code>Normal</code>、<code>Emission</code>、<code>Specular</code>、<code>Gloss</code>、<code>Alpha</code></strong></td>
+<td><strong><code>Lambert</code>、<code>BlinnPhong</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>SurfaceOutputStandard</code></strong></td>
+<td><strong>Unity 5（PBR）</strong></td>
+<td><strong><code>Albedo</code>、<code>Metallic</code>、<code>Smoothness</code>、<code>Occlusion</code>、<code>Normal</code>、<code>Emission</code>、<code>Alpha</code></strong></td>
+<td><strong><code>Standard</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>SurfaceOutputStandardSpecular</code></strong></td>
+<td><strong>Unity 5（PBR）</strong></td>
+<td><strong>同上，但用 <code>Specular</code> 代替 <code>Metallic</code></strong></td>
+<td><strong><code>StandardSpecular</code></strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🔥 <strong>看这两组字段的差别，你就看出"PBR 带来了什么"：</strong></p>
+<ul>
+<li><strong>老模型（<code>SurfaceOutput</code>）</strong>：<strong><code>Specular</code>（高光颜色）+ <code>Gloss</code>（光泽度）</strong> —— <strong>这是"美术直觉"参数</strong>（我想要多亮的高光）；</li>
+<li><strong>新模型（<code>SurfaceOutputStandard</code>）</strong>：<strong><code>Metallic</code>（金属度）+ <code>Smoothness</code>（光滑度）</strong> —— <strong>这是"物理材质"参数</strong>（它是金属还是塑料）。</li>
+</ul>
+<p><strong>从"高光多亮"到"这是不是金属"，这就是 PBR 的核心转变。</strong> <strong>第 18 章会专门讲。</strong></p>
+</blockquote>
+<hr>
+<h2>七、17.2.2 光照函数：四个内置 + 两种自定义签名</h2>
+<blockquote>
+<p>除了表面函数，我们还需要<strong>指定另一个非常重要的函数——光照函数</strong>。<strong>光照函数会使用表面函数中设置的各种表面属性，来应用某些光照模型</strong>，进而<strong>模拟物体表面的光照效果</strong>。</p>
+<p>Unity <strong>内置了基于物理的光照模型函数 <code>Standard</code> 和 <code>StandardSpecular</code></strong>（在 <strong><code>UnityPBSLighting.cginc</code></strong> 文件中被定义），以及<strong>简单的非基于物理的光照模型函数 <code>Lambert</code> 和 <code>BlinnPhong</code></strong>（在 <strong><code>Lighting.cginc</code></strong> 文件中被定义）。例如，在 <code>Chapter17-BumpedDiffuse</code> 中，我们就指定了使用 <code>Lambert</code> 光照函数。</p>
+</blockquote>
+<p><strong>四个内置，两个文件，一条清晰的分界线：</strong></p>
+<table>
+<thead>
+<tr>
+<th>光照模型</th>
+<th>所在文件</th>
+<th>类型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Lambert</code></strong></td>
+<td><strong><code>Lighting.cginc</code></strong></td>
+<td><strong>非 PBR（漫反射）</strong></td>
+</tr>
+<tr>
+<td><strong><code>BlinnPhong</code></strong></td>
+<td><strong><code>Lighting.cginc</code></strong></td>
+<td><strong>非 PBR（+ 高光）</strong></td>
+</tr>
+<tr>
+<td><strong><code>Standard</code></strong></td>
+<td><strong><code>UnityPBSLighting.cginc</code></strong></td>
+<td><strong>PBR（金属度工作流）</strong></td>
+</tr>
+<tr>
+<td><strong><code>StandardSpecular</code></strong></td>
+<td><strong><code>UnityPBSLighting.cginc</code></strong></td>
+<td><strong>PBR（高光工作流）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自定义光照函数的两种签名（书页 331）：</strong></p>
+<pre><code class="language-hlsl">// 用于不依赖视角的光照模型，例如漫反射
+half4 Lighting&lt;Name&gt; (SurfaceOutput s, half3 lightDir, half atten);
+
+// 用于依赖视角的光照模型，例如高光反射
+half4 Lighting&lt;Name&gt; (SurfaceOutput s, half3 lightDir, half3 viewDir, half atten);
+</code></pre>
+<blockquote>
+<p>🎯 <strong>注意这两个签名的差别只有"有没有 <code>viewDir</code>"，而这正好对应"漫反射 vs 高光"：</strong></p>
+<ul>
+<li><strong>漫反射</strong>：<strong>只关心"光从哪来"和"表面朝哪"</strong> → 不需要视角；</li>
+<li><strong>高光</strong>：<strong>还关心"你从哪看"</strong>（因为高光的"亮斑位置"随视角变）→ 需要 <code>viewDir</code>。</li>
+</ul>
+<p>📌 <strong>而"函数名叫什么"也是一个约定</strong>：<strong><code>Lighting</code> + 你的模型名</strong>（比如 <code>LightingMyToon</code>），<strong>然后在 <code>#pragma surface surf MyToon</code> 里引用 <code>MyToon</code></strong> —— <strong>Unity 会自动去找 <code>LightingMyToon</code>。</strong> <strong>又是一个"约定优于配置"。</strong></p>
+<p>⚠️ <strong>这就是为什么第 14 章那个卡通渲染"没法定制光照模型"</strong> —— <strong>我们当时写的是顶点/片元着色器，光照是自己算的。</strong> <strong>如果你用表面着色器，就可以写一个 <code>LightingToon</code>，让 Unity 帮你处理 Pass 和阴影。</strong> <strong>但代价是"你没法控制 Pass"</strong>（第 14 章要 <code>Cull Front</code> 的描边 Pass，表面着色器就不好办）。</p>
+</blockquote>
+<hr>
+<h2>八、17.2.3 那些参数：<code>noforwardadd</code> 是第 68 段那个坑的解药</h2>
+<blockquote>
+<p>在编译指令的最后，我们还可以设置一些<strong>可选参数（<code>optionalparams</code>）</strong>。这些可选参数包含了<strong>很多非常有用的指令类型</strong>，例如，<strong>开启/设置透明度混合/透明度测试，指明自定义的顶点和颜色修改函数，控制生成的代码</strong>等。</p>
+</blockquote>
+<p><strong>书里列了一批，我挑"实战最常用"的讲，并标出它们对应我们前面哪一段：</strong></p>
+<h3>① 阴影相关（<code>addshadow</code> / <code>fullforwardshadows</code> / <code>noshadow</code>）</h3>
+<blockquote>
+<p><strong><code>addshadow</code></strong> 参数会<strong>为表面着色器生成一个阴影投射的 Pass</strong>。<strong>通常情况下，Unity 可以直接在 <code>FallBack</code> 中找到通用的光照模式为 <code>ShadowCaster</code> 的 Pass</strong>，从而将物体正确地渲染到深度和阴影纹理中（详见 <strong>9.4 节</strong>）。但对于一些<strong>进行了顶点动画、透明度测试的物体</strong>，我们就<strong>需要对阴影的投射进行特殊处理</strong>，来为它们产生正确的阴影，正如我们在 <strong>11.3.3 节</strong>中看到的一样。</p>
+<p><strong><code>fullforwardshadows</code></strong> 参数则可以<strong>在前向渲染路径中支持所有光源类型的阴影</strong>。<strong>默认情况下，Unity 只支持最重要的平行光的阴影效果。</strong> 如果我们<strong>需要让点光源或聚光灯在前向渲染中也可以有阴影</strong>，就可以添加这个参数。相反地，如果我们<strong>不想对使用这个 Shader 的物体进行任何阴影计算</strong>，就可以使用 <strong><code>noshadow</code></strong> 参数来禁用阴影。</p>
+<p>🔥🔥 <strong>这三条全是"前面踩过的坑"的"一键版"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>你之前踩的坑</th>
+<th>现在的解药</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第 46 段（11.3 广告牌）：顶点动了影子不跟着动</strong> → <strong>自己写 <code>ShadowCaster</code></strong></td>
+<td><strong><code>addshadow</code></strong>（自动生成，且<strong>知道你的顶点修改函数</strong>）</td>
+</tr>
+<tr>
+<td><strong>第 63 段（15.1 消融）：<code>clip</code> 了但还是投实心阴影</strong> → <strong>自己写带 <code>clip</code> 的 <code>ShadowCaster</code></strong></td>
+<td><strong><code>addshadow</code></strong>（配合 <code>alphatest</code>）</td>
+</tr>
+<tr>
+<td><strong>第 70 段："点光源没有阴影"</strong></td>
+<td><strong><code>fullforwardshadows</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>⚠️ <strong><code>fullforwardshadows</code> 要小心用</strong>：<strong>"所有光源类型都支持阴影" = "所有光源都要额外渲染一遍阴影图"</strong>。<strong>第 67 段那个"4 个 draw call 渲阴影"会翻倍。</strong> <strong>移动端慎用。</strong></p>
+</blockquote>
+<h3>② 透明度相关（<code>alpha</code> / <code>alphatest</code>）</h3>
+<blockquote>
+<p>我们可以通过 <strong><code>alpha</code> 和 <code>alphatest</code></strong> 指令来<strong>控制透明度混合和透明度测试</strong>。例如，<strong><code>alphatest:VariableName</code> 指令会使用名为 <code>VariableName</code> 的变量来剔除不满足条件的片元</strong>。此时，我们可能还需要使用上面提到的 <strong><code>addshadow</code></strong> 参数来生成正确的阴影投射的 Pass。</p>
+<p>📌 <strong><code>alphatest:VariableName</code> 会自动生成 <code>clip()</code></strong> —— <strong>所以它自动继承了第 70 段那个"破 HSR"的代价</strong>（在 TBDR 上）。<strong>"方便"是有代价的，只是你看不见那行 <code>clip</code>。</strong></p>
+</blockquote>
+<h3>③ 光照相关的"移动端三连"（<code>noambient</code> / <code>novertexlights</code> / <code>noforwardadd</code>）</h3>
+<blockquote>
+<p><strong><code>noambient</code></strong> 参数会告诉 Unity <strong>不要应用任何环境光照或光照探针（light probe）</strong>。<strong><code>novertexlights</code></strong> 参数告诉 Unity <strong>不要应用任何逐顶点光照</strong>。<strong><code>noforwardadd</code></strong> 会<strong>去掉所有前向渲染中的额外的 Pass</strong>。也就是说，<strong>这个 Shader 只会支持一个逐像素的平行光</strong>，而其他的光源会<strong>按照逐顶点或 SH 的方法来计算光照影响</strong>。<strong>这个参数通常会用于移动平台版本的表面着色器中。</strong></p>
+<p>🔥🔥 <strong><code>noforwardadd</code> 就是第 68 段那个"点光源让 <code>Batches</code> 从 2 变成 8"的直接解药。</strong></p>
+<p><strong>回顾一下第 68 段</strong>：4 个物体 + 1 个点光源 → <code>Batches</code> 从 2 涨到 8、<code>Save by batching</code> 归零 —— <strong>因为多 Pass Shader 破坏了动态批处理。</strong></p>
+<p><strong><code>noforwardadd</code> 的作用</strong>：<strong>"不要生成 Add Pass"</strong> → <strong>每个物体永远只画一个 Base Pass</strong> → <strong>批处理不会被破坏、draw call 不涨、overdraw 不涨。</strong></p>
+<p><strong>代价</strong>：<strong>第二个、第三个光源的效果"降级成逐顶点或 SH"</strong>（第 32 段的顶点照明）—— <strong>光照会变"平"，但不卡了。</strong></p>
+<p>🎯 <strong>这就是"移动端三连"的取舍逻辑：</strong><br>
+- <strong><code>noambient</code></strong>：省掉环境光计算；<br>
+- <strong><code>novertexlights</code></strong>：省掉逐顶点光照；<br>
+- <strong><code>noforwardadd</code></strong>：<strong>省掉所有 Add Pass</strong>（<code>draw call</code> 和 <code>overdraw</code> 双降）。</p>
+<p><strong>三个一起用，就是"最低配版本"</strong> —— <strong>正好对应第 72 段那个"由俭入奢"的基线。</strong></p>
+</blockquote>
+<h3>④ 其他（<code>nolightmap</code> / <code>nofog</code> / 代码生成控制）</h3>
+<blockquote>
+<p>还有一些用于<strong>控制光照烘焙、雾效模拟</strong>的参数，如 <strong><code>nolightmap</code>、<code>nofog</code></strong> 等。</p>
+<p>一些指令还可以<strong>控制由表面着色器自动生成的代码</strong>，默认情况下，<strong>Unity 会为一个表面着色器生成相应的前向渲染路径、延迟渲染路径使用的 Pass</strong>，这会导致生……</p>
+<p>📌 <strong>最后这条"能控制生成什么 Pass"很重要</strong>：<strong>比如 <code>exclude_path:deferred</code> 可以让它"不生成延迟路径的 Pass"</strong> —— <strong>省体积、省变体。</strong> <strong>这是"抽象层"留给你的"后门"。</strong></p>
+</blockquote>
+<hr>
+<h2>九、一个历史评价：思想赢了，实现退场了</h2>
+<p><strong>这一章是 2016 年写的，到 2026 年，情况变了很多，我必须说清楚：</strong></p>
+<p><strong>① 表面着色器本身：在内置管线的"遗留"状态。</strong></p>
+<p><strong>URP / HDRP 完全不支持表面着色器</strong> —— 它们是 <strong>Scriptable Render Pipeline</strong>，Shader 必须手写 <code>HLSLPROGRAM</code>（或者用 Shader Graph 生成）。</p>
+<p><strong>② 但它的"思想"彻底赢了。</strong></p>
+<table>
+<thead>
+<tr>
+<th>表面着色器的思想</th>
+<th>今天的形态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>"只描述表面，不描述 Pass"</strong></td>
+<td><strong>Shader Graph（连节点，不写 Pass）</strong></td>
+</tr>
+<tr>
+<td><strong>"光照模型可替换"</strong></td>
+<td><strong>URP 的 <code>Lighting.hlsl</code> + 可插拔的 BRDF</strong></td>
+</tr>
+<tr>
+<td><strong>"自动生成多 Pass"</strong></td>
+<td><strong>SRP Batcher + 自动变体管理</strong></td>
+</tr>
+<tr>
+<td><strong>"命名约定自动填 UV"</strong></td>
+<td><strong>Shader Graph 的 <code>UV</code> 节点自动绑定</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>所以"Shaders must die"这个标题，某种意义上"应验了"</strong> —— <strong>不是"着色器死了"，是"手写顶点/片元着色器"从"唯一写法"变成了"底层写法"。</strong></p>
+<p><strong>今天绝大多数美术在 Shader Graph 里连节点，连一行 HLSL 都不写。</strong> <strong>这比 Aras 当年设想的"表面函数"还激进（连函数都不用写了）。</strong></p>
+<p>📌 <strong>那我们为什么还要学这一章？两个理由：</strong><br>
+1. <strong>看懂"抽象层"这件事</strong> —— <strong>任何"高级工具"背后都是"代码生成"，理解它就不会被它困住</strong>；<br>
+2. <strong>读懂 Shader Graph 生成的代码</strong> —— <strong>Shader Graph 的"Surface"部分，本质就是 <code>surf</code> 函数的可视化版</strong>（<code>Albedo</code> 节点就是 <code>o.Albedo</code>、<code>Normal</code> 节点就是 <code>o.Normal</code>）。<strong>你懂了表面着色器，就懂了 Shader Graph 的"骨架"。</strong></p>
+</blockquote>
+<p><strong>③ 一个"考古"价值</strong>：<strong>这一章是全书唯一"解剖 Unity 自己"的章节</strong>。<strong>它告诉你 Unity 内部怎么"把 30 行变成 150 行"</strong> —— <strong>这个"翻译过程"，比任何"效果实现"都更接近"引擎原理"。</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>章首是一段历史</strong>：<strong>2009 年 Aras Pranckevičius 写了 3 篇《Shaders must die》</strong>，<strong>2010 年 Unity 3 引入 Surface Shader</strong>。</li>
+<li>🎯🔥 <strong>核心论点："顶点/几何/片元着色器是对硬件友好的方式，但不符合人类的思考方式。"</strong> <strong>好的抽象应该"对人友好"，把"对硬件友好"的部分藏起来。</strong></li>
+<li>🔥 <strong>三层划分按"改动频率"排序</strong>：<strong>表面着色器（每个物体都不同，最常改）→ 光照模型（偶尔换）→ 光照着色器（衰减/阴影，几乎不改）。</strong> <strong>动机是"关注点分离"，只改变得最频繁的那层。</strong></li>
+<li>📌 <strong>表面着色器的本质："在顶点/片元着色器之上加一层抽象"</strong> —— <strong>它不是"更高级的技术"，是"自动化"。</strong></li>
+<li>🔥 <strong>30 行 vs 150 行，5 倍差距</strong>：<strong>因为 120 行样板代码被搬进了引擎</strong>（Base Pass / Add Pass / 阴影 / 光照贴图 / 雾 / 顶点光照 / 延迟路径）。</li>
+<li>🎯 <strong>最震撼的演示：加一个点光源 + 一个聚光灯，"不需要对代码做任何改动"</strong> —— <strong>它自动为每个影响物体的光源生成 Add Pass。</strong> <strong>这在顶点/片元版里要多写一整个 Pass + 阴影采样。</strong></li>
+<li>🎯🔥 <strong>"自动化 vs 手动"的代价：你得到"不用管"，就失去"能干预"。</strong> <strong>所以要 <code>Cull Front</code> 描边（14 章）、要 <code>clip</code>（15 章）、要自定义 Pass 时，表面着色器就不够用了</strong> —— <strong>这是全书前 16 章不用它的原因。</strong></li>
+<li>🔥🔥 <strong><code>Input</code> 里的"魔法名字"（书里没讲，但读代码全靠它）</strong>：<strong><code>uv_MainTex</code> 会自动变成 <code>TRANSFORM_TEX(v.texcoord, _MainTex)</code></strong>；<strong><code>worldPos</code>/<code>worldNormal</code>/<code>viewDir</code>/<code>screenPos</code> 都会被自动填充。</strong> <strong>"约定优于配置"——你写"要哪个 UV"，不写"怎么算"。</strong></li>
+<li>⚠️ <strong>最常见的坑：写成 <code>float2 mainUV</code>（不叫 <code>uv_MainTex</code>）→ 不自动填 → 值是 0 → 不报错，只是全黑。</strong> <strong>另一个坑：<code>uv2_MainTex</code> 才是第二套 UV，写错不报错但用错 UV。</strong></li>
+<li>📌 <strong><code>#pragma surface surf Lambert</code> 不是"函数调用"，是"代码生成指令"</strong> —— <strong>它一句话告诉 Unity"用哪个表面函数、哪个光照模型"，然后 Unity 去生成那 150 行。</strong></li>
+<li>📌 <strong>结构差异：表面着色器直接写在 <code>SubShader</code> 里（没有 <code>Pass { }</code>）</strong> —— <strong>因为 Pass 是 Unity 生成的，你连"有几个"都不该知道。</strong> ⚠️ <strong>所以一个 SubShader 只能有一个表面着色器</strong>（想加自定义 Pass 就得混写）。</li>
+<li>🔥 <strong><code>inout SurfaceOutput o</code> 的 <code>inout</code> 是有意设计的</strong> —— <strong>让"按需填充"成为可能</strong>（七八个字段只改一两个），<strong>而且 <code>o</code> 进来前已被初始化成合理默认值</strong>。</li>
+<li>🎯 <strong>三个结构体是 PBR 的分水岭</strong>：<strong><code>SurfaceOutput</code>（<code>Specular</code> + <code>Gloss</code>，美术直觉参数）</strong> vs <strong><code>SurfaceOutputStandard</code>（<code>Metallic</code> + <code>Smoothness</code>，物理材质参数）</strong> —— <strong>从"高光多亮"到"这是不是金属"，这就是 PBR 的核心转变</strong>（第 18 章）。</li>
+<li>🔥 <strong>四个内置光照模型，两个文件分家</strong>：<strong><code>Lambert</code>/<code>BlinnPhong</code> 在 <code>Lighting.cginc</code>（非 PBR）</strong>；<strong><code>Standard</code>/<code>StandardSpecular</code> 在 <code>UnityPBSLighting.cginc</code>（PBR）。</strong></li>
+<li>📌 <strong>自定义光照函数的两种签名，差别只有"有没有 <code>viewDir</code>"</strong> —— <strong>而这正好对应"漫反射 vs 高光"</strong>（漫反射不关心你从哪看）。</li>
+<li>📌 <strong>又是"约定"：函数必须叫 <code>Lighting</code> + 模型名</strong>（<code>LightingMyToon</code>），<strong><code>#pragma surface surf MyToon</code> 会自动去找它。</strong></li>
+<li>🔥🔥 <strong>17.2.3 那批参数全是"前面踩过的坑"的一键解药</strong>：<strong><code>addshadow</code>（解决第 46 段"顶点动了影子不动"、第 63 段"clip 了还投实心阴影"）</strong>、<strong><code>fullforwardshadows</code>（解决第 70 段"点光源没阴影"）</strong>、<strong><code>noshadow</code></strong>。</li>
+<li>⚠️ <strong><code>fullforwardshadows</code> 的代价：所有光源类型都渲阴影 = 第 67 段那个"4 个 draw call"会翻倍</strong> —— <strong>移动端慎用。</strong></li>
+<li>📌 <strong><code>alphatest:VariableName</code> 会自动生成 <code>clip()</code></strong> —— <strong>所以它自动继承了"破 HSR"的代价</strong>（第 70 段），<strong>"方便"是有代价的，只是你看不见那行。</strong></li>
+<li>🎯🔥 <strong><code>noforwardadd</code> 就是第 68 段"点光源让 Batches 从 2 变 8"的直接解药</strong> —— <strong>"不要生成 Add Pass" → 永远只画一个 Base Pass → 批处理不破、draw call 不涨、overdraw 不涨</strong>；<strong>代价是"第二个光源降级成逐顶点/SH"（光照变平，但不卡）。</strong></li>
+<li>🎯 <strong>"移动端三连"= <code>noambient</code> + <code>novertexlights</code> + <code>noforwardadd</code></strong> —— <strong>三个一起用就是"最低配版本"</strong>，正好对应第 72 段"由俭入奢"的基线。</li>
+<li>🎯🔥 <strong>历史评价：思想赢了，实现退场了</strong> —— <strong>URP/HDRP 完全不支持表面着色器</strong>（必须手写 <code>HLSLPROGRAM</code> 或用 Shader Graph），<strong>但它的思想全被继承</strong>：<strong>"只描述表面不描述 Pass" → Shader Graph；"光照模型可替换" → 可插拔 BRDF；"命名约定自动填" → UV 节点自动绑定。</strong></li>
+<li>🎯 <strong>"Shaders must die"某种意义上应验了</strong> —— <strong>不是"着色器死了"，是"手写顶点/片元着色器"从"唯一写法"变成"底层写法"。</strong> <strong>今天绝大多数美术在 Shader Graph 里连节点，一行 HLSL 都不写。</strong></li>
+<li>📌 <strong>那为什么还要学？两个理由</strong>：<strong>① 看懂"抽象层"——任何高级工具背后都是代码生成，理解它就不会被它困住</strong>；<strong>② 读懂 Shader Graph 生成的代码</strong>（它的 Surface 部分本质就是 <code>surf</code> 的可视化版：<code>Albedo</code> 节点 = <code>o.Albedo</code>、<code>Normal</code> 节点 = <code>o.Normal</code>）。</li>
+<li>🎯 <strong>这一章的"考古价值"</strong>：<strong>全书唯一"解剖 Unity 自己"的一章</strong> —— <strong>它讲的是"30 行怎么变成 150 行"这个翻译过程</strong>，<strong>比任何"效果实现"都更接近"引擎原理"。</strong></li>
+<li><strong>下一段（17.3 两个结构体）预告</strong>：<strong><code>SurfaceOutput</code> / <code>SurfaceOutputStandard</code> / <code>SurfaceOutputStandardSpecular</code> 的每个字段是什么意思、<code>Input</code> 里那些"特殊名字"的完整清单、以及"表面着色器生成的代码到底长什么样"（如果书里有的话）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_72.html" rel="noopener noreferrer">上一篇：按对象、顶点、像素分配计算</a>　·　<a href="posts-draft_unity_shader_74.html" rel="noopener noreferrer">下一篇：表面着色器的 Input 与 SurfaceOutput</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_74.html">‹ <!-- -->Unity Shader 入门精要 · 74｜表面着色器的 Input 与 SurfaceOutput</a><a href="posts-draft_unity_shader_72.html">Unity Shader 入门精要 · 72｜按对象、顶点、像素分配计算<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

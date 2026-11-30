@@ -1,0 +1,112 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 23｜高度纹理、法线纹理与切线空间 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_23"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 23｜高度纹理、法线纹理与切线空间</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 23 段 · 原书第 7 章《基础纹理》</p>
+<h2>先补完 7.1.2 最后两个属性（Max Size / Format）</h2>
+<blockquote>
+<p>最后，我们来讲一下<strong>纹理的最大尺寸和纹理模式</strong>。当我们在不同平台发布游戏时，<strong>需要考虑目标平台的纹理尺寸和质量问题。Unity 允许我们为不同目标平台选择不同的分辨率。</strong></p>
+<p><strong>如果导入的纹理大小超过了 Max Texture Size 中的设置值，那么 Unity 将会把该纹理缩放为这个最大分辨率。</strong><br>
+<strong>理想情况下，导入的纹理可以是非正方形的，但长宽的大小应该是 2 的幂</strong>，例如 2、4、8、16、32、64 等。<br>
+<strong>如果使用了非 2 的幂大小（Non Power of Two，NPOT）的纹理，那么这些纹理往往会占用更多的内存空间，而且 GPU 读取该纹理的速度也会有所下降。</strong><br>
+<strong>有一些平台甚至不支持这种 NPOT 纹理，这时 Unity 在内部会把它缩放成最近的 2 的幂大小。</strong><br>
+<strong>出于性能和空间的考虑，我们应该尽量使用 2 的幂大小的纹理。</strong></p>
+<p>而 <strong>Format 决定了 Unity 内部使用哪种格式来存储该纹理。</strong> 如果我们将 Texture Type 设置为 Advanced，那么会有更多的 Format 供我们选择。<br>
+<strong>使用的纹理格式精度越高（例如使用 Truecolor），占用的内存空间越大，但得到的效果也越好。</strong> 我们可以从纹理导入面板的最下方看到存储该纹理需要占用的内存空间（如果开启了多级渐远纹理技术，也会增加纹理的内存占用）。<br>
+<strong>当游戏使用了大量 Truecolor 类型的纹理时，内存可能会迅速增加，因此对于一些不需要使用很高精度的纹理（例如用于漫反射颜色的纹理），我们应该尽量使用压缩格式。</strong></p>
+</blockquote>
+<p>📌 两条实用经验：<strong>① 尺寸尽量用 2 的幂（256/512/1024）；② 漫反射贴图尽量压缩（ASTC / ETC2），法线贴图对精度更敏感，要谨慎压缩。</strong></p>
+<hr>
+<h2>7.2 凹凸映射</h2>
+<blockquote>
+<p><strong>纹理的另一种常见的应用就是凹凸映射（bump mapping）。</strong><br>
+<strong>凹凸映射的目的是使用一张纹理来修改模型表面的法线，以便为模型提供更多的细节。</strong><br>
+<strong>这种方法不会真的改变模型的顶点位置，只是让模型看起来好像是"凹凸不平"的，但可以从模型的轮廓处看出"破绽"。</strong></p>
+</blockquote>
+<p>🔥 <strong>这句话极其重要，请记住这个"破绽"</strong>：<strong>凹凸映射只是"骗光照"，几何根本没变</strong>。所以你<strong>从侧面看边缘（轮廓）时，它还是平的</strong>——这就是"看起来凹凸、摸起来光滑"。</p>
+<blockquote>
+<p><strong>有两种主要的方法可以用来进行凹凸映射：</strong><br>
+- <strong>一种方法是使用一张高度纹理（height map）来模拟表面位移（displacement），然后得到一个修改后的法线值，这种方法也被称为高度映射（height mapping）</strong>；<br>
+- <strong>另一种方法则是使用一张法线纹理（normal map）来直接存储表面法线，这种方法又被称为法线映射（normal mapping）</strong>。<br>
+<strong>尽管我们常常将凹凸映射和法线映射当成是相同的技术，但读者需要知道它们之间的不同。</strong></p>
+</blockquote>
+<h3>7.2.1 高度纹理</h3>
+<blockquote>
+<p>我们首先来看第一种技术，<strong>即使用一张高度图来实现凹凸映射。高度图中存储的是强度值（intensity），它用于表示模型表面局部的海拔高度。</strong><br>
+<strong>因此，颜色越浅表明该位置的表面越向外凸起，而颜色越深表明该位置越向里凹。</strong></p>
+<p><strong>这种方法的好处是非常直观，我们可以从高度图中明确地知道一个模型表面的凹凸情况，但缺点是计算更加复杂，在实时计算时不能直接得到表面法线，而是需要由像素的灰度值计算而得，因此需要消耗更多的性能。</strong></p>
+<p><strong>高度图通常会和法线映射一起使用，用于给出表面凹凸的额外信息。</strong> 也就是说，<strong>我们通常会使用法线映射来修改光照。</strong></p>
+</blockquote>
+<p>（<strong>为什么作者说高度图和法线映射"一起用"</strong>？因为<strong>美术更爱画/生成高度图</strong>（直观），<strong>但渲染要的是法线</strong>——所以引擎/工具会先把高度图转成法线图，运行时只用那张法线图。<strong>你手上见到的 <code>.png</code> 法线贴图，很多就是高度图转出来的。</strong>）</p>
+<h3>7.2.2 法线纹理（本节信息量最大）</h3>
+<blockquote>
+<p><strong>法线纹理中存储的就是表面的法线方向。</strong><br>
+<strong>由于法线方向的分量范围在 [-1, 1]，而像素的分量范围为 [0, 1]，因此我们需要做一个映射，通常使用的映射就是：</strong></p>
+</blockquote>
+<pre><code>pixel = (normal + 1) / 2
+</code></pre>
+<blockquote>
+<p><strong>这就要求，我们在 Shader 中对法线纹理进行纹理采样后，还需要对结果进行一次反映射的过程，以得到原先的法线方向。反映射的过程实际就是使用上面映射函数的逆函数：</strong></p>
+</blockquote>
+<pre><code>normal = pixel × 2 - 1
+</code></pre>
+<p>（<strong>这就是那个经典必背的两行</strong>：<strong>存的时候 <code>*0.5+0.5</code>，取出来 <code>*2-1</code></strong>。<strong>和第 16 段"法线可视化"用的完全是同一个映射</strong>——因为本质就是"把 [-1,1] 硬塞进 [0,1] 的像素里"。）</p>
+<p><strong>然后是核心问题：这些法线是"相对于哪个坐标系"的？</strong></p>
+<blockquote>
+<p>然而，<strong>由于方向是相对于坐标空间来说的</strong>，那么法线纹理中存储的法线方向在哪个坐标空间中呢？<br>
+<strong>对于模型顶点自带的法线，它们是定义在模型空间中的</strong>，因此一种直接的想法就是将修改后的模型空间中的表面法线存储在一张纹理中，<strong>这种纹理被称为是模型空间下的法线纹理（object-space normal map）</strong>。<br>
+<strong>然而，在实际制作中，我们往往会采用另一种坐标空间，即模型顶点的切线空间（tangent space）来存储法线。</strong></p>
+</blockquote>
+<p><strong>切线空间是什么？（这里用上了第 8 段的叉积）</strong></p>
+<blockquote>
+<p><strong>对于模型的每个顶点，它都有一个属于自己的切线空间，这个切线空间的原点就是该顶点本身，而 z 轴是顶点的法线方向（n），x 轴是顶点的切线方向（t），而 y 轴可由法线和切线叉积而得，也被称为是副切线（bitangent，b）或副法线。</strong></p>
+<p><strong>这种纹理被称为是切线空间下的法线纹理（tangent-space normal map）。</strong></p>
+</blockquote>
+<p>🔥 <strong>这段话值得反复读</strong>：<strong>切线空间是"每个顶点自己的一套坐标系"</strong>——<br>
+- <strong>原点 = 这个顶点本身</strong>；<br>
+- <strong>z 轴 = 法线 n</strong>（表面往外指的方向）；<br>
+- <strong>x 轴 = 切线 t</strong>（通常跟 UV 的 u 方向对齐）；<br>
+- <strong>y 轴 = 叉积 n × t</strong>（副切线 b，跟上一步用的 <code>cross(v.normal, v.tangent.xyz)</code> 完全对应，第 18 段假彩色代码里就有一行）。</p>
+<p><strong>为什么法线贴图是蓝紫色的？（这是本节最好玩的解释）</strong></p>
+<blockquote>
+<p>从图 7.13 中可以看出，<strong>模型空间下的法线纹理看起来是"五颜六色"的</strong>。这是因为<strong>所有法线所在的坐标空间是同一个坐标空间，即模型空间，而每个点存储的法线方向是各异的</strong>，有的是 (0,1,0)，经过映射后存储到纹理中就对应了 <strong>RGB(0.5, 1, 0.5) 浅绿色</strong>，有的是 (0,-1,0)，经过映射后存储到纹理中就对应了 <strong>(0.5, 0, 0.5) 紫色</strong>。</p>
+<p><strong>而切线空间下的法线纹理看起来几乎全部是浅蓝色的。</strong><br>
+<strong>这是因为，每个法线方向所在的坐标空间是不一样的，即是表面每点各自的切线空间。这种法线纹理其实就是存储了每个点在各自的切线空间中的法线扰动方向。</strong><br>
+<strong>也就是说，如果一个点的法线方向不变，那么在它的切线空间中，新的法线方向就是 z 轴方向，即值为 (0,0,1)，经过映射后存储在纹理中就对应了 RGB(0.5, 0.5, 1) 浅蓝色。</strong><br>
+<strong>而这个颜色就是法线纹理中大片蓝色。这些蓝色实际上说明顶点的大部分法线是和模型本身法线一样的，不需要改变。</strong></p>
+</blockquote>
+<p>🎯 <strong>到这一步你就彻底懂了</strong>：<br>
+- <strong>切线空间法线贴图默认值 = (0,0,1)</strong> → 映射成 <strong>(0.5, 0.5, 1)</strong> → <strong>淡蓝色</strong>；<br>
+- <strong>"平坦的地方"就是淡蓝，"凹下去/凸起来"的地方偏红/偏绿</strong>（x/y 分量变化）；<br>
+- <strong>所以你看到一张几乎全蓝的图，说明这块表面基本是平的</strong>。</p>
+<p><strong>那美术为啥偏爱切线空间？（作者列出了优缺点对比，这段很值得看）</strong></p>
+<blockquote>
+<p>总体来说，<strong>模型空间下的法线纹理更符合人类的直观认识</strong>，而且法线纹理本身也很直观，容易调整，因为不同的法线方向就代表了不同的颜色。<strong>但美术人员往往更喜欢使用切线空间下的法线纹理。</strong><br>
+那么，<strong>为什么他们更偏好使用这个看起来"很蹩脚"的切线空间呢？</strong></p>
+<p>实际上，法线本身存储在哪个坐标系中都是可以的，<strong>我们甚至可以选择存储在世界空间下</strong>。但问题是，<strong>我们并不是单纯地想要得到法线，后续的光照计算才是我们的目的</strong>。而选择哪个坐标系意味着<strong>我们需要把不同信息转换到相应的坐标系中</strong>。</p>
+</blockquote>
+<p><strong>✅ 模型空间法线的优点：</strong></p>
+<blockquote>
+<ul>
+<li><strong>实现简单，更加直观。</strong> 我们甚至都不需要模型原始的法线和切线等信息，也就是说，<strong>计算更少</strong>。生成它也非常简单，而<strong>如果要生成切线空间下的法线纹理，由于模型的切线一般是和 UV 方向相同，因此想要得到效果比较好的法线映射就要求纹理映射也是连续的</strong>。</li>
+<li><strong>在纹理坐标的缝合处和尖锐的边角部分，可见的突变（缝隙）较少，即可以提供平滑的边界。</strong> 这是因为<strong>模型空间下的法线纹理存储的是同一坐标系下的法线信息，因此在边界处通过插值得到的法线可以平滑变换</strong>。而<strong>切线空间下的法线纹理中的法线信息是依靠纹理坐标的方向得到的结果，可能会在边缘处或尖锐的部分造成更多可见的缝合迹象</strong>。</li>
+</ul>
+</blockquote>
+<p><strong>✅ 切线空间的优点（这条赢了）：</strong></p>
+<blockquote>
+<p><strong>但使用切线空间有更多优点。</strong><br>
+- <strong>自由度很高。模型空间下的法线纹理记录的是绝对法线信息，仅可用于创建它时的那个模型，而应用到其他模型上效果就完全错误了。而切线空间下的法线纹理记录的是相对法线信息，这意味着，即便把该纹理应用到一个完全不同的网格上，也可以得到一个合理的结果。</strong><br>
+- <strong>可进行 UV 动画。比如，我们可以移动一个纹理的 UV 坐标来实现一个凹凸移动的效果，但使用模型空间下的法线纹理会得到完全错误的结果。原因同上。这种 UV 动画在水或者火山熔岩这种类型的物体上会经常用到。</strong><br>
+- <strong>可以重用法线纹理。比如，一个砖块，我们仅使用一张法线纹理就可以用到所有的 6 个面上。原因同上。</strong><br>
+- <strong>可压缩。由于切线空间下的法线纹理中法线的 Z 方向总是正方向，因此我们可以仅存储 XY 方向，而推导得到 Z 方向。而模型空间下的法线纹理由于每个方向都是可能的，因此必须存储 3 个方向的值，不可压缩。</strong></p>
+<p><strong>切线空间下的法线纹理的前两个优点足以让很多人放弃模型空间下的法线纹理而选择它。</strong> 从上面的优点可以看出，<strong>切线空间在很多情况下都优于模型空间，而且可以节省美术人员的工作。因此，在本书中，我们使用的也是切线空间下的法线纹理。</strong></p>
+</blockquote>
+<p>💡 <strong>"可压缩"这条特别实用</strong>：因为 z 一定是正的，<strong>可以用两张通道存 x、y，z 用 <code>sqrt(1 - x² - y²)</code> 算出来</strong> —— 很多手游的法线贴图就是这么压的（所谓 "2 通道法线贴图"）。</p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>凹凸映射 = 用纹理改法线</strong>，<strong>不改顶点</strong> → 光照看着有起伏，<strong>但轮廓还是平的</strong>（从侧面能看出破绽）。</li>
+<li><strong>高度纹理</strong>：存"高低"，直观但<strong>要额外算导数才能得到法线</strong>；<strong>法线纹理</strong>：直接存法线，运行时更省事。</li>
+<li><strong>法线存储的两步映射</strong>：<code>pixel = (normal+1)/2</code> 存、<code>normal = pixel*2-1</code> 取——<strong>和"法线可视化"是同一个技巧</strong>。</li>
+<li><strong>切线空间 = 每个顶点自己的一套坐标系</strong>：<strong>原点在这个顶点，z = 法线，x = 切线，y = 副切线（叉积得来）</strong>。</li>
+<li>🎯 <strong>切线空间法线贴图默认是淡蓝色</strong>，因为"不变的法线"在切线空间里就是 <code>(0,0,1)</code> → 映射成 <code>(0.5,0.5,1)</code>；<strong>所以几乎全蓝 = 这块基本是平的</strong>。</li>
+<li><strong>切线空间胜出的四大理由</strong>：<strong>可复用（换模型也能用）、支持 UV 动画、可复用同一张贴图到多个面、可压缩（z 可推导）</strong>；模型空间的优势只有"简单 + 接缝少"。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_22.html" rel="noopener noreferrer">上一篇：纹理属性与单张纹理采样</a>　·　<a href="posts-draft_unity_shader_24.html" rel="noopener noreferrer">下一篇：在切线空间中实现法线映射</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_24.html">‹ <!-- -->Unity Shader 入门精要 · 24｜在切线空间中实现法线映射</a><a href="posts-draft_unity_shader_22.html">Unity Shader 入门精要 · 22｜纹理属性与单张纹理采样<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

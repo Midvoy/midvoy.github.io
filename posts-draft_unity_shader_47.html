@@ -1,0 +1,282 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 47｜广告牌的实现与顶点动画的三个坑 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_47"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 47｜广告牌的实现与顶点动画的三个坑</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 47 段 · 原书第 11 章《让画面动起来》</p>
+<h2>11.3.2（续）广告牌：从数学到代码</h2>
+<blockquote>
+<p>下面，我们将在 Unity 中实现上面提到的广告牌技术。<strong>在学习完本节后，我们可以得到类似图 11.6 中的效果。</strong></p>
+<p>图 11.6 …… 中间的图显示了当 <strong>Vertical Restraints 属性为 1</strong>，即<strong>固定法线方向为观察视角时</strong>所得到的效果，可以看出，<strong>所有的广告牌都完全面朝摄像机。</strong><br>
+右图显示了当 <strong>Vertical Restraints 属性为 0</strong>，即<strong>固定指向上的方向为 (0, 1, 0)</strong> 时所得到的效果，可以看出，<strong>广告牌虽然最大程度地面朝摄像机，但其指向上的方向并未发生改变。</strong></p>
+</blockquote>
+<p>📌 <strong>图 11.6 这张对比图，就是"两种广告牌模式"的最佳说明书，我先把它们区分清楚</strong>：</p>
+<blockquote>
+<p><strong><code>_VerticalBillboarding = 1</code>（法线固定）</strong>：<strong>连"上方向"都随便转</strong> → <strong>星星永远"正对你的脸"</strong> —— <strong>像路灯、光晕、血条</strong>（<strong>你从下往上看，它就是仰着的</strong>）。<br>
+<strong><code>_VerticalBillboarding = 0</code>（上方向固定为 <code>(0,1,0)</code>）</strong>：<strong>只能"原地打转"，不能"翻跟头"</strong> → <strong>星星的"上"永远朝天花板</strong> —— <strong>像草丛、旗子、树</strong>（<strong>草不可能"仰面朝天"</strong>）。<br>
+🎯 <strong>一句话</strong>：<strong>"是否能上下翻跟头"</strong> 就是这两者的分界。<strong>粒子/光晕可以翻，植物不行。</strong></p>
+</blockquote>
+<h3>属性与标签</h3>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _Color ("Color Tint", Color) = (1, 1, 1, 1)
+    _VerticalBillboarding ("Vertical Restraints", Range(0, 1)) = 1
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>_MainTex 是广告牌显示的透明纹理，_Color 用于控制显示整体颜色，_VerticalBillboarding 则用于调整是固定法线还是固定指向上的方向，即约束垂直方向的程度。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    // Need to disable batching because of the vertex animation
+    Tags {"Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent"
+    "DisableBatching"="True"}
+</code></pre>
+<blockquote>
+<p>在上面的设置中……<strong>在广告牌技术中，我们需要使用物体的模型空间下的位置来作为锚点进行计算。因此，在这里需要取消对该 Shader 的批处理操作。</strong></p>
+</blockquote>
+<p>📌 <strong>注意这里 <code>DisableBatching</code> 的理由和第 46 段的河流"略有不同"</strong>：</p>
+<blockquote>
+<p><strong>河流</strong>：<strong>因为要用 <code>v.vertex</code> 的"位置"算相位</strong>（<strong>批处理会改掉 <code>v.vertex</code> 的含义</strong>）。<br>
+<strong>广告牌</strong>：<strong>因为要把"模型空间的原点"当锚点</strong>（<strong>批处理会丢失"每个物体自己的原点"</strong>）。<br>
+📌 <strong>本质是同一个</strong>：<strong>批处理破坏"模型空间"，而这两者都依赖它。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">Pass {
+    Tags { "LightMode"="ForwardBase" }
+
+    ZWrite Off
+    Blend SrcAlpha OneMinusSrcAlpha
+    Cull Off
+</code></pre>
+<blockquote>
+<p>这里关闭了深度写入，开启并设置了混合模式，并关闭了剔除功能。<strong>这是为了让广告牌的每个面都能显示。</strong></p>
+</blockquote>
+<h3>顶点着色器：四段式计算</h3>
+<blockquote>
+<p>（4）<strong>顶点着色器是我们的核心，所有的计算都是在模型空间下进行的。</strong><br>
+<strong>我们首先选择模型空间的原点作为广告牌的锚点，并利用内置变量获取模型空间下的视角位置：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">// Suppose the center in object space is fixed
+float3 center = float3(0, 0, 0);
+float3 viewer = mul(_World2Object, float4(_WorldSpaceCameraPos, 1));
+</code></pre>
+<p>🔥 <strong><code>mul(_World2Object, float4(_WorldSpaceCameraPos, 1))</code> 这一行，是"换坐标系"的标准动作，值得单独说</strong>：</p>
+<blockquote>
+<p><strong><code>_WorldSpaceCameraPos</code> 是"摄像机在世界里的位置"</strong>（<strong>世界空间</strong>）。<br>
+<strong>但后面所有计算都要在"模型空间"里做</strong>（<strong>因为锚点是模型空间原点、顶点也是模型空间坐标</strong>）。<br>
+<strong>所以要"把摄像机拉到模型空间来"</strong> —— <strong>乘 <code>_World2Object</code>（世界→模型）</strong>。<br>
+📌 <strong><code>float4(..., 1)</code> 补上 <code>w=1</code></strong>，<strong>表示"这是一个点，不是方向"</strong>（<strong>第 10 章讲 <code>_LightMatrix0</code> 时那个 <code>w=1</code> 是同一个道理</strong>）。<br>
+🎯 <strong>为什么非要在模型空间算？</strong> 因为<strong>"锚点"是模型空间的原点</strong>，<strong>"顶点的偏移"也是模型空间的量</strong> —— <strong>全在同一个坐标系里，算法才干净</strong>。<strong>如果混着世界空间算，会被物体自身的旋转/缩放搞得一团糟。</strong></p>
+<p>然后，<strong>我们开始计算 3 个正交矢量。首先，我们根据观察位置和锚点计算目标法线方向，并根据 _VerticalBillboarding 属性来控制垂直方向上的约束度。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">float3 normalDir = viewer - center;
+// If _VerticalBillboarding equals 1, we use the desired view dir as the normal dir
+// Which means the normal dir is fixed
+// Or if _VerticalBillboarding equals 0, the y of normal is 0
+// Which means the up dir is fixed
+normalDir.y = normalDir.y * _VerticalBillboarding;
+normalDir = normalize(normalDir);
+</code></pre>
+<blockquote>
+<p><strong>当 _VerticalBillboarding 为 1 时，意味着法线方向固定为视角方向；当 _VerticalBillboarding 为 0 时，意味着向上方向固定为 (0, 1, 0)。</strong> 最后，我们需要对计算得到的法线方向进行归一化操作来得到单位矢量。</p>
+</blockquote>
+<p>🔥🔥 <strong><code>normalDir.y = normalDir.y * _VerticalBillboarding;</code> 这一行，是全节最"优雅"的一行，我把它讲透</strong>：</p>
+<blockquote>
+<p><strong>它没有写 <code>if...else</code> 两个分支，而是用一个乘法"连续地"控制两种模式。</strong><br>
+<strong><code>_VerticalBillboarding = 1</code></strong>：<strong><code>normalDir.y</code> 保持不变</strong> → <strong>法线完全指向摄像机</strong> → <strong>完全面向你</strong>（<strong>可以"仰头看天"</strong>）。<br>
+<strong><code>_VerticalBillboarding = 0</code></strong>：<strong><code>normalDir.y = 0</code></strong> → <strong>法线被"压平"到水平面里</strong> → <strong>它不能上下倾斜了</strong> → <strong>那"上方向"就只能是竖直的 <code>(0,1,0)</code></strong>（<strong>因为 up 必须垂直于 normal，normal 水平 → up 只能竖直</strong>）。<br>
+<strong>中间的 0.5</strong>：<strong>法线"半压在水平面上"</strong> → <strong>介于两者之间</strong>，<strong>过渡顺滑</strong>。<br>
+📌 <strong>所以这一行同时表达了"两种模式"和"两者之间的连续过渡"</strong> —— <strong>而且没有分支、没有插值函数，一次乘法。</strong><br>
+🎯 <strong>这是"参数化设计"的典范</strong>：<strong>能用连续量表达的，就别用 <code>if</code>。</strong> <strong>因为 <code>if</code> 只能给你"两个结果"，而连续量能给你"一整条光谱"。</strong></p>
+<p><strong>接着，我们得到了粗略的向上方向。为了防止法线方向和向上方向平行（如果平行，那么叉积得到的结果将是错误的），我们对法线方向的 y 分量进行判断，以得到合适的向上方向。</strong><br>
+<strong>然后，根据法线方向和粗略的向上方向得到向右方向，并对结果进行归一化。但由于此时向上的方向还是不准确的，我们又根据准确的法线方向和向右方向得到最后的向上方向：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">// Get the approximate up dir
+// If normal dir is already towards up, then the up dir is towards front
+float3 upDir = abs(normalDir.y) &gt; 0.999 ? float3(0, 0, 1) : float3(0, 1, 0);
+float3 rightDir = normalize(cross(upDir, normalDir));
+upDir = normalize(cross(normalDir, rightDir));
+</code></pre>
+<blockquote>
+<p><strong>这样，我们得到了所需的 3 个正交基矢量。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>abs(normalDir.y) &gt; 0.999 ? (0,0,1) : (0,1,0)</code> 这一行，是"防翻车"的老练写法，值得单独记</strong>：</p>
+<blockquote>
+<p><strong>问题</strong>：<strong>如果 <code>normalDir</code> 几乎竖直向上（<code>≈(0,1,0)</code>）</strong>，<strong>你还拿 <code>(0,1,0)</code> 去和它叉积</strong> → <strong>两个平行向量的叉积是零向量</strong> → <strong>归一化零向量就是 <code>NaN</code></strong> → <strong>顶点坐标变成 <code>NaN</code></strong> → <strong>整个广告牌"消失"或者"炸成一片"</strong>。<br>
+<strong>解法</strong>：<strong>检测到"法线快竖直了"，就换一个"不平行"的参考方向 <code>(0,0,1)</code></strong>。<br>
+📌 <strong><code>0.999</code> 这个阈值就是"留了个保险余量"</strong>（<strong>不是 <code>1.0</code>，因为浮点很难正好等于 1</strong>）。<br>
+🎯 <strong>这类"退化情况保护（degenerate case guard）"在图形学里到处都是</strong>：<strong>叉积平行、除法为零、开方负数、归一化零向量</strong> —— <strong>都是"平时不出现、一出现就整片画面崩"的东西。</strong> <strong>看到 <code>0.999</code>、<code>1e-5</code>、<code>max(0.0001, x)</code> 这种写法，就知道作者踩过坑。</strong></p>
+<p>这样，我们得到了所需的 3 个正交基矢量。<strong>我们根据原始的位置相对于锚点的偏移量以及 3 个正交基矢量，以计算得到新的顶点位置：</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">float3 centerOffs = v.vertex.xyz - center;
+float3 localPos = center + rightDir * centerOffs.x + upDir * centerOffs.y + normalDir.z * centerOffs.z;
+
+o.pos = mul(UNITY_MATRIX_MVP, float4(localPos, 1));
+</code></pre>
+<blockquote>
+<p>最后，把模型空间的顶点位置变换到裁剪空间中。</p>
+</blockquote>
+<p>🔥 <strong>这三行是"用新基向量重建位置"的标准写法，我拆开讲</strong>：</p>
+<blockquote>
+<p><strong><code>centerOffs = v.vertex - center</code></strong> → <strong>"这个顶点离锚点多远"</strong>（<strong>比如 Quad 的四个角，是 <code>(±0.5, ±0.5, 0)</code></strong>）。<br>
+<strong><code>center + rightDir*x + upDir*y + normalDir*z</code></strong> → <strong>"用新的三个轴，把这个偏移重新组装一遍"</strong>。<br>
+📌 <strong>这就是"旋转矩阵"的本质</strong>：<strong>把一个向量"按新基向量分解后重新组合"</strong>，<strong>等于"乘了一个旋转矩阵"</strong>。<br>
+🎯 <strong>写成这种"三个方向分别乘分量再相加"的形式，比写成矩阵乘法更直观</strong>（<strong>也避免了构造 <code>float3x3</code> 的麻烦</strong>），<strong>这是着色器里非常常见的"手写矩阵乘法"。</strong></p>
+</blockquote>
+<p>⚠️ <strong>但这里有一处"疑似笔误"，我必须标出来（书上这里写得很可疑）</strong>：</p>
+<blockquote>
+<p><strong>书里写的是 <code>normalDir.z * centerOffs.z</code></strong> —— <strong>注意是 <code>normalDir.z</code>（一个标量），而不是 <code>normalDir</code>（向量）。</strong><br>
+<strong>按对称性，这里显然应该是 <code>normalDir * centerOffs.z</code></strong>（<strong>x 用 <code>rightDir</code>、y 用 <code>upDir</code>、z 用 <code>normalDir</code>，三者都该是向量</strong>）。<br>
+📌 <strong>为什么它"居然还能跑"？</strong> 因为<strong>广告牌是一个"平的 Quad"，它的 <code>centerOffs.z</code> 恒等于 0</strong> → <strong><code>normalDir.z * 0 = 0</code></strong> → <strong>加 0 等于没加</strong> → <strong>"错误"被"零"掩盖了。</strong><br>
+⚠️ <strong>所以这个写法"对 Quad 无害、对立体模型有害"</strong> —— <strong>如果你把广告牌代码套到一个"有厚度"的模型上，就会看到"沿法线方向的偏移被压成了所有方向都加同一个标量"，模型会变形。</strong><br>
+🎯 <strong>这提醒我们</strong>：<strong>"代码能跑"不等于"代码正确"</strong> —— <strong>尤其是当"输入恰好让错误项为零"的时候。</strong> <strong>读代码时要问一句："如果这个变量不是 0，它还对吗？"</strong></p>
+</blockquote>
+<h3>为什么必须用 Quad，不能用 Plane</h3>
+<blockquote>
+<p><strong>需要说明的是，在上面的例子中，我们使用的是 Unity 自带的四边形（Quad）来作为广告牌，而不能使用自带的平面（Plane）。</strong><br>
+<strong>这是因为，我们的代码是建立在一个竖直摆放的多边形的基础上的，也就是说，这个多边形的顶点结构需要满足在模型空间下是竖直排列的。只有这样，我们才能使用 v.vertex 来计算得到正确的相对于中心的位置偏移量。</strong></p>
+</blockquote>
+<p>🔥 <strong>"竖直摆放"这四个字，是这段代码的"隐含前提"，值得说得更直白</strong>：</p>
+<blockquote>
+<p><strong>Quad 的顶点在模型空间是"站着的"</strong>（<strong><code>XY</code> 平面，<code>z=0</code></strong>） → <strong>它的 <code>y</code> 分量就是"上"</strong>。<br>
+<strong>Plane 的顶点是"躺着的"</strong>（<strong><code>XZ</code> 平面，<code>y=0</code></strong>） → <strong>它的 <code>y</code> 分量恒为 0</strong> → <strong><code>upDir * centerOffs.y</code> 这一项恒等于 0</strong> → <strong>"上"这个维度没了</strong> → <strong>整个广告牌会"塌成一条线"或"完全错乱"。</strong><br>
+📌 <strong>所以不是"Plane 不能用"，是"这套代码假设了"y 是上"</strong> —— <strong>如果换成 Plane，你得把代码里的 x/y/z 对应关系全改一遍。</strong><br>
+🎯 <strong>这个细节特别典型</strong>：<strong>很多"抄来就能用"的 Shader，都暗含了"网格长什么样"的假设</strong>；<strong>一旦你换了模型，它就崩了，而你看不出问题在哪儿。</strong></p>
+</blockquote>
+<hr>
+<h2>11.3.3 注意事项：顶点动画的三个坑</h2>
+<blockquote>
+<p><strong>顶点动画虽然非常灵活有效，但有一些注意事项需要在此提醒读者。</strong></p>
+</blockquote>
+<h3>坑① 批处理：能不用模型空间，就别用</h3>
+<blockquote>
+<p><strong>首先，如 11.3.2 节看到的那样，如果我们在模型空间下进行了一些顶点动画，那么批处理往往就会破坏这种动画效果。</strong><br>
+<strong>这时，我们可以通过 SubShader 的 DisableBatching 标签来强制取消对该 Unity Shader 的批处理。</strong><br>
+<strong>然而，取消批处理会带来一定的性能下降，增加了 Draw Call，因此我们应该尽量避免使用模型空间下的一些绝对位置和方向来进行计算。</strong><br>
+<strong>在广告牌的例子中，为了避免显式使用模型空间中的中心来作为锚点，我们可以利用顶点颜色来存储每个顶点到锚点的距离值，这种做法在商业游戏中很常见。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>"用顶点颜色存储'每个顶点到锚点的偏移'"——这个技巧非常聪明，我一定要讲清楚它"为什么能绕开批处理"</strong>：</p>
+<blockquote>
+<p><strong>问题的根</strong>：<strong>批处理会"改掉 <code>v.vertex</code>"，但"顶点颜色 <code>v.color</code>"是"每个顶点自带的属性"，它不会被批处理篡改。</strong><br>
+<strong>所以</strong>：<strong>在建模时（或在导入前用脚本）把"这个顶点相对锚点的偏移"写进顶点色</strong> → <strong>Shader 里直接读 <code>v.color</code>，</strong> <strong>根本不需要 <code>v.vertex - center</code></strong> → <strong>即使被批处理合并，偏移量依然是对的。</strong><br>
+📌 <strong>本质是</strong>：<strong>把"需要模型空间才能算出来的信息"，提前"烘焙"进顶点属性里</strong> —— <strong>这样运行时就不再依赖模型空间。</strong><br>
+🎯 <strong>这个思路可以推广到很多地方</strong>：<strong>"锚点偏移"能烘、</strong> <strong>"某个方向"能烘、</strong> <strong>"随机种子"能烘进顶点色/UV2</strong> —— <strong>一旦"数据"变成了"顶点自带的属性"，它就跟"批处理"和平共处了。</strong><br>
+⚠️ <strong>代价</strong>：<strong>顶点色被占用了</strong>（<strong>本来可以用来做"顶点着色"，现在用来存数据</strong>），<strong>而且需要额外的"烘焙/预处理"步骤</strong>（<strong>美术或工具链要配合</strong>）。</p>
+</blockquote>
+<h3>坑② 阴影：影子"不跟着动"</h3>
+<blockquote>
+<p><strong>其次，如果我们想要对包含了顶点动画的物体添加阴影，那么如果仍然像 9.4 节中那样使用内置的 Diffuse 等包含的阴影 Pass 来渲染，就得不到正确的阴影效果（这里指的是无法向其他物体正确地投射阴影）。</strong><br>
+<strong>这是因为，我们讲过 Unity 的阴影绘制需要调用一个 ShadowCaster Pass，而如果直接使用这些内置的 ShadowCaster Pass，这个 Pass 中并没有进行相关的顶点动画，因此 Unity 会仍然按照原来的顶点位置来计算阴影，这并不是我们希望看到的。</strong><br>
+<strong>这时，我们就需要提供一个自定义的 ShadowCaster Pass，在这个 Pass 中，我们将进行同样的顶点变换过程。</strong><br>
+<strong>需要注意的是，在前面的实现中，如果涉及半透明物体我们都把 Fallback 设置成了 Transparent/VertexLit，而 Transparent/VertexLit 没有定义 ShadowCaster Pass，因此也就不会产生阴影（详见 9.4.5 节）。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>"影子是直的，水在动"——这个画面我印象特别深（图 11.7），它把"阴影是另一套渲染"这件事讲得再清楚不过了</strong>：</p>
+<blockquote>
+<p><strong>你的 Base Pass 里写了顶点动画 → 物体在动</strong> ✅<br>
+<strong>但 ShadowCaster Pass 是 Unity 内置的（或者 Fallback 借来的），它里面</strong>没有<strong>你的顶点动画</strong> → <strong>它按"原始顶点位置"算阴影</strong> → <strong>影子还是"直的"。</strong><br>
+📌 <strong>这就是第 35 段那句"ShadowCaster 是另一个渲染器，它有自己独立的逻辑"的又一次应验</strong> —— <strong>你的 alpha 裁剪不会自动传过去，你的顶点动画也不会。</strong><br>
+🎯 <strong>一句话</strong>：<strong>"你在主 Pass 里做的任何'形状改动'，都得在 ShadowCaster 里再做一遍。"</strong></p>
+<p>在本书资源的 <strong>Scene_11_3_3</strong> 场景中，我们给出了计算顶点动画的阴影的一个例子。在这个例子中，我们使用了 11.3.1 节中的大部分代码，模拟一个波动的水流。同时，我们开启了场景中平行光的阴影效果，并添加了一个平面来接收来自"水流"的阴影。<br>
+<strong>我们还把这个 Unity Shader 的 Fallback 设置为了内置的 VertexLit，这样 Unity 将根据 Fallback 最终找到 VertexLit 中的 ShadowCaster Pass 来渲染阴影。</strong> 图 11.7 给出了这样的结果。</p>
+<p>可以看出，<strong>此时虽然 Water 模型发生了形变，但它的阴影并没有产生相应的动画效果。为了正确绘制变形对象的阴影，我们就需要提供自定义的 ShadowCaster Pass。</strong></p>
+</blockquote>
+<h3>自定义 ShadowCaster Pass</h3>
+<blockquote>
+<p>在这个 Shader 中，我们提供了一个 ShadowCaster Pass，相关代码如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">// Pass to render object as a shadow caster
+Pass {
+    Tags { "LightMode" = "ShadowCaster" }
+
+    CGPROGRAM
+
+    #pragma vertex vert
+    #pragma fragment frag
+
+    #pragma multi_compile_shadowcaster
+
+    #include "UnityCG.cginc"
+
+    float _Magnitude;
+    float _Frequency;
+    float _InvWaveLength;
+    float _Speed;
+
+    struct a2v {
+        float4 vertex : POSITION;
+        float4 texcoord : TEXCOORD0;
+    };
+
+    struct v2f {
+        V2F_SHADOW_CASTER;
+    };
+
+    v2f vert(a2v v) {
+        v2f o;
+
+        float4 offset;
+
+        offset.yzw = float3(0.0, 0.0, 0.0);
+
+        offset.x = sin(_Frequency * _Time.y + v.vertex.x * _InvWaveLength + v.vertex.y * _InvWaveLength + v.vertex.z * _InvWaveLength) * _Magnitude;
+
+        v.vertex = v.vertex + offset;
+
+        TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
+
+        return o;
+    }
+
+    fixed4 frag(v2f i) : SV_Target {
+        SHADOW_CASTER_FRAGMENT(i)
+    }
+
+    ENDCG
+}
+</code></pre>
+<blockquote>
+<p><strong>阴影投射的重点在于我们需要按正常 Pass 的处理来剔除片元或进行顶点动画，以便阴影可以和物体正常渲染的结果相匹配。</strong><br>
+<strong>在自定义的阴影投射的 Pass 中，我们通常会使用 Unity 提供的内置宏 V2F_SHADOW_CASTER、TRANSFER_SHADOW_CASTER_NORMALOFFSET（旧版本中会使用 TRANSFER_SHADOW_CASTER）和 SHADOW_CASTER_FRAGMENT 来计算阴影投射时需要的各种变量</strong>，而我们可以只关注自定义计算的部分。</p>
+</blockquote>
+<p>⚠️ <strong>注意代码里那四行 <code>float _Magnitude; float _Frequency; ...</code> —— 这个"重复声明"不是废话，而是一个大坑的解药</strong>：</p>
+<blockquote>
+<p><strong>你必须知道：每个 <code>CGPROGRAM ... ENDCG</code> 块是"独立的编译单元"。</strong> <strong>Pass 和 Pass 之间，变量不共享。</strong><br>
+<strong>所以在 Base Pass 里声明的 <code>_Magnitude</code>，到了 ShadowCaster Pass 里</strong>根本不存在<strong>。</strong><br>
+<strong>如果你忘了在这里重新声明</strong> → <strong><code>_Magnitude</code> 取到 0</strong> → <strong><code>offset.x = sin(...) * 0 = 0</code></strong> → <strong>顶点不动</strong> → <strong>阴影又变成"直的"</strong>。<br>
+📌 <strong>而且这个错"很安静"</strong>：<strong>不报错、不警告，就是"阴影不跟着动"</strong> —— <strong>和你"根本没写自定义 ShadowCaster"时的症状一模一样</strong>，<strong>极难区分。</strong><br>
+🎯 <strong>所以"变量要在每个 Pass 里都声明"是 Unity Shader 的一条硬规矩</strong> —— <strong>（另一种做法是把公共变量放进 <code>CGINCLUDE</code> 块，Unity 会自动在每个 Pass 前插入，省去重复）。</strong></p>
+<p><strong>在自定义的阴影投射的 Pass 中</strong>，我们首先在 v2f 结构体中利用 V2F_SHADOW_CASTER 来定义阴影投射需要定义的变量。<br>
+<strong>随后，在顶点着色器中，我们首先按之前对顶点的处理方法计算顶点的偏移量，不同的是，我们直接把偏移值加到顶点位置变量中，再使用 TRANSFER_SHADOW_CASTER_NORMALOFFSET 来让 Unity 为我们完成剩下的事情。</strong><br>
+<strong>在片元着色器中，我们直接使用 SHADOW_CASTER_FRAGMENT 来让 Unity 自动完成阴影投射的部分，把结果输出到深度图和阴影映射纹理中。</strong></p>
+</blockquote>
+<p>📌 <strong>注意那个"直接 <code>v.vertex = v.vertex + offset</code>"的写法，和主 Pass 里的 <code>mul(MVP, v.vertex + offset)</code> 是"两种风格"</strong>：</p>
+<blockquote>
+<p><strong>主 Pass</strong>：<strong>自己算 <code>localPos</code>，再自己乘 MVP</strong>（<strong>因为还要重建整个位置，不只是加偏移</strong>）。<br>
+<strong>ShadowCaster</strong>：<strong>直接改 <code>v.vertex</code>，然后交给宏</strong>（<strong>因为宏内部就是"用 <code>v.vertex</code> 算光源空间坐标"</strong>）。<br>
+📌 <strong>这就是"宏"的另一种用法</strong>：<strong>它替你写好了"标准流程"，你只要"把输入准备好"。</strong><br>
+🎯 <strong>呼应第 35 段那个"命名坑"</strong>：<strong>宏要 <code>v.vertex</code>、<code>v.normal</code></strong> —— <strong>所以这里 <code>a2v</code> 里必须有 <code>vertex</code></strong>，<strong>而且宏会用 <code>v</code> 这个名字</strong>（<strong><code>TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)</code> 内部写死了 <code>v.vertex</code></strong>）。</p>
+<p>通过 Unity 提供的这 3 个内置宏（在 UnityCG.cginc 文件中被定义），我们可以方便地自定义需要的阴影投射的 Pass，<strong>但由于这些宏里需要使用一些特定的输入变量，因此我们需要保证为它们提供了这些变量。</strong><br>
+<strong>例如，TRANSFER_SHADOW_CASTER_NORMALOFFSET 会使用名称 v 作为输入结构体，v 中需要包含顶点位置 v.vertex 和顶点法线 v.normal 的信息，我们可以直接使用内置的 appdata_base 结构体，它包含了这些必需的顶点变量。</strong><br>
+<strong>如果我们需要进行顶点动画，可以在顶点着色器中直接修改 v.vertex，再传递给 TRANSFER_SHADOW_CASTER_NORMALOFFSET 即可。</strong><br>
+<strong>在 15.1 节中，我们还会看到如何在阴影投射的 Pass 中剔除片元，以实现自定义的透明度测试效果。</strong></p>
+</blockquote>
+<p>📌 <strong>"<code>appdata_base</code> 就够了"——这句是个很实用的提示</strong>：</p>
+<blockquote>
+<p><strong><code>appdata_base</code> 是 Unity 内置的"最小顶点结构"</strong>：<strong><code>vertex</code>（位置）、<code>normal</code>（法线）、<code>texcoord</code>（UV）</strong> —— <strong>正好满足 <code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code> 的需求。</strong><br>
+📌 <strong>所以"我自己写 <code>a2v</code>"和"直接用 <code>appdata_base</code>"都行</strong>，<strong>后者更省事。</strong><br>
+🎯 <strong>书里这段自己写了 <code>a2v</code>（<code>vertex</code> + <code>texcoord</code>），没写 <code>normal</code></strong> —— <strong>理论上 <code>NORMALOFFSET</code> 需要法线</strong>，<strong>所以更稳妥的写法是直接用 <code>appdata_base</code></strong>（<strong>这也解释了作者为什么在后面特意提它</strong>）。</p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>两种广告牌模式</strong>：<strong><code>_VerticalBillboarding = 1</code> 法线固定（能上下翻跟头，像光晕/血条）</strong>；<strong><code>= 0</code> 上方向固定 <code>(0,1,0)</code>（只能原地打转，像草丛/旗子）</strong>——<strong>"是否能翻跟头"就是分界。</strong></li>
+<li><strong><code>mul(_World2Object, float4(_WorldSpaceCameraPos, 1))</code></strong>：<strong>把摄像机位置"拉到模型空间"</strong>，<strong>因为锚点和顶点都在模型空间，全在同一个坐标系里算法才干净</strong>；<strong><code>w=1</code> 表示"这是点不是方向"。</strong></li>
+<li>🔥🔥 <strong><code>normalDir.y *= _VerticalBillboarding</code> 是"参数化设计"的典范</strong>：<strong>=1 保持完整（法线指向摄像机）</strong>，<strong>=0 把 y 压平（法线水平 → up 只能竖直）</strong>，<strong>中间值平滑过渡</strong>——<strong>一行乘法替代 <code>if/else</code>，给出"一整条光谱"而不是"两个结果"。</strong></li>
+<li>🔥 <strong><code>abs(normalDir.y) &gt; 0.999 ? (0,0,1) : (0,1,0)</code> 是"退化情况保护"</strong>：<strong>法线竖直时用 <code>(0,1,0)</code> 叉积会得到零向量 → 归一化 NaN → 广告牌消失/炸开</strong>；<strong>换一个不平行参考方向就好。看到 <code>0.999</code>、<code>1e-5</code> 这种数，就知道作者踩过坑。</strong></li>
+<li><strong>"用新基向量重建位置"</strong>：<strong><code>center + rightDir*x + upDir*y + normalDir*z</code></strong> 就是<strong>"手写的旋转矩阵"</strong>（<strong>按新轴分解再重组</strong>），<strong>比构造 <code>float3x3</code> 更直观。</strong></li>
+<li>⚠️ <strong>书里 <code>normalDir.z * centerOffs.z</code> 疑似笔误</strong>（<strong>应为 <code>normalDir * centerOffs.z</code></strong>）；<strong>它"居然能跑"是因为 Quad 的 <code>centerOffs.z</code> 恒为 0，错误被零掩盖</strong>——<strong>"代码能跑 ≠ 代码正确"，读代码要问"如果这个变量不是 0，它还对吗"。</strong></li>
+<li><strong>必须用 Quad 不能用 Plane</strong>：<strong>Quad 顶点"站着"（<code>XY</code> 平面，<code>y</code> 是上）</strong>，<strong>Plane "躺着"（<code>XZ</code> 平面，<code>y</code> 恒 0）</strong> → <strong><code>upDir * centerOffs.y</code> 恒为 0 → "上"这个维度没了，整个塌掉</strong>；<strong>很多"抄来就用"的 Shader 都暗含"网格长什么样"的假设。</strong></li>
+<li>🔥🔥 <strong>坑① 批处理</strong>：<strong><code>DisableBatching</code> 能解决，但会增加 DrawCall</strong>；<strong>所以"尽量避免用模型空间的绝对位置"</strong> —— <strong>商业做法是"把'顶点到锚点的偏移'烘进顶点颜色"</strong>，<strong>因为 <code>v.color</code> 是"顶点自带属性"，批处理不会篡改</strong>（<strong>本质：把"运行时才算得出来的信息"提前烘焙进顶点属性</strong>）。</li>
+<li>🔥🔥 <strong>坑② 阴影</strong>：<strong>内置/借来的 <code>ShadowCaster</code> 里没有你的顶点动画 → 按原始顶点算阴影 → "水在动，影子是直的"（图 11.7）</strong>；<strong>这是第 35 段"ShadowCaster 是另一个渲染器"的又一次应验——"你在主 Pass 里做的任何形状改动，都得在 ShadowCaster 里再做一遍。"</strong></li>
+<li>⚠️ <strong><code>Transparent/VertexLit</code> 没有 <code>ShadowCaster</code> Pass</strong>（<strong>9.4.5 节</strong>），<strong>所以"半透明 + 顶点动画"的物体默认根本不产生阴影。</strong></li>
+<li>⚠️🔥 <strong>自定义 ShadowCaster 里必须"重新声明"所有用到的属性变量</strong>（<code>_Magnitude</code>、<code>_Frequency</code>…）——<strong>因为每个 <code>CGPROGRAM</code> 是独立编译单元，Pass 之间不共享变量</strong>；<strong>忘了声明 → 取到 0 → 顶点不动 → 阴影又是直的</strong>，<strong>而且"不报错、不警告"，和"没写自定义 Pass"症状一模一样，极难区分</strong>（<strong>另一种做法是把公共变量放进 <code>CGINCLUDE</code></strong>）。</li>
+<li><strong>两种"改顶点"的风格</strong>：<strong>主 Pass 自己乘 MVP（因为要重建整个位置）</strong>；<strong>ShadowCaster 直接改 <code>v.vertex</code> 再交给宏（宏内部就用 <code>v.vertex</code>）</strong>——<strong>宏替你写好标准流程，你只要"把输入准备好"。</strong></li>
+<li>📌 <strong><code>appdata_base</code>（<code>vertex</code> + <code>normal</code> + <code>texcoord</code>）正好满足 <code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code> 的需求</strong>，<strong>比手写 <code>a2v</code> 更稳妥</strong>（<strong><code>NORMALOFFSET</code> 需要法线，书里手写的 <code>a2v</code> 只给了 <code>vertex</code> 和 <code>texcoord</code></strong>）。</li>
+<li><strong>三个阴影宏</strong>（<strong>都在 <code>UnityCG.cginc</code></strong>）：<strong><code>V2F_SHADOW_CASTER</code>（定义输出变量）</strong>、<strong><code>TRANSFER_SHADOW_CASTER_NORMALOFFSET</code>（算光源空间位置 + 法线偏移）</strong>、<strong><code>SHADOW_CASTER_FRAGMENT</code>（写深度）</strong>——<strong>和第 35 段那套"平行光阴影"的宏是"兄弟关系"，一个管"投射"、一个管"接收"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_46.html" rel="noopener noreferrer">上一篇：顶点动画做河流，坐标变换做广告牌</a>　·　<a href="posts-draft_unity_shader_48.html" rel="noopener noreferrer">下一篇：搭建屏幕后处理的脚本框架</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_48.html">‹ <!-- -->Unity Shader 入门精要 · 48｜搭建屏幕后处理的脚本框架</a><a href="posts-draft_unity_shader_46.html">Unity Shader 入门精要 · 46｜顶点动画做河流，坐标变换做广告牌<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

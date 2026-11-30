@@ -1,0 +1,387 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 78｜反射方程、微表面与能量守恒 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_78"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 78｜反射方程、微表面与能量守恒</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 78 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>上一段停在 BRDF 的"两种理解"。这一段往下走：先把<strong>公式</strong>给出来，再讲<strong>漫反射项</strong>和<strong>高光反射项</strong>。</p>
+<hr>
+<h2>一、反射方程：渲染方程"去掉自发光"</h2>
+<blockquote>
+<p>一个更直观的理解是，<strong>当一束光线沿着入射方向 <code>I</code> 到达表面某点时，<code>f(I,v)</code> 表示了多少部分的能量被反射到了观察方向 <code>v</code> 上。</strong></p>
+<p>据此，我们给出基于物理渲染的技术中，<strong>第一个重要的等式——反射等式（<code>reflection equation</code>）</strong>：</p>
+<p><strong><code>Lo(v) = ∫_Ω f(I,v) × L_i(I)(n·I) dω_i</code></strong></p>
+</blockquote>
+<p><strong>这个式子我拆成四个因子（书里也拆了）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>因子</th>
+<th>名字</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>L_i(I)</code></strong></td>
+<td><strong>入射辐射率</strong></td>
+<td><strong>从 <code>I</code> 方向来了多少光</strong></td>
+</tr>
+<tr>
+<td><strong><code>f(I,v)</code></strong></td>
+<td><strong>BRDF</strong></td>
+<td><strong>这些光有多少"反"到 <code>v</code> 方向</strong>（权重）</td>
+</tr>
+<tr>
+<td><strong><code>(n·I)</code></strong></td>
+<td><strong>余弦因子</strong></td>
+<td><strong>斜着照，单位面积接收得少</strong>（第 19 段那个 <code>dot</code>）</td>
+</tr>
+<tr>
+<td><strong><code>∫_Ω ... dω_i</code></strong></td>
+<td><strong>半球积分</strong></td>
+<td><strong>把所有入射方向加起来</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>书里给了一个"不用积分"的解释，说得很好：</strong></p>
+<blockquote>
+<p>"想象我们现在要计算表面上某点的出射辐射率……该点的出射辐射率是由<strong>许多不同方向的入射辐射率叠加</strong>后的结果。其中，<strong>BRDF 表示了不同方向的入射光在该观察方向上的权重分布</strong>。我们把这些不同方向的光辐射率（<code>L_i(I)</code> 部分）<strong>乘以</strong>观察方向上所占的权重（<code>f(I,v)</code> 部分），<strong>再乘以</strong>它们在该表面的投影结果（<code>(n·I)</code> 部分），<strong>最后再把这些值加起来（即做积分）</strong>就是最后的出射辐射率。"</p>
+</blockquote>
+<p><strong>"加权求和"</strong> —— <strong>积分就是"连续版的求和"。</strong> 这一句把"吓人的积分"降维成"小学算术"。</p>
+</blockquote>
+<p><strong>然后书里点了它的"出身"：</strong></p>
+<blockquote>
+<p>反射等式实际上是<strong>渲染方程（rendering equation）的一个特殊情况</strong>，但它是基于物理基础的。</p>
+<p>🎯🔥 <strong>"反射方程 = 渲染方程 - 自发光项"</strong> —— 这句话值得展开：</p>
+<p><strong>渲染方程（Kajiya 1986）的完整形式是：</strong><br>
+<code>Lo = Le + ∫ Li × f × cosθ dω
+     ↑
+   自发光</code></p>
+<p><strong>反射方程就是"去掉 <code>Le</code>"的版本</strong> —— <strong>它只描述"反射"，不描述"发光"。</strong></p>
+<p>📌 <strong>这解释了第 74 段那个 <code>c.rgb += o.Emission</code> 为什么是"单独加"</strong> —— <strong>因为"自发光"不在反射方程里，是"另外一项"。</strong></p>
+<p><strong>所以"PBR 的完整着色"是"反射方程 + 自发光"</strong> —— <strong>两个部分，各算各的，最后相加。</strong> <strong>这就是 17.5 那个 <code>frag_surf</code> 的结构</strong>（<code>c += Lighting...</code>，然后 <code>c.rgb += o.Emission</code>）。</p>
+</blockquote>
+<hr>
+<h2>二、精确光源：积分退化成乘法（那个 <code>π</code> 从哪来）</h2>
+<blockquote>
+<p>在游戏渲染中，<strong>我们通常是一些精确光源（<code>punctual light sources</code>）打交道的，而不是计算所有入射光线在半球面上的积分。</strong> <strong>精确光源指的是那些方向确定、大小为无限小的光源</strong>，例如，<strong>常见的点光源、聚光灯等。</strong></p>
+<p>我们使用 <code>I_c</code> 来表示它的方向，使用 <code>c_light</code> 表示它的颜色。<strong>使用精确光源的最大的好处在于，我们可以大大简化上面的反射等式。</strong> 这里省略推导过程，直接给出结论，即<strong>对于一个精确光源，我们可以使用下面的等式来计算它在某个观察方向 <code>v</code> 上的出射辐射率</strong>：</p>
+<p><strong><code>Lo(v) = π f(I_c, v) × c_light (n·I_c)</code></strong></p>
+</blockquote>
+<p><strong>为什么"点光源"能让积分消失？</strong></p>
+<p><strong>因为"点光源"的立体角趋于 0</strong> —— <strong>它只占"一个方向"。</strong> <strong>所以"对所有方向积分"退化成"只算那一个方向"。</strong></p>
+<p><strong>但"乘以 <code>π</code>"是从哪来的？</strong> <strong>这是"单位换算"：</strong></p>
+<ul>
+<li><strong>积分形式</strong>：<code>Lo = ∫ f × Li × (n·l) dω</code>，<strong><code>Li</code> 的单位是"辐射率"（每球面度）</strong>；</li>
+<li><strong>精确光源</strong>：<strong>你给的是"辐照度"（<code>c_light</code>，不分方向）</strong> → <strong>要转成"辐射率"，得除以"点光源占的立体角"</strong>（趋于 0）→ <strong>数学上就"乘一个 <code>π</code>"</strong>（这是在"辐照度 ↔ 辐射率"的标准换算里出现的）。</li>
+</ul>
+<blockquote>
+<p>🎯 <strong>这个 <code>π</code> 的来去，是学 PBR 最容易被绕晕的地方，我把它打通：</strong></p>
+<p><strong>① 反射方程（精确光源版）</strong>：<code>Lo = π × f × c_light × (n·l)</code><br>
+<strong>② 漫反射的 BRDF</strong>：<code>f_Lambert = c_diff / π</code><br>
+<strong>③ 相乘</strong>：<code>Lo = π × (c_diff/π) × c_light × (n·l) = c_diff × c_light × (n·l)</code></p>
+<p>🔥🔥 <strong>看 —— <code>π</code> 和 <code>1/π</code> 正好抵消！</strong></p>
+<p><strong>所以"最终的漫反射颜色"就是"<code>albedo × 光源颜色 × dot(n, l)</code>"</strong> —— <strong>和第 19 段（6.1）我们手写的 <code>Lambert</code> 完全一样。</strong></p>
+<p>📌 <strong>换句话说：第 19 段那个"没有 <code>π</code> 的公式"，是"已经约掉 <code>π</code> 之后"的版本。</strong> <strong>而 PBR 的"完整形式"里，<code>π</code> 出现在"两处"，互相抵消。</strong></p>
+<p><strong>这就是为什么"很多人觉得 PBR 的公式'多此一举'"</strong> —— <strong>其实那两个 <code>π</code> 是"各管一件事"的</strong>（一个管"单位换算"，一个管"归一化"）。<strong>只是它们恰好约掉了。</strong></p>
+<p><strong>而如果你"只加一个 <code>π</code>"（比如自己写公式时忘了其中一个），颜色就会"亮 3.14 倍"或"暗 3.14 倍"</strong> —— <strong>这是 PBR 里最常见的"数值不对"的 bug。</strong></p>
+<p><strong>实用判据：<code>Lambert</code> 的最终颜色 ≈ <code>albedo × lightColor × NdotL</code>（没有 <code>π</code>）。</strong> <strong>如果你算出"过亮/过暗 3 倍"，就去找 <code>π</code>。</strong></p>
+</blockquote>
+<p><strong>"多个精确光源"怎么办？</strong></p>
+<blockquote>
+<p>如果场景中包含了<strong>多个精确光源</strong>，我们可以<strong>把它们分别代入上面的式子进行计算，然后把它们的结果相加即可。</strong></p>
+<p>🎯 <strong>"分别代入再相加" = "前向渲染的 <code>Base Pass</code> + N 个 <code>Add Pass</code>"</strong>（第 31 段）。</p>
+<p><strong>每个光源一个"加法项"</strong> —— <strong>这就是为什么"多一个光源 = 多一个 <code>draw call</code>"</strong>（第 68 段那个"2 变 8"）。</p>
+<p>📌 <strong>而"环境光（IBL）"为什么不用这个公式？</strong> <strong>因为环境光"不是点"，是"整个半球"</strong> → <strong>要回到积分</strong> → <strong>所以用"预计算的辐照度贴图 / 球谐（SH）"</strong>（第 39 段）。</p>
+<p><strong>这就是"PBR 的两种光源"</strong>：<strong>"精确光源"（点/聚光/平行光，实时算）+ "环境光"（IBL，查表）。</strong> <strong>第 16 章 16.6.3 那个"一个物体逐像素光源 &lt; 1"说的就是"精确光源要少"。</strong></p>
+</blockquote>
+<hr>
+<h2>三、两条判据：互易律 + 能量守恒</h2>
+<p><strong>这是全节最"可检验"的部分，我要重点讲：</strong></p>
+<blockquote>
+<p>下面，我们来看一下反射等式中的重要组成部分——<strong>BRDF 是如何得到的。可以看出，BRDF 决定了着色过程是否基于物理的。这可以由 BRDF 是否满足两个特性来判断：它是否满足交换律（<code>reciprocity</code>）和能量守恒（<code>energy conservation</code>）。</strong></p>
+<p><strong>交换律</strong>要求当<strong>交换 <code>I</code> 和 <code>v</code> 的值后，BRDF 的值不变</strong>，即<br>
+<strong><code>f(I,v) = f(v,I)</code></strong></p>
+<p>而<strong>能量守恒</strong>则要求<strong>表面反射的能量不能超过入射的光能</strong>，即<br>
+<strong><code>∀I, ∫_Ω f(I,v)(n·I)dω_v ≤ 1</code></strong></p>
+</blockquote>
+<p><strong>这两条我逐个讲"怎么用"：</strong></p>
+<h3>判据一：互易律（reciprocity）</h3>
+<p><strong><code>f(l,v) = f(v,l)</code></strong> —— <strong>"光源和相机对调，亮度不变"。</strong></p>
+<p><strong>物理意义："光路可逆"</strong>（Helmholtz 互易原理）。</p>
+<blockquote>
+<p>🎯 <strong>实用判据：</strong> <strong>写自定义 BRDF 时，"从左照、从右看"和"从右照、从左看"必须一样。</strong></p>
+<p><strong>不一致的后果：</strong> <strong>在"光线追踪（从相机出发）"和"前向渲染（从光源出发）"下，同一个材质会"亮度不同"。</strong></p>
+<p>📌 <strong>这条在"离线渲染"里是硬约束</strong>（因为要"双向采样"）；<strong>在"实时"里影响小一点</strong>（因为"只从光源算"），<strong>但"不一致"仍然说明"模型有问题"。</strong></p>
+</blockquote>
+<h3>判据二：能量守恒（energy conservation）</h3>
+<p><strong><code>∫ f (n·l) dω ≤ 1</code></strong> —— <strong>"反射出去的总能量，不能超过进来的"。</strong></p>
+<p><strong>注意"≤ 1"</strong> —— <strong>不是"= 1"</strong>（因为有"吸收"）。<strong><code>1 - 积分</code> 就是"被吸收的部分"。</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>这条是"PBR 和 <code>Blinn-Phong</code> 的分水岭"，我算给你看：</strong></p>
+<p><strong><code>Lambert</code> 的 BRDF：<code>f = c_diff/π</code></strong><br>
+<code>∫ (c_diff/π) (n·l) dω = (c_diff/π) × ∫(n·l)dω = (c_diff/π) × π = c_diff</code><br>
+<strong><code>c_diff ≤ 1</code>（因为它是"反射率"）</strong> → <strong>✅ 满足能量守恒。</strong></p>
+<p><strong><code>Blinn-Phong</code> 的 BRDF：<code>f = (n·h)^gloss × 某个系数</code></strong><br>
+<code>∫ (n·h)^gloss (n·l) dω = ?</code><br>
+<strong>这个积分"依赖于 <code>gloss</code>"</strong> —— <strong><code>gloss</code> 越大，"高光越集中"，积分"可能大于 1"</strong>（如果系数没归一化）。<br>
+<strong>而 <code>Blinn-Phong</code> 的标准写法"没有除以那个积分"</strong> → <strong>❌ 不守恒。</strong></p>
+<p>📌 <strong>"不守恒"的后果：</strong> <strong><code>gloss</code> 调大，高光"变亮"</strong>（因为能量集中到更小的立体角，峰值升高）→ <strong>"越光滑越亮"</strong> → <strong>在 HDR 下"过曝"</strong>。<br>
+<strong>而 PBR 的归一化 <code>D</code>（GGX/Beckmann）</strong> —— <strong>"积分恒为 1"</strong> → <strong>"无论 <code>roughness</code> 多大，总能量不变"</strong> → <strong>"不会爆"。</strong></p>
+<p>🎯 <strong>这就是我上一段说的"PBR 在 HDR 下更稳"的数学原因。</strong> <strong>不是"效果更好"，是"数学上保证不会溢出"。</strong></p>
+</blockquote>
+<p><strong>然后书里给了"两种现象对应两个项"的分工（这是 BRDF 的"结构"）：</strong></p>
+<blockquote>
+<p>基于这些理论，<strong>BRDF 可以用于描述两种不同的物理现象：表面反射和次表面散射。针对每种现象，BRDF 通常会包含一个单独的部分来描述它们</strong><br>
+—— <strong>用于描述表面反射的部分被称为高光反射项（<code>specular term</code>），以及用于描述次表面散射的漫反射项（<code>diffuse term</code>）</strong>，如图 18.5 所示。</p>
+<p>🎯 <strong>所以 <code>BRDF = 高光项 + 漫反射项</code></strong> —— <strong>两部分"各管一种散射"。</strong></p>
+<p><strong>而"为什么能相加"？</strong> <strong>因为"表面反射"和"次表面散射"是"两条独立的光路"</strong>（一个在表面弹走、一个进内部散出来）→ <strong>能量可以"分别算、再相加"。</strong></p>
+<p>📌 <strong>这解释了 PBR 里"金属没有 <code>diffuse</code>"</strong> —— <strong>因为"金属的折射光被吸收，没有次表面散射"</strong> → <strong><code>diffuse</code> 项为 0。</strong> <strong>第 77 段那个"金属没有漫反射"，在这里变成了"公式里就少一项"。</strong></p>
+</blockquote>
+<hr>
+<h2>四、18.1.3 漫反射项：为什么除以 <code>π</code></h2>
+<blockquote>
+<p>我们之前所学习的 <strong><code>Lambert</code> 模型就是最简单、也是应用最广泛的漫反射 BRDF。</strong> <strong>准确的 <code>Lambertian</code> BRDF 的表示为：</strong></p>
+<p><strong><code>f_Lambert(I,v) = c_diff / π</code></strong></p>
+</blockquote>
+<p><strong>然后是一个"重要澄清"（很多人会搞错）：</strong></p>
+<blockquote>
+<p>其中，<strong><code>c_diff</code> 表示漫反射光线所占的比例，它也通常被称为是漫反射颜色（<code>diffuse color</code>）。</strong></p>
+<p><strong>与我们之前讲过的 <code>Lambert</code> 光照模型不太一样的是，上面的式子实际上是一个定值，我们常见到的余弦（即 <code>(n·I)</code>）因子部分实际上是反射等式的一部分，而不是 BRDF 的部分。</strong></p>
+<p>🔥🔥 <strong>"<code>cos</code> 因子不在 BRDF 里，而在反射方程里" —— 这个区分非常重要，我展开：</strong></p>
+<table>
+<thead>
+<tr>
+<th>属于</th>
+<th>是什么</th>
+<th>依赖谁</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>BRDF（<code>f</code>）</strong></td>
+<td><strong>材质属性</strong></td>
+<td><strong>只依赖材质</strong>（<code>c_diff</code>）</td>
+</tr>
+<tr>
+<td><strong><code>cos</code> 因子（<code>n·l</code>）</strong></td>
+<td><strong>几何属性</strong></td>
+<td><strong>只依赖"光从哪来"和"表面朝哪"</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>所以 <code>Lambert</code> 的 BRDF 是"一个常数"</strong> —— <strong>"方向无关"正是"漫反射"的定义</strong>（光往哪散都一样）。</p>
+<p>🎯 <strong>而"<code>cos</code> 因子"的物理意义是"投影"</strong> —— <strong>斜着照，同样的光"摊"在更大的面积上，所以单位面积的能量少。</strong><br>
+<strong>这就是"兰伯特余弦定律"</strong>（第 19 段那个 <code>dot</code>）。</p>
+<p>📌 <strong>这个区分能解释"为什么 BRDF 可以'脱离几何'单独存在"</strong> —— <strong>因为它是"纯材质"。</strong><br>
+<strong>而"最终颜色 = BRDF × <code>cos</code> × 光源"</strong> —— <strong>"材质 × 几何 × 光源"，三个独立的因子相乘。</strong></p>
+<p><strong>这也是"为什么 PBR 的 BRDF 可以写成'一个函数 <code>f(l,v)</code>'而不用管'表面朝哪'"</strong> —— <strong>因为"朝向"在 <code>cos</code> 里。</strong></p>
+</blockquote>
+<p><strong>然后是"为什么除以 <code>π</code>"：</strong></p>
+<blockquote>
+<p>上面的式子之所以要<strong>除以 <code>π</code></strong>，是因为<strong>我们假设漫反射在所有方向上的强度都是相同的，而 BRDF 要求在半球内的积分值为 1。</strong> 因此，<strong>给定入射方向 <code>I</code> 的光源在表面某点的出射漫反射辐射率为</strong>：</p>
+<p><strong><code>L_diff = c_diff/π × L_i(I)(n·I)</code></strong></p>
+<p>🎯 <strong>"积分值为 1" 是 BRDF 的"归一化"要求</strong> —— <strong>因为"反射率"是"百分比"（0~1），积分必须 = 反射率。</strong></p>
+<p><strong>而 <code>∫(n·l)dω = π</code></strong>（对半球）—— <strong>所以必须"除以 <code>π</code>"才能"积分 = 1"。</strong></p>
+<p><strong>如果不除：</strong> <strong><code>∫ = c_diff × π ≈ 3.14 × c_diff</code></strong> → <strong>能量多 3 倍</strong> → <strong>物体"过亮、发白"。</strong></p>
+<p>📌 <strong>"为什么老 Shader 看起来发白"</strong> —— <strong>很多老 Shader 忘了除 <code>π</code>。</strong><br>
+<strong>而"为什么 PBR 的 <code>albedo</code> 是 <code>0~1</code>"</strong> —— <strong>因为它就是"反射率"，<code>1</code> 是"全反射"。</strong> <strong>如果没除 <code>π</code>，"全反射"会变成 <code>3.14</code>，颜色"溢出"。</strong></p>
+<p>🎯 <strong>所以"除以 <code>π</code>"是"让 <code>albedo</code> 的物理意义成立"的必要条件</strong> —— <strong>它是"归一化"，不是"调参"。</strong></p>
+</blockquote>
+<p><strong>然后是 Disney 的"升级版漫反射"：</strong></p>
+<blockquote>
+<p><strong><code>Lambert</code> 模型虽然简单，但很多基于物理的渲染选择了更复杂的漫反射项来模拟次表面散射的结果。</strong> 例如，在 Disney 使用的 BRDF 中，它的漫反射项为：</p>
+<p><strong><code>f_diff(I,v) = baseColor/π × (1 + (F_D90 - 1)(1 - n·I)^5)(1 + (F_D90 - 1)(1 - n·v)^5)</code></strong></p>
+<p>其中，<strong><code>F_D90 = 0.5 + 2 roughness (h·I)^2</code></strong></p>
+<p>在 Disney 的实现中，<strong><code>baseColor</code> 是表面颜色，通常由纹理采样得到，<code>roughness</code> 是表面的粗糙度。</strong> <strong>上面的漫反射项既考虑了在掠射角（<code>glancing angles</code>）漫反射项的能量变化，还考虑了表面的粗糙度对漫反射的影响。</strong> <strong>而上面的式子也正是 Unity 5 内部使用的漫反射项。</strong></p>
+</blockquote>
+<p><strong>这个式子干了什么？我用"人话"解释：</strong></p>
+<p><strong>它给 <code>Lambert</code> 乘了两个"修正因子"：</strong></p>
+<pre><code>f_diff = baseColor/π × [掠射修正(n·I)] × [掠射修正(n·v)]
+                         ↑                ↑
+                    光斜着照时         你看得斜时
+</code></pre>
+<p><strong>每个修正因子形如 <code>1 + (F_D90 - 1)(1 - n·I)^5</code>：</strong></p>
+<ul>
+<li><strong>正对着看（<code>n·I = 1</code>）</strong> → <strong><code>(1 - 1)^5 = 0</code></strong> → <strong>修正 = 1</strong>（不修正）；</li>
+<li><strong>掠射（<code>n·I ≈ 0</code>）</strong> → <strong><code>(1 - 0)^5 = 1</code></strong> → <strong>修正 = <code>F_D90</code></strong>。</li>
+</ul>
+<p><strong>所以"掠射时，亮度乘以 <code>F_D90</code>"。</strong></p>
+<p><strong>而 <code>F_D90 = 0.5 + 2 roughness (h·I)²</code>：</strong></p>
+<ul>
+<li><strong>粗糙度 = 0（光滑）</strong> → <strong><code>F_D90 = 0.5</code></strong> → <strong>掠射时反而"变暗"</strong>（0.5 倍）；</li>
+<li><strong>粗糙度 = 1</strong> → <strong><code>F_D90 = 0.5 + 2(h·I)²</code></strong> → <strong><code>(h·I)</code> 大时（正对）约 2.5</strong> → <strong>掠射时"变亮"</strong>。</li>
+</ul>
+<blockquote>
+<p>🎯🔥 <strong>"粗糙的物体，边缘更亮" —— 这是真实的物理现象，叫"逆向反射（retroreflection）/ 微表面遮挡的逆效应"。</strong></p>
+<p><strong>举个你能验证的例子：</strong> <strong>一块粗糙的石头/布料，从"很斜"的角度看，边缘会"发亮"（有点像'轮廓光'）。</strong> <strong>而光滑的球，边缘会"变暗"（因为菲涅耳反射强，但漫反射少）。</strong></p>
+<p><strong>而"为什么这块要算"？</strong> <strong>因为"真实的漫反射不是'完全均匀'的"</strong> —— <strong><code>Lambert</code> 假设"往哪看都一样"，但真实粗糙表面"边缘更亮"。</strong></p>
+<p>📌 <strong>所以"Disney 的漫反射项 = <code>Lambert</code> + 掠射修正"</strong> —— <strong>它在"<code>Lambert</code> 的基础上，补上了'粗糙度'和'视角'的影响"。</strong></p>
+<p>🎯 <strong>而"Unity 5 用了它"</strong> —— <strong>所以 Unity 的 <code>Standard</code> 在"掠射角"比"纯 <code>Lambert</code>"更真实。</strong><br>
+<strong>但代价是"多两次 <code>pow</code>（5 次方）"</strong> —— <strong>所以 Unity 有"低配版（<code>BRDF2</code>）"和"高配版（<code>BRDF1</code>）"。</strong> <strong>这就接上了 18.1.5 的"两种模型"。</strong></p>
+<p>⚠️ <strong>注意 <code>(h·I)²</code> 那个 <code>h·I</code></strong> —— <strong>它是"半角向量和光方向的点乘"</strong>（等于"半角"）。<strong>这个式子里"<code>h</code>"和"<code>I</code>"的用法，和"高光项"里的 <code>h</code> 是同一个（都是半角）。</strong> <strong>所以"漫反射"里也出现了"半角"</strong> —— <strong>这是 Disney 模型的"统一性"</strong>（它想用一套参数描述所有现象）。</p>
+</blockquote>
+<hr>
+<h2>五、18.1.4 高光反射项："Everything is Shiny"</h2>
+<blockquote>
+<p>在现实生活中，<strong>几乎所有的物体都或多或少有高光反射现象。John Hable 在他的文章中强调了 <code>Everything is Shiny</code>。</strong> 但在许多传统的 shader 中，<strong>很多材质只考虑了漫反射效果，而并没有添加高光反射，这使得渲染出来的画面并不那么真实可信。</strong></p>
+<p>在基于物理的渲染中，<strong>BRDF 中的高光反射项大多数都是建立在微面元理论（<code>microfacet theory</code>）的假设上的。</strong></p>
+<p>🎯🔥 <strong>"Everything is Shiny"（一切都会反光）—— 这句话是"真实感"的钥匙。</strong></p>
+<p><strong>很多老 Shader 只做 <code>diffuse</code>（漫反射），所以"看起来像塑料/纸片"</strong> —— <strong>因为"真实的物体，就算很粗糙，表面也有一层'微弱的高光'"。</strong></p>
+<p><strong>举个你能验证的例子：</strong> <strong>一张纸、一块橡皮、一件棉 T 恤</strong> —— <strong>它们都很"哑光"，但"斜着对光看"，都有一层"淡淡的高光"。</strong> <strong>没有这层高光，它们就像"贴在墙上的色块"。</strong></p>
+<p>📌 <strong>所以"PBR 最直观的收益"不是"更炫的高光"，是"到处都是高光"</strong> —— <strong>包括那些"你以为是哑光"的物体。</strong></p>
+<p><strong>而"粗糙度"的作用，就是"控制这层高光有多散"</strong> —— <strong><code>roughness = 1</code> 时，高光"铺满整个表面、很弱"，但它"存在"。</strong> <strong>这就是"哑光"和"无光"的区别。</strong></p>
+</blockquote>
+<hr>
+<h2>六、微表面的"三筛选"：D / G / F</h2>
+<blockquote>
+<p>微面元理论认为，<strong>物体表面实际上是由许多人眼看不到的微面元组成的</strong>，虽然<strong>物体表面并不是光学平滑的，但这些微面元可以被认为是光学平滑的，也就是说它们具有完美的高光反射。</strong></p>
+<p>当光线和物体表面一点相交时，<strong>实际上是和一系列微面元交互的结果。</strong> 正如我们在 18.1.1 节中看到的，<strong>当光和这些微面元相交时，光线会被分割成两个方向——反射方向和折射方向。这里我们只需要考虑被反射的光线，而折射光线已经在之前的漫反射项中考虑过了。</strong></p>
+</blockquote>
+<p><strong>然后是本节最重要的"物理图像"：</strong></p>
+<blockquote>
+<p>假设表面法线为 <code>n</code>，<strong>这些微面元的法线 <code>m</code> 并不都等于 <code>n</code></strong>，因此，<strong>不同的微面元会把同一入射方向的光线反射到不同的方向上。</strong></p>
+<p>而当我们计算 BRDF 时，<strong>入射方向 <code>I</code> 和观察方向 <code>v</code> 都会被给定</strong>，这意味着<strong>只有一部分微面元反射的光线才会进入到我们的眼睛中</strong>，这部分微面元<strong>会恰好把光线反射到方向 <code>v</code> 上，即它们的法线 <code>m</code> 等于 <code>I</code> 和 <code>v</code> 的一半，也就是我们一直看到的半角度矢量 <code>h</code>（<code>half-angle vector</code>，也被称为 <code>half vector</code>）</strong>，如图 18.6（a）所示。</p>
+<p>然而，<strong>这些 <code>m=h</code> 的微面元反射也并不会全部添加到 BRDF 的计算中。</strong> 这是因为，<strong>它们其中一部分会在入射方向 <code>I</code> 上被其他微面元挡住（<code>shadowing</code>）</strong>，如图 18.6（b）所示，<strong>或是在它们的反射方向 <code>v</code> 上被其他微面元挡住了（<code>masking</code>）</strong>，如图 18.6（c）所示。<strong>微面元理论认为，所有这些被遮挡住的微面元不会添加到高光反射项的计算中</strong>（实际上它们中的一些由于多次反射仍然会被我们看到，但这不在微面元理论的考虑范围内）。</p>
+</blockquote>
+<p><strong>图 18.6</strong>（书页 347）三张并排的"微表面锯齿图"：</p>
+<ul>
+<li><strong>(a)</strong> <strong>只有"法线 = 半角向量"的微表面，才能把光从 <code>I</code> 反射到 <code>v</code></strong>（标着 <code>m=h</code>）；</li>
+<li><strong>(b)</strong> <strong>有些微表面在"入射方向"被挡住了</strong>（<code>shadowing</code>）；</li>
+<li><strong>(c)</strong> <strong>有些在"出射方向"被挡住了</strong>（<code>masking</code>）。</li>
+</ul>
+<p><strong>然后是 Cook-Torrance 公式：</strong></p>
+<blockquote>
+<p>基于微面元理论的这些假设，BRDF 的高光反射项可以用下面的形式来表示：</p>
+<p><strong><code>f_spec(I,v) = F(I,h) G(I,v,h) D(h) / (4 (n·I)(n·v))</code></strong></p>
+<p><strong>这就是著名的 Torrance-Sparrow 微面元模型。</strong></p>
+</blockquote>
+<p><strong>书里逐项拆解，我做成"三筛选"的表：</strong></p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>名字</th>
+<th>物理意义</th>
+<th>回答的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>D(h)</code></strong></td>
+<td><strong>法线分布函数（NDF）</strong></td>
+<td><strong>有多少微面元的法线 = <code>h</code></strong></td>
+<td><strong>"有多少微表面朝对方向？"</strong></td>
+</tr>
+<tr>
+<td><strong><code>G(I,v,h)</code></strong></td>
+<td><strong>阴影—遮挡函数</strong></td>
+<td><strong>那些 <code>m=h</code> 的微面元，有多少"没被挡住"</strong></td>
+<td><strong>"有多少没被遮挡？"</strong></td>
+</tr>
+<tr>
+<td><strong><code>F(I,h)</code></strong></td>
+<td><strong>菲涅耳反射</strong></td>
+<td><strong>每个"活跃"微面元反射多少光</strong></td>
+<td><strong>"反射比例是多少？"</strong></td>
+</tr>
+<tr>
+<td><strong><code>4(n·I)(n·v)</code></strong></td>
+<td><strong>校正因子</strong></td>
+<td><strong>从"微表面局部空间"到"宏观表面"的立体角换算</strong></td>
+<td><strong>"单位怎么统一？"</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🔥🔥 <strong>"三筛选"这个图像，比公式好记一百倍：</strong></p>
+<p><strong>光从 <code>l</code> 来、要往 <code>v</code> 去。能"成功"的微表面，必须"连过三关"：</strong><br>
+1. <strong>方向对</strong>（法线 = 半角向量）→ <strong><code>D</code></strong>；<br>
+2. <strong>没被挡</strong>（不管在"来的路上"还是"去的路上"）→ <strong><code>G</code></strong>；<br>
+3. <strong>反射率</strong>（菲涅耳）→ <strong><code>F</code></strong>。</p>
+<p><strong>三个概率相乘，再除以"几何校正"，就是"这一对 <code>l</code>/<code>v</code> 的 BRDF"。</strong></p>
+<p>📌 <strong>而"<code>G</code> 为什么有两个方向（<code>shadowing</code> + <code>masking</code>）？"</strong> —— <strong>因为"遮挡"可能发生在"入射"（光进不来）或"出射"（光出不去）两边。</strong> <strong>两个方向都要算。</strong></p>
+<p><strong>这也解释了"为什么 <code>G</code> 叫'阴影-遮挡'（shadowing-masking）"</strong> —— <strong><code>shadowing</code> 是"入射被挡"（看起来像阴影），<code>masking</code> 是"出射被挡"（你看不到）。</strong></p>
+<p>🎯 <strong>而"分母 <code>4(n·I)(n·v)</code>" 的"校正"是什么意思？</strong> <strong>因为"BRDF 是定义在'宏观表面'上的"，但微表面理论算的是"微表面"上的量</strong> → <strong>两者的"立体角"不一样</strong>（<code>dω_h = dω_v / (4(v·h))</code>，再配合投影因子）→ <strong>所以要"除一个因子"把"微表面的分布"换算成"宏观表面的反射率"。</strong><br>
+<strong>这个因子的"形式"（<code>4(n·I)(n·v)</code>）来自"镜面反射时 <code>v·h = n·l = n·v</code>"。</strong></p>
+<p>📌 <strong>一个"实用"理解：</strong> <strong><code>4(n·l)(n·v)</code> 在"正对"时 = 4（最大），"掠射"时 → 0。</strong> <strong>所以"掠射时高光会'炸开'"</strong> —— <strong>这也是"菲涅耳 + 几何"共同作用的结果。</strong></p>
+</blockquote>
+<hr>
+<h2>七、<code>Blinn-Phong</code> 的 <code>D</code> 为什么被淘汰</h2>
+<blockquote>
+<p>这些不同的部分又可以衍生出很多不同的 BRDF 实现。例如，<strong>我们之前学习的 <code>Blinn-Phong</code> 模型就是一种非常简单的模型，它使用的法线分布函数 <code>D(h)</code> 为</strong>：</p>
+<p><strong><code>D_blinn(h) = (n·h)^gloss</code></strong></p>
+<p>但<strong>实际上 <code>Blinn-Phong</code> 模型并不能真实地反映很多真实世界中物体的微面元法线反射分布</strong>，因此，<strong>很多更加复杂的分布函数被提了出来，例如 GGX、Beckmann 等。</strong> 同样，<strong>阴影-遮蔽函数 <code>G(I,v,h)</code> 也有很多相关工作被提了出来，例如 Smith 模型。</strong> <strong>这些数学模型都是为了更加接近使用光学测量仪器测量出来的真实物体的反射分布数据。</strong></p>
+<p>🎯 <strong><code>D_blinn = (n·h)^gloss</code> —— 这就是第 19 段那个 <code>pow(dot(normal, halfDir), _Gloss)</code> 的"官方名字"。</strong></p>
+<p><strong>它为什么"不能真实反映"？三个原因：</strong><br>
+1. <strong>没有归一化</strong>（积分不等于 1，取决于 <code>gloss</code>）；<br>
+2. <strong>"尾巴"太短</strong>（高光"衰减太快"，边缘"干净"，像塑料）；<br>
+3. <strong>"峰值"随 <code>gloss</code> 变</strong>（<code>gloss</code> 大 → 峰值高 → 过曝）。</p>
+<p><strong>而"真实金属"的高光有一个"长长的尾巴"（叫"<code>GGX</code> 的长尾"）</strong> —— <strong>它让"高光边缘"有一圈"柔和的过渡"，看起来"像真的"。</strong></p>
+<p>📌 <strong>这就是"为什么现在都用 GGX"</strong> —— <strong>不是"更物理"，是"更像真实金属"。</strong></p>
+<p><strong>而 GGX 的公式（<code>D_GGX = α² / (π ((n·h)²(α²-1)+1)²)</code>）</strong> —— <strong>它比 <code>Blinn-Phong</code> 复杂得多，但"形状"更接近实测数据。</strong></p>
+<p>🎯 <strong>书里那句话"为了更加接近使用光学测量仪器测量出来的真实物体的反射分布数据"</strong> —— <strong>这是 PBR 的"方法论"：</strong> <strong>先"测"（用测角光度计），再"拟合"（找公式），最后"实现"（Shader）。</strong><br>
+<strong>所以 PBR 的公式"不是推导出来的，是'拟合'出来的"</strong> —— <strong>这也是为什么"PBR 一直在演进"</strong>（新的材质、新的测量，就出新的 BRDF）。</p>
+</blockquote>
+<hr>
+<h2>八、"直观性 vs 物理可信度"：<code>roughness</code> 为什么要平方</h2>
+<blockquote>
+<p>尽管存在很多基于物理的 BRDF 模型，但<strong>在真实的电影或游戏制作中，我们希望在直观性和物理可信度之间找到一个平衡点，使得实现的 BRDF 既可以让美工人员直观地调节各个参数，而又有一定的物理可信度。</strong> 当然，<strong>有时候为了满足直观性我们不得不牺牲一定的物理特性，得到的 BRDF 可能不是严格基于物理原理的。</strong></p>
+<p>🎯🔥 <strong>这段话是 PBR 的"务实态度"，也是"为什么 PBR 的参数不是物理量"的答案。</strong></p>
+<p><strong>举个最经典的例子：<code>roughness</code> 的"平方"。</strong></p>
+<p><strong>在 GGX 里，真正的参数是 <code>α</code>（粗糙度），但"为了让美术"拖起来"直觉"，Unity/Disney 把它映射成 <code>α = roughness²</code>。</strong></p>
+<p><strong>为什么？</strong> <strong>因为"视觉上"的粗糙度"变化"是"非线性的"：</strong><br>
+- <strong><code>roughness</code> 从 0 到 0.5</strong>，<strong>视觉变化"很大"</strong>（从镜子到磨砂）；<br>
+- <strong><code>roughness</code> 从 0.5 到 1</strong>，<strong>视觉变化"很小"</strong>（都是"很粗糙"）。</p>
+<p><strong>如果直接用 <code>α = roughness</code></strong>，<strong>滑条"前半段"变化剧烈、"后半段"几乎没反应</strong> → <strong>美术"调不准"。</strong><br>
+<strong>而 <code>α = roughness²</code></strong> → <strong>"视觉上均匀"</strong> → <strong>美术"拖到哪就是哪"。</strong></p>
+<p>📌 <strong>所以"PBR 的参数"不是"物理量"，是"经过美术友好的重新参数化"。</strong><br>
+<strong>例子还有：</strong> <strong><code>Metallic</code>（0/1 是物理，中间是"过渡"）、<code>Smoothness = 1 - roughness</code>（反着来）、<code>Specular</code>（<code>F0</code> 的"缩放"）。</strong></p>
+<p>🎯 <strong>"有时候为了满足直观性我们不得不牺牲一定的物理特性"</strong> —— <strong>这句话很诚实，也很重要：</strong> <strong>PBR 不是"物理模拟"，是"物理可信 + 美术可用"的平衡。</strong><br>
+<strong>所以"PBR 的材质参数"应该"按视觉调"，而不是"按物理查表"</strong> —— <strong>比如"黄金"的 <code>F0</code> 是 <code>(1.0, 0.766, 0.336)</code>，但你"调滑条"往往更快。</strong></p>
+<p><strong>这也解释了"为什么 PBR 需要'材质库'"</strong> —— <strong>因为"物理参数"要靠"测量"，而"美术"要靠"参考"。</strong> <strong>材质库就是"两者之间的桥"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯 <strong>反射方程 = 渲染方程"去掉自发光项"</strong> —— 所以 PBR 的完整着色是"反射方程 + 自发光"两块，<strong>各算各的、最后相加</strong>（17.5 那个 <code>frag_surf</code> 的结构）。</li>
+<li>📌 <strong>"加权求和"是理解积分的钥匙</strong> —— <strong><code>L_i</code>（来多少光）× <code>f</code>（反多少）× <code>cos</code>（斜着少多少），全加起来。</strong> <strong>积分就是"连续版的求和"。</strong></li>
+<li>🎯🔥 <strong>精确光源让积分退化成乘法</strong> —— <strong>因为"点光源只占一个方向"</strong>；<strong>但会"乘一个 <code>π</code>"（单位换算）。</strong></li>
+<li>🔥🔥 <strong>那个 <code>π</code> 的来去，是学 PBR 最容易被绕晕的地方</strong>：<strong>反射方程乘 <code>π</code>、漫反射 BRDF 除 <code>π</code>，正好抵消</strong> → <strong>最终颜色 ≈ <code>albedo × lightColor × NdotL</code>（没有 <code>π</code>）。</strong></li>
+<li>🎯 <strong>实用判据：<code>Lambert</code> 的最终颜色没有 <code>π</code>；如果你算出"过亮/过暗 3 倍"，就去找 <code>π</code>。</strong> <strong>这是 PBR 里最常见的数值 bug。</strong></li>
+<li>📌 <strong>"多个精确光源 → 分别代入再相加" = "<code>Base Pass</code> + N 个 <code>Add Pass</code>"</strong> —— <strong>每个光源一个加法项</strong>（第 31 段），<strong>这也是"多一个光源多一个 draw call"的原因</strong>（第 68 段）。</li>
+<li>📌 <strong>环境光（IBL）为什么不用这个公式</strong> —— <strong>它不是"点"，是"整个半球"</strong> → <strong>要回积分</strong> → <strong>所以用"预计算的辐照度贴图/球谐"</strong>（第 39 段）。<strong>PBR 的两种光源：精确光源（实时）+ 环境光（查表）。</strong></li>
+<li>🎯 <strong>两条判据是"检验 BRDF 是否物理正确"的唯一标准</strong>：<strong>互易律 <code>f(l,v)=f(v,l)</code>（光路可逆）</strong> + <strong>能量守恒 <code>∫f(n·l)dω ≤ 1</code>（反射 ≤ 入射）。</strong></li>
+<li>📌 <strong>互易律的实用判据：自定义 BRDF 时，"左照右看"和"右照左看"必须一样</strong> —— <strong>不一致说明模型有问题</strong>（离线渲染里是硬约束，因为要双向采样）。</li>
+<li>🔥🔥 <strong>能量守恒是"PBR 和 <code>Blinn-Phong</code> 的分水岭"，可以算给你看</strong>：<strong><code>Lambert</code> 的 <code>∫(c_diff/π)(n·l)dω = c_diff ≤ 1</code>（✅ 守恒）</strong>；<strong><code>Blinn-Phong</code> 的 <code>∫(n·h)^gloss(n·l)dω</code> 依赖 <code>gloss</code>（❌ 不守恒）。</strong></li>
+<li>🎯 <strong>"不守恒"的后果：<code>gloss</code> 调大 → 高光变亮 → HDR 下过曝</strong>；<strong>而 PBR 的归一化 <code>D</code>（积分恒为 1）→ 无论 <code>roughness</code> 多大总能量不变 → "不会爆"。</strong> <strong>这就是"PBR 在 HDR 下更稳"的数学原因</strong>（不是效果更好，是数学上保证不溢出）。</li>
+<li>📌 <strong><code>BRDF = 高光项 + 漫反射项</code></strong> —— <strong>两部分"各管一种散射"</strong>（表面反射 vs 次表面散射），<strong>能相加是因为"两条独立光路"。</strong></li>
+<li>🎯 <strong>这也解释了"金属没有 <code>diffuse</code>"</strong> —— <strong>因为"金属的折射光被吸收，没有次表面散射"</strong> → <strong>公式里就少一项。</strong></li>
+<li>🔥 <strong>"<code>cos</code> 因子不在 BRDF 里，而在反射方程里"</strong> —— <strong>BRDF 是"纯材质"（<code>Lambert</code> 是常数 <code>c_diff/π</code>），<code>cos</code> 是"纯几何"（投影）。</strong> <strong>"材质 × 几何 × 光源"三个独立因子相乘。</strong></li>
+<li>🎯 <strong>"方向无关"正是"漫反射"的定义</strong> —— <strong>所以 <code>Lambert</code> 的 BRDF 是"一个常数"，这不是"简化"，是"物理"。</strong></li>
+<li>🔥 <strong>"除以 <code>π</code>"是"归一化"</strong>：<strong><code>∫(n·l)dω = π</code>，所以必须除 <code>π</code> 才能"积分 = 反射率"。</strong> <strong>不除 → 能量多 3 倍 → 物体发白。</strong></li>
+<li>🎯 <strong>"为什么老 Shader 发白"—— 很多忘了除 <code>π</code></strong>；<strong>"为什么 PBR 的 <code>albedo</code> 是 0~1"—— 因为它就是反射率，<code>1</code> 是"全反射"。</strong> <strong>除以 <code>π</code> 是"让 <code>albedo</code> 的物理意义成立"的必要条件。</strong></li>
+<li>🔥 <strong>Disney 的漫反射项 = <code>Lambert</code> + 两个"掠射修正"</strong>（<code>(1+(F_D90-1)(1-n·l)^5)</code> 和 <code>(1+(F_D90-1)(1-n·v)^5)</code>）：<strong>正对不修正、掠射乘 <code>F_D90</code>。</strong></li>
+<li>🎯 <strong>而 <code>F_D90 = 0.5 + 2 roughness(h·I)²</code></strong>：<strong>光滑（<code>roughness=0</code>）→ <code>F_D90=0.5</code> → 掠射变暗</strong>；<strong>粗糙（<code>roughness=1</code>）→ <code>F_D90</code> 可达 2.5 → 掠射变亮。</strong></li>
+<li>🎯 <strong>"粗糙的物体边缘更亮"是真实的物理现象</strong>（"逆向反射/微表面遮挡的逆效应"）—— <strong>你能验证：粗糙石头/布料的边缘会"发亮"（像轮廓光）</strong>；<strong>而光滑球的边缘"变暗"（菲涅耳反射强但漫反射少）。</strong></li>
+<li>📌 <strong>所以 Disney 的漫反射项在"<code>Lambert</code> 基础上补上了'粗糙度'和'视角'的影响"</strong>；<strong>Unity 5 用了它 → 掠射角比纯 <code>Lambert</code> 更真实</strong>；<strong>代价是"多两次 5 次方 <code>pow</code>" → 所以有"低配 <code>BRDF2</code> / 高配 <code>BRDF1</code>"两种模型</strong>（接 18.1.5）。</li>
+<li>🎯🔥 <strong>"Everything is Shiny"（一切都会反光）是"真实感"的钥匙</strong> —— <strong>很多老 Shader 只做 <code>diffuse</code>，所以"像塑料/纸片"</strong>；<strong>而真实物体"就算很粗糙，也有一层'微弱的高光'"</strong>（纸、橡皮、棉布，斜着对光看都有）。</li>
+<li>📌 <strong>所以"PBR 最直观的收益"不是"更炫的高光"，是"到处都是高光"</strong> —— <strong>包括那些"你以为是哑光"的物体。</strong> <strong>"哑光"和"无光"是两回事。</strong></li>
+<li>🔥🔥 <strong>微表面的"三筛选"是本节最好的"物理图像"</strong>：<strong>光从 <code>l</code> 来、往 <code>v</code> 去，能"成功"的微表面必须"连过三关"——</strong><ul>
+<li><strong>① 方向对（法线 = 半角向量 <code>h</code>）→ <code>D</code>（法线分布函数）</strong>；</li>
+<li><strong>② 没被挡（入射被挡 = <code>shadowing</code>、出射被挡 = <code>masking</code>）→ <code>G</code>（阴影-遮挡函数）</strong>；</li>
+<li><strong>③ 反射率 → <code>F</code>（菲涅耳）</strong>；</li>
+<li><strong>最后除以"几何校正" <code>4(n·l)(n·v)</code>。</strong></li>
+</ul>
+</li>
+<li>🎯 <strong><code>f_spec = D × G × F / (4(n·l)(n·v))</code> 就是 Cook-Torrance（Torrance-Sparrow）</strong> —— <strong>"有多少朝对方向 × 有多少没被挡 × 反射多少 ÷ 单位换算"。</strong></li>
+<li>📌 <strong><code>G</code> 为什么有两个方向</strong> —— <strong>因为"遮挡"可能发生在"入射"（光进不来，<code>shadowing</code>）或"出射"（光出不去，<code>masking</code>）两边。</strong></li>
+<li>📌 <strong>分母 <code>4(n·l)(n·v)</code> 的"校正"是什么</strong> —— <strong>BRDF 定义在"宏观表面"，微表面理论算的是"微表面"的量，两者"立体角"不同</strong>（<code>dω_h = dω_v/(4(v·h))</code> + 投影）→ <strong>要除一个因子换算。</strong> <strong>实用理解：正对时 = 4（最大），掠射时 → 0</strong>（所以掠射高光会"炸开"）。</li>
+<li>🎯 <strong><code>Blinn-Phong</code> 的 <code>D_blinn = (n·h)^gloss</code> 就是第 19 段那个 <code>pow</code></strong> —— <strong>它"不能真实反映"的三个原因：没归一化、尾巴太短（像塑料）、峰值随 <code>gloss</code> 变（过曝）。</strong></li>
+<li>📌 <strong>而"真实金属"的高光有"长长的尾巴"（GGX 的长尾）</strong> —— <strong>让高光边缘有"柔和过渡"，"看起来像真的"。</strong> <strong>这就是"为什么现在都用 GGX"</strong>（不是更物理，是更像真实金属）。</li>
+<li>🎯 <strong>PBR 的"方法论"：先"测"（测角光度计）→ 再"拟合"（找公式）→ 最后"实现"（Shader）</strong> —— <strong>所以 PBR 的公式"不是推导出来的，是拟合出来的"</strong>，<strong>这也解释了"PBR 一直在演进"</strong>（新材质、新测量，就出新 BRDF）。</li>
+<li>🎯🔥 <strong>"直观性 vs 物理可信度"是 PBR 的务实态度</strong> —— <strong>最经典的例子：<code>roughness</code> 的平方。</strong></li>
+<li>📌 <strong>为什么 <code>α = roughness²</code></strong> —— <strong>因为"视觉上的粗糙度变化是非线性的"</strong>（0→0.5 变化大、0.5→1 变化小）；<strong>直接用 <code>α = roughness</code> 会"前半段剧烈、后半段没反应"</strong> → <strong>美术"调不准"。</strong></li>
+<li>🎯 <strong>所以"PBR 的参数不是物理量，是'经过美术友好的重新参数化'"</strong> —— <strong>还有 <code>Metallic</code>（0/1 物理、中间过渡）、<code>Smoothness = 1 - roughness</code>、<code>Specular</code>（<code>F0</code> 的缩放）。</strong></li>
+<li>📌 <strong>"PBR 的材质参数应该'按视觉调'，而不是'按物理查表'"</strong> —— <strong>比如黄金的 <code>F0 = (1.0, 0.766, 0.336)</code>，但"调滑条"往往更快。</strong> <strong>这也解释了"为什么 PBR 需要'材质库'"</strong>（物理参数靠测量，美术靠参考，材质库是两者之间的桥）。</li>
+<li><strong>下一段（18.1.5 Unity 中的 PBS 实现 + 18.2）预告</strong>：<strong>Unity 的 <code>UnityStandardBRDF.cginc</code> 里 <code>BRDF1_Unity_PBS</code>（GGX）和 <code>BRDF2_Unity_PBS</code>（归一化 Blinn-Phong）两套、<code>D_GGX</code> / <code>Vis_SmithJointApprox</code> / <code>FresnelTerm</code> 三个函数，以及"为什么 Unity 用'可见性 <code>V</code> + <code>D</code>'代替 <code>G/(4(n·l)(n·v))</code>"（省一次除法、防除零）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_77.html" rel="noopener noreferrer">上一篇：PBR 的起点：辐射度量与 BRDF</a>　·　<a href="posts-draft_unity_shader_79.html" rel="noopener noreferrer">下一篇：Unity 的 PBS 实现与 Standard Shader 工作流</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_79.html">‹ <!-- -->Unity Shader 入门精要 · 79｜Unity 的 PBS 实现与 Standard Shader 工作流</a><a href="posts-draft_unity_shader_77.html">Unity Shader 入门精要 · 77｜PBR 的起点：辐射度量与 BRDF<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

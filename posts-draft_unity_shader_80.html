@@ -1,0 +1,443 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 80｜配置标准材质与线性颜色空间 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_80"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 80｜配置标准材质与线性颜色空间</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 80 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>上一段讲"两条工作流"和"文件地图"。这一段进"实操"：<strong>参数怎么调</strong>。</p>
+<p>但作者先给了<strong>图 18.7 的详细流程</strong>——把 <code>Standard</code> 的两个 Pass 拆成"7 步 / 5 步"。</p>
+<hr>
+<h2>一、图 18.7：Base 的 7 步、Add 的 5 步</h2>
+<p><strong>图 18.7</strong>（书页 350）是两张并排的"流水线图"，我按书里的小字重画：</p>
+<h3><code>ForwardBase Pass</code></h3>
+<pre><code>VertexInput → 顶点着色器 vertForwardBase → VertexOutputForwardBase → 片元着色器 fragForwardBase
+(UnityStandardInput.cginc)  (UnityStandardCore.cginc)  (UnityStandardCore.cginc)  (UnityStandardCore.cginc)
+</code></pre>
+<p><strong>顶点阶段：</strong> <strong>计算 <code>VertexOutputForwardBase</code> 中的各个变量值</strong>，如<strong>顶点位置 <code>pos</code>、纹理坐标 <code>tex</code>、视角位置 <code>eyeVec</code>、阴影坐标等。</strong></p>
+<p><strong>片元阶段 7 步：</strong></p>
+<table>
+<thead>
+<tr>
+<th>步</th>
+<th>干什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>使用 <code>SpecularSetup</code> 或 <code>MetallicSetup</code> 等函数来填充 BRDF 的输入结构体 <code>FragmentCommonData</code></strong></td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>计算主光源、阴影、遮挡、全局光照等信息，为调用 BRDF 做准备</strong></td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>调用 <code>UNITY_BRDF_PBS</code> 函数</strong>（在 <code>UnityPBSLighting.cginc</code> 中被定义）<strong>计算基于物理的渲染结果</strong></td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><strong>调用 <code>UNITY_BRDF_GI</code> 函数</strong>（在 <code>UnityPBSLighting.cginc</code> 中被定义）<strong>添加全局光照的渲染结果</strong></td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>添加自发光效果</strong></td>
+</tr>
+<tr>
+<td><strong>6</strong></td>
+<td><strong>添加雾效模拟（如果开启的话）</strong></td>
+</tr>
+<tr>
+<td><strong>7</strong></td>
+<td><strong>返回最后的像素值</strong></td>
+</tr>
+</tbody>
+</table>
+<h3><code>ForwardAdd Pass</code></h3>
+<p><strong>顶点阶段：</strong> <strong>计算 <code>VertexOutputForwardAdd</code> 中的各个变量值</strong>，如<strong>顶点位置 <code>pos</code>、纹理坐标 <code>tex</code>、视角位置 <code>eyeVec</code>、阴影坐标等。</strong></p>
+<p><strong>片元阶段 5 步：</strong></p>
+<table>
+<thead>
+<tr>
+<th>步</th>
+<th>干什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>使用 <code>SpecularSetup</code> 或 <code>MetallicSetup</code> 等函数来填充 BRDF 的输入结构体 <code>FragmentCommonData</code></strong></td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>计算光源和阴影等信息，为调用 BRDF 做准备</strong></td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>调用 <code>UNITY_BRDF_PBS</code> 函数计算基于物理的渲染结果</strong></td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><strong>添加雾效模拟（如果开启的话）</strong></td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>返回最后的像素值</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>图注：</strong> <strong>简化版本的 PBS 使用了 <code>VertexOutputBaseSimple</code> 等结构体来代替相应的结构体。</strong></p>
+</blockquote>
+<hr>
+<h2>二、差的那两步，正好是"只算一次的东西"</h2>
+<p><strong>7 步 vs 5 步，差的是第 4、5 步：<code>UNITY_BRDF_GI</code>（全局光照）和"自发光"。</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>这完美印证了上一段我讲的"只算一次的东西放 <code>Base</code>"</strong> —— <strong>而且给出了"哪两个"的准确答案：</strong><br>
+- <strong>全局光照（<code>BRDF_GI</code>）</strong>；<br>
+- <strong>自发光（<code>Emission</code>）</strong>。</p>
+<p><strong>为什么这两个"只能算一次"？</strong><br>
+- <strong>GI 是"环境光"</strong>（来自 lightmap / SH / 反射探针）—— <strong>它和"有几个光源"无关</strong>，<strong>每个光源算一次就"重复"了</strong>；<br>
+- <strong><code>Emission</code> 是"物体自己发多少光"</strong> —— <strong>和光源无关</strong>，<strong>4 个光源加 4 次就亮 4 倍</strong>。</p>
+<p>📌 <strong>实用踩坑（再强调一遍）：</strong> <strong>"自发光物体在多个光源下发白" = 你在 <code>Add Pass</code> 里也加了 <code>Emission</code>。</strong></p>
+<p><strong>判据："只算一次的量"（GI、Emission）放 <code>Base</code>；"每个光源算一次的量"（直接光）放 <code>Add</code>。</strong></p>
+</blockquote>
+<hr>
+<h2>三、雾在两边都有，但"处理方式不同"</h2>
+<p><strong>注意：第 6 步（Base）和第 4 步（Add）都有"添加雾效模拟"。</strong></p>
+<blockquote>
+<p>⚠️🔥 <strong>这里有个"微妙"的地方，书里没展开，我补上：</strong></p>
+<p><strong>如果两个 Pass 都"加雾色"，会"加两次"</strong>（因为 <code>Add Pass</code> 是 <code>Blend One One</code> 加法混合）→ <strong>雾会"过浓、发白"。</strong></p>
+<p><strong>所以正确实现里，两边的雾"处理方式不同"：</strong><br>
+| Pass | 雾的处理 |<br>
+|---|---|<br>
+| <strong><code>Base</code></strong> | <strong><code>color = lerp(color, fogColor, fogFactor)</code></strong>（<strong>混合</strong>：向雾色靠拢） |<br>
+| <strong><code>Add</code></strong> | <strong><code>color *= (1 - fogFactor)</code></strong>（<strong>衰减</strong>：把"额外光源的贡献"也压下去） |</p>
+<p>🎯 <strong>为什么 <code>Add</code> 只能"乘"不能"混合"？</strong> 因为 <strong><code>Add</code> 的输出会被"加到"已有颜色上</strong> —— <strong>如果你"混合雾色"，那"雾色"会被加一次</strong>（而 <code>Base</code> 已经加过了）。<br>
+<strong>所以 <code>Add</code> 只能"把'自己的贡献'按雾的浓度衰减"</strong> —— <strong>这样"远处"的额外光源"贡献趋近 0"，就和 <code>Base</code> 的"全雾色"一致了。</strong></p>
+<p>📌 <strong>这是一条"前向渲染的通用规律"</strong>：<strong>任何"每个光源算一次"的量，在 <code>Add Pass</code> 里都要"乘 <code>(1-fogFactor)</code>"，而不是"混合雾色"。</strong></p>
+<p><strong>同理，<code>Add Pass</code> 里也"不写 <code>o.Emission</code>"</strong> —— <strong>因为 <code>Emission</code> 已经 <code>Base</code> 加过了。</strong> <strong>（这就是"为什么 <code>Add</code> 的 5 步里没有 'Emission'"）。</strong></p>
+</blockquote>
+<hr>
+<h2>四、<code>UNITY_BRDF_PBS</code> / <code>UNITY_BRDF_GI</code>：两个宏，两个"光源类型"</h2>
+<p><strong>第 3、4 步那两个"宏"，值得单说：</strong></p>
+<table>
+<thead>
+<tr>
+<th>宏</th>
+<th>算的是</th>
+<th>调用频率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>UNITY_BRDF_PBS</code></strong></td>
+<td><strong>直接光</strong>（这个光源照到表面上多少）</td>
+<td><strong>每个光源一次</strong>（<code>Base</code> + N 个 <code>Add</code>）</td>
+</tr>
+<tr>
+<td><strong><code>UNITY_BRDF_GI</code></strong></td>
+<td><strong>间接光</strong>（环境光、lightmap、光照探针、反射探针）</td>
+<td><strong>只在 <code>Base</code> 里一次</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>这两个宏，正好对应第 78 段那个"反射方程 + 自发光"的"两块"：</strong><br>
+<code>最终颜色 = BRDF_PBS（直接光）+ BRDF_GI（间接光）+ Emission + Fog
+            ↑ 每个光源一次        ↑ 只算一次      ↑ 只算一次</code></p>
+<p><strong>而"为什么是'宏'而不是'函数'"</strong> —— <strong>因为 <code>UNITY_BRDF_PBS</code> 要"按平台/质量"选择 <code>BRDF1</code> / <code>BRDF2</code> / <code>BRDF3</code></strong>（<code>#define UNITY_BRDF_PBS BRDF1_Unity_PBS</code> 之类）。</p>
+<p>📌 <strong>这就是第 79 段那个"BRDF 可以换"的"落地方式"</strong> —— <strong><code>#define</code> 一把，整个 Shader 的 BRDF 就换了。</strong></p>
+<p><strong>而"为什么要换？"</strong> —— <strong>因为 <code>BRDF1</code>（GGX + Disney 漫反射）"贵但好"，<code>BRDF2</code>（Blinn-Phong + 简单漫反射）"便宜但糙"，<code>BRDF3</code>（更便宜）给"低端机"。</strong><br>
+<strong>这又是第 72 段那个"变体"的"另一种形态"</strong> —— <strong>不是"<code>#ifdef</code> 分变体"，是"<code>#define</code> 换实现"。</strong></p>
+</blockquote>
+<p><strong>图注那个 <code>VertexOutputBaseSimple</code> 也是同一件事：</strong></p>
+<blockquote>
+<p><strong>"简化版本的 PBS 使用了 <code>VertexOutputBaseSimple</code> 等结构体来代替相应的结构体。"</strong></p>
+<p>📌 <strong>这是 <code>UNITY_STANDARD_SIMPLE</code> 那个宏（第 79 段）的"落地"</strong> —— <strong>它用"更少的插值变量"（<code>Simple</code> 版本）</strong> → <strong>省寄存器</strong>。</p>
+<p><strong>所以 Unity 有"两套结构体"：</strong><br>
+- <strong><code>VertexOutputForwardBase</code>（完整）</strong> —— 插值变量多（<code>pos</code>、<code>tex</code>、<code>eyeVec</code>、<code>shadowCoord</code>、<code>ambientOrLightmapUV</code>、<code>lightColor</code>……）；<br>
+- <strong><code>VertexOutputForwardBaseSimple</code>（简化）</strong> —— <strong>只保留"最必要"的</strong>（<code>pos</code>、<code>tex</code>、<code>shadowCoord</code>、<code>lightColor</code>）。</p>
+<p>🎯 <strong>"简化版省什么？"</strong> —— <strong>省"varying 数量"</strong> → <strong>省"寄存器"</strong> → <strong>"能跑更多线程"</strong> → <strong>"藏得住延迟"</strong>（第 72 段那条）。</p>
+<p><strong>而"代价"</strong> —— <strong><code>Simple</code> 版本"不支持"某些功能</strong>（比如"视角相关的效果"、"<code>eyeVec</code>"）→ <strong>所以"只能在'不需要这些'时用"。</strong></p>
+<p>📌 <strong>这也是"为什么 <code>Standard</code> 的变体那么多"的又一个原因</strong> —— <strong>完整/简化 × 两条工作流 × 各平台 × 各光照组合。</strong> <strong>一个 <code>Standard</code> 能"编译出一百多个变体"。</strong></p>
+</blockquote>
+<hr>
+<h2>五、金属 vs 非金属的三条特性</h2>
+<p><strong>这是本节最实用的"速查表"（书页 350）：</strong></p>
+<blockquote>
+<p><strong>1. 金属材质</strong><br>
+- <strong>几乎没有漫反射</strong>，因为<strong>所有被吸收的光都会被自由电子立刻转化为其他形式的能量</strong>；<br>
+- <strong>有非常强烈的高光反射</strong>；<br>
+- <strong>高光反射通常是有颜色的</strong>，例如<strong>金子的反光颜色为黄色</strong>。</p>
+<p><strong>2. 非金属材质</strong><br>
+- <strong>大多数角度高光反射的强度比较弱，但在掠射角时高光反射强度反而会增强，即菲涅耳现象</strong>；<br>
+- <strong>高光反射的颜色比较单一</strong>；<br>
+- <strong>漫反射的颜色多种多样</strong>。</p>
+</blockquote>
+<p><strong>我做成对照表：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>金属</strong></th>
+<th><strong>非金属（电介质）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>漫反射</strong></td>
+<td><strong>几乎没有</strong>（光被自由电子吸收）</td>
+<td><strong>有，颜色多样</strong></td>
+</tr>
+<tr>
+<td><strong>高光强度</strong></td>
+<td><strong>非常强</strong></td>
+<td><strong>大多数角度弱，掠射角增强（菲涅耳）</strong></td>
+</tr>
+<tr>
+<td><strong>高光颜色</strong></td>
+<td><strong>有颜色</strong>（金 = 黄、铜 = 橙）</td>
+<td><strong>单一（白色）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>这三条正好对应 <code>Albedo</code> / <code>Metallic</code> / <code>Smoothness</code> 的"物理意义"：</strong><br>
+- <strong>"没有漫反射"</strong> → <strong><code>Metallic = 1</code> 时 <code>diffuse = 0</code></strong>；<br>
+- <strong>"高光强"</strong> → <strong><code>F0</code> 大</strong>（金属 <code>F0</code> 0.5~1，电介质 0.04）；<br>
+- <strong>"高光有颜色"</strong> → <strong><code>F0</code> 是"彩色"的</strong>（金属的 <code>F0</code> 带 <code>Albedo</code> 的颜色）。</p>
+<p>📌 <strong>而"掠射角增强"就是菲涅耳</strong>（第 77 段那个 <code>F0 + (1-F0)(1-cosθ)^5</code>）—— <strong>所有材质都有，但"电介质"最明显</strong>（因为 <code>F0</code> 小，所以"掠射时增长比例大"）。</p>
+<p><strong>实用验证：</strong> <strong>"看一个物体'边缘'有没有一圈'亮边'"</strong> —— <strong>有 = 它是"电介质"（塑料/木头/皮肤）；没有（或者"颜色一致"）= 它是"金属"。</strong><br>
+<strong>这条判据能帮你"快速判断'这个材质该设 <code>Metallic</code> 多少'"</strong> —— <strong>比"查表"快。</strong></p>
+</blockquote>
+<p><strong>而作者的"总结句"很重要：</strong></p>
+<blockquote>
+<p>但<strong>真实的材质大多混合了上面这些特性</strong>，<strong>Unity 提供的工作流就是为了更加方便地让我们针对以上特性来调整材质效果。</strong></p>
+</blockquote>
+<hr>
+<h2>六、修正第 77 段：<code>Metallic</code> 的"中间值"不是"错"</h2>
+<p><strong>上一段（第 77 段）我写了一句：</strong></p>
+<blockquote>
+<p><strong>"<code>Metallic</code> 只有 0 和 1 两个'有物理意义'的值"</strong></p>
+</blockquote>
+<p><strong>现在有了"真实材质大多混合"这句，我要把它"软化"一下：</strong></p>
+<blockquote>
+<p>⚠️ <strong>"只有 0 和 1"太绝对了。</strong></p>
+<p><strong>更准确的说法：</strong><br>
+- <strong>"纯金属" = 1、"纯电介质" = 0</strong> —— <strong>这两端是"理想材质"</strong>；<br>
+- <strong>"真实材质"往往是"混合物"</strong> —— <strong>氧化、脏、涂层、合金、湿润</strong> → <strong><code>Metallic</code> 中间值"有物理意义"</strong>（部分金属、部分氧化物）。</p>
+<p><strong>举几个具体例子：</strong><br>
+| 材质 | <code>Metallic</code> | 为什么 |<br>
+|---|---|---|<br>
+| <strong>纯铜</strong> | <strong>1.0</strong> | 纯金属 |<br>
+| <strong>氧化铜（铜绿）</strong> | <strong>0.0</strong> | 氧化物是"电介质" |<br>
+| <strong>"生锈的铁"</strong> | <strong>0.0~0.3</strong> | 铁锈是"电介质"，只有"露出的铁"是金属 |<br>
+| <strong>"刷了清漆的木头"</strong> | <strong>0.0</strong> | 清漆是"电介质"（但 <code>Smoothness</code> 高） |<br>
+| <strong>"湿的石头"</strong> | <strong>0.0</strong> | 水是"电介质"（但 <code>Smoothness</code> 高） |</p>
+<p>🎯 <strong>所以"调 <code>Metallic</code> 的中间值"不是"错"，是"描述'混合材质'"</strong> —— <strong>只是"中间值"在"写实"里"不常见"</strong>（因为"大部分材质"是"纯的"或"分层的"）。</p>
+<p>📌 <strong>而"分层"更好的做法是"用 <code>Detail Mask</code> + 二级贴图"</strong>（下面讲）—— <strong>让"金属部分"和"电介质部分"各用各的参数</strong>，而不是"混成一个 <code>Metallic = 0.5</code>"。</p>
+<p><strong>"<code>Metallic = 0.5</code> 的物体"在物理上"不存在"</strong>（"半金属"要么是"合金"、要么是"氧化层"）—— <strong>但在"美术上"它是有用的"近似"</strong>（比如"懒得做分层"）。</p>
+<p><strong>所以：</strong> <strong>"物理正确"要求"分层"，"美术效率"允许"混值"</strong> —— <strong>这是 PBR 里"物理 vs 效率"的又一次妥协</strong>（第 78 段那个"<code>roughness</code> 平方"的同类）。</p>
+</blockquote>
+<hr>
+<h2>七、<code>Albedo</code> 的亮度范围：50~243 / 186~255（换算一下）</h2>
+<p><strong>书里给了一组非常实用的"经验值"（书页 351）：</strong></p>
+<blockquote>
+<p>在金属工作流中，<strong>材质面板中的 <code>Albedo</code> 定义了物体的整体颜色</strong>，它通常就是<strong>我们视觉上认为的物体颜色</strong>。<strong>从亮度来看，非金属材质的亮度范围通常在 <code>50~243</code> 之间，而金属材质的亮度一般在 <code>186~255</code> 之间。</strong></p>
+<p>Unity 给的<strong>校准表格</strong>（见图 18.8 中的左图）中还给出了<strong>一些非金属材质和金属材质使用的示例 <code>Albedo</code> 属性值</strong>，我们可以直接使用这些示例值来作为材质属性。当然，也可以直接使用一张纹理作为材质的 <code>Albedo</code> 值。</p>
+</blockquote>
+<p><strong>这组数字是"<code>sRGB</code> 空间的 0~255"，我换算成"线性反射率"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>材质</th>
+<th><code>sRGB</code> 值</th>
+<th>线性反射率</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>非金属（最暗）</strong></td>
+<td><strong>50</strong></td>
+<td><strong>≈ 3.2%</strong></td>
+<td><strong>最黑的煤/炭</strong></td>
+</tr>
+<tr>
+<td><strong>非金属（最亮）</strong></td>
+<td><strong>243</strong></td>
+<td><strong>≈ 89%</strong></td>
+<td><strong>最白的雪/新漆</strong></td>
+</tr>
+<tr>
+<td><strong>金属（最暗）</strong></td>
+<td><strong>186</strong></td>
+<td><strong>≈ 49%</strong></td>
+<td><strong>铁/氧化金属</strong></td>
+</tr>
+<tr>
+<td><strong>金属（最亮）</strong></td>
+<td><strong>255</strong></td>
+<td><strong>100%</strong></td>
+<td><strong>理想导体（银接近）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>为什么"非金属不能低于 50"？</strong> <strong>因为"现实的物体，最黑也有 3~4% 的反射率"</strong>（煤、黑天鹅绒）—— <strong>"纯黑（0%）"的物体不存在</strong>（除了"黑洞"）。</p>
+<p><strong>为什么"非金属不能高于 243"？</strong> <strong>因为"纯白（100%）"也不存在</strong>（最白的雪约 90%）—— <strong>除非"自发光"。</strong></p>
+<p><strong>为什么"金属都 &gt; 186"？</strong> <strong>因为"金属的 <code>F0</code> 很大"</strong>（铁 0.56、铝 0.91、银 0.97）—— <strong>所以 <code>sRGB</code> 都很亮。</strong></p>
+<p>📌 <strong>这组数字能"救命"：</strong> <strong>很多美术把 <code>Albedo</code> 调到"纯黑（0）"或"纯白（255）"</strong>，<strong>结果"物理上不可能"</strong>（"纯黑"吸收一切、"纯白"反射一切）→ <strong>"看起来假"</strong>（因为"真实世界没有这么极端的反射率"）。</p>
+<p><strong>而"50~243"这个范围，就是"现实世界的反射率范围"。</strong></p>
+<p>🎯 <strong>实用判据：</strong> <strong>"如果你的 <code>Albedo</code> 是纯黑/纯白，那它一定不对"</strong> —— <strong>改成"深灰/浅灰"（比如 50 / 243），立刻"真实"</strong>。</p>
+<p><strong>而"为什么会有'纯白'的错觉"？</strong> 因为<strong>"显示器/照片"是"经过色调映射的"</strong>（高光被压到 1.0）—— <strong>"看起来白"不等于"反射率 100%"。</strong> <strong>PBR 的"白"应该"靠光照强度"（HDR），不是"靠 <code>Albedo = 1</code>"。</strong></p>
+</blockquote>
+<hr>
+<h2>八、通道打包：<code>R</code> = <code>Metallic</code>、<code>A</code> = <code>Smoothness</code></h2>
+<p><strong>书里给了两个"通道"的细节（书页 351）：</strong></p>
+<blockquote>
+<p>同样，我们<strong>也可以使用一张纹理来采样得到表面的 <code>Metallic</code> 值</strong>，<strong>此时该纹理中的 <code>R</code> 通道值就对应了 <code>Metallic</code> 值。</strong></p>
+<p>最后一个重要的材质属性是 <strong><code>Smoothness</code></strong>，它是上一个属性 <strong><code>Metallic</code> 的附属值</strong>，定义了<strong>从视觉上来看该表面的光滑程度</strong>。<strong>如果我们在设置 <code>Metallic</code> 属性时使用的是一张纹理，那么这张纹理的 <code>A</code> 通道就对应了表面的 <code>Smoothness</code> 值（此时纹理的 <code>GB</code> 通道则被忽略）。</strong></p>
+</blockquote>
+<p><strong>高光工作流类似：</strong></p>
+<blockquote>
+<p><strong><code>Specular</code> 属性同样也有一个子属性 <code>Smoothness</code></strong>……<strong>如果使用了一张纹理来为 <code>Specular</code> 属性赋值，那么纹理的 <code>RGB</code> 通道对应了 <code>Specular</code> 属性值，<code>A</code> 通道对应了 <code>Smoothness</code> 属性值。</strong></p>
+</blockquote>
+<p><strong>两张表：</strong></p>
+<table>
+<thead>
+<tr>
+<th>工作流</th>
+<th>贴图通道</th>
+<th>对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>金属工作流</strong></td>
+<td><strong><code>R</code></strong></td>
+<td><strong><code>Metallic</code></strong></td>
+</tr>
+<tr>
+<td></td>
+<td><strong><code>A</code></strong></td>
+<td><strong><code>Smoothness</code></strong></td>
+</tr>
+<tr>
+<td></td>
+<td><strong><code>GB</code></strong></td>
+<td><strong>忽略</strong></td>
+</tr>
+<tr>
+<td><strong>高光工作流</strong></td>
+<td><strong><code>RGB</code></strong></td>
+<td><strong><code>Specular</code>（颜色）</strong></td>
+</tr>
+<tr>
+<td></td>
+<td><strong><code>A</code></strong></td>
+<td><strong><code>Smoothness</code></strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>"<code>Metallic</code> + <code>Smoothness</code> 打进一张 RGBA"</strong> —— <strong>这就是"纹理打包（channel packing）"</strong>（第 62 段那个"两个 <code>fixed3</code> 装 6 个权重"的"贴图版"）。</p>
+<p><strong>好处：</strong><br>
+- <strong>省一张贴图</strong>（<code>Metallic</code> 和 <code>Smoothness</code> 共用一张）；<br>
+- <strong>省带宽</strong>（第 71 段那个"纹理压缩"）；<br>
+- <strong>省内存</strong>。</p>
+<p>📌 <strong>而"<code>GB</code> 被忽略"意味着"这两个通道浪费了"</strong> —— <strong>实践里可以"塞别的"</strong>（比如"<code>G</code> 放 <code>Occlusion</code>"、"<code>B</code> 放 <code>Detail Mask</code>"）。<br>
+<strong>Unity 官方模板里，<code>Metallic</code> 贴图的 <code>G</code> 和 <code>B</code> 确实是"空的"</strong> —— <strong>但你可以"自己塞"</strong>（只要 Shader 里对应读）。<strong>不过"Unity 的标准 Shader 不读"</strong>，<strong>所以"塞了也没用"</strong>（除非你改 Shader）。</p>
+<p>🎯 <strong>而"为什么 <code>Metallic</code> 和 <code>Smoothness</code> 是'标量'（用一个通道）？</strong> 因为<strong>它们都是"0~1 的单个值"</strong>（不是"颜色"）。<br>
+<strong>而 <code>Specular</code> 是"颜色"（RGB）</strong> —— <strong>因为"金属的 <code>F0</code> 是彩色的"</strong>（金是黄、铜是橙）。<br>
+<strong>所以"两条工作流的贴图"通道数不同</strong>（一个 4 通道塞 2 个标量、一个 4 通道塞 1 个颜色 + 1 个标量）。</p>
+<p>📌 <strong>这也解释了"为什么金属工作流更省"</strong> —— <strong>它的贴图"信息密度"更低</strong>（一个标量 + 一个标量），<strong>可以"和别的图合并"</strong>。<strong>而"高光工作流"的 <code>Specular</code> 是 RGB，占三个通道，不好合并。</strong></p>
+</blockquote>
+<hr>
+<h2>九、必须切 <code>Linear</code>（PBR 迁移第一道坎）</h2>
+<p><strong>书里有一句"警告"，非常实用（书页 351）：</strong></p>
+<blockquote>
+<p>在本书资源的场景文件 <strong><code>Scene_18_2</code></strong> 中，我们提供了一个简单的场景来展示不同材质的结果。图 18.9 显示了场景结果以及物体使用的材质。<strong>需要注意的是，读者需要在 <code>Edit → Project Settings → Player → Other Settings → Color Space</code> 中选择 <code>Linear</code> 才可以得到和图 18.9 中相同的效果，这是因为基于物理的渲染需要使用线性空间（详见 18.3.4 节）来进行相关计算。</strong></p>
+</blockquote>
+<p><strong>图 18.9</strong>（书页 351）并排两个球：<strong>左边是"银灰金属"（<code>Metallic=1</code>、<code>Smoothness=0.7</code>）、右边是"蓝绿塑料"（<code>Metallic=0</code>、<code>Smoothness=0.4</code>）。</strong> 右边还有两个 Inspector 面板的截图（<code>Metallic</code> 和 <code>Smoothness</code> 的滑条位置）。</p>
+<blockquote>
+<p>🎯🔥 <strong>"必须切 <code>Linear</code>"是 PBR 迁移的"第一道坎"，我把它讲透：</strong></p>
+<p><strong><code>Gamma</code> 空间 vs <code>Linear</code> 空间，差的是"颜色怎么编码"：</strong><br>
+- <strong><code>sRGB</code>（<code>Gamma</code>）</strong>：<strong>"人眼感知"的非线性编码</strong>（暗部存储精度高、亮部低）—— <strong>为了"省带宽"</strong>；<br>
+- <strong><code>Linear</code></strong>：<strong>"物理光强"的线性值</strong> —— <strong>为了"正确运算"</strong>。</p>
+<p><strong>而 PBR 的"加法/乘法/积分"全部是"物理光强"的运算</strong> —— <strong>如果"在 Gamma 空间算"，等于"在错的数值上做物理"。</strong></p>
+<p><strong>具体后果：</strong><br>
+| 现象 | 原因 |<br>
+|---|---|<br>
+| <strong>"一片灰白、对比度低"</strong> | <strong><code>Gamma</code> 空间下"乘法"被"压缩"</strong>（<code>0.5 × 0.5 = 0.25</code>，但 <code>sRGB</code> 的 <code>0.5</code> 是"感知"的，实际光强约 <code>0.21</code>） |<br>
+| <strong>"高光过曝"</strong> | <strong><code>Gamma</code> 空间下"加法"被"放大"</strong>（<code>0.5 + 0.5 = 1.0</code>，但"感知上"应该不到 1） |<br>
+| <strong>"暗部死黑"</strong> | <strong><code>Gamma</code> 空间下"阴影"被"压死"</strong>（<code>0.1 × 0.1 = 0.01</code>，太黑） |<br>
+| <strong>"材质参数'不对'"</strong> | <strong><code>Albedo</code> 的 <code>50~243</code> 是"<code>sRGB</code> 值"，但"物理运算"要"线性值"</strong> |</p>
+<p>📌 <strong>"为什么很多老项目用 <code>Gamma</code>"</strong> —— <strong>两个原因：</strong><br>
+1. <strong>省性能</strong>（不用做 <code>sRGB</code> 转换，少一次 <code>pow</code>）；<br>
+2. <strong>"看起来更亮"</strong>（因为显示器的 <code>Gamma</code> 会"提亮"，<code>Gamma</code> 空间的输出"正好"补偿）。</p>
+<p><strong>但"PBR 必须 <code>Linear</code>"</strong> —— <strong>因为"物理运算"不能"靠显示器的 <code>Gamma</code> 投机"。</strong></p>
+<p>🎯 <strong>"最容易踩、最容易修"的坑：</strong> <strong>"我换了 PBR 材质，结果一片灰白"</strong> —— <strong>90% 是"没切 <code>Linear</code>"。</strong><br>
+<strong>修法：</strong> <strong><code>Edit → Project Settings → Player → Other Settings → Color Space → Linear</code>。</strong></p>
+<p>⚠️ <strong>切了 <code>Linear</code> 之后，"所有东西都会变暗"</strong>（因为"没有 <code>Gamma</code> 补偿"）→ <strong>要"重新调光照强度"</strong>（灯要更亮）→ <strong>这也是"为什么老项目'不敢切'"</strong>（切了要"重调整个场景"）。</p>
+<p>📌 <strong>而"<code>18.3.4 节</code>"讲了"线性空间的原理"</strong> —— <strong>它是"PBR 的'基础设施'"</strong>（<code>Gamma</code> 空间下"PBR 就不是 PBR 了"）。</p>
+<p><strong>实用判据：</strong> <strong>"PBR 材质的'高光'和'暗部'同时'不对'"</strong>（一个过曝、一个死黑）→ <strong>"八成是色彩空间"。</strong></p>
+</blockquote>
+<hr>
+<h2>十、Shader Calibration Scene：PBR 的"灰卡"</h2>
+<blockquote>
+<p>Unity 官方提供的示例项目 <strong><code>Shader Calibration Scene</code></strong> 中，<strong>Unity 提供了两个非常有参考价值的校准表格</strong>，如图 18.8 所示，<strong>它们分别对应了金属工作流和高光反射工作流使用的参考属性值</strong>，来<strong>方便我们针对不同类型的材质来调整参数。</strong></p>
+</blockquote>
+<p><strong>图 18.8</strong>（书页 350）是两张"材质球阵列"的截图：<strong>左边的表格对应"金属工作流"（<code>Albedo</code> / <code>Metallic</code> / <code>Smoothness</code> 的组合）、右边的表格对应"高光工作流"（<code>Albedo</code> / <code>Specular</code> / <code>Smoothness</code> 的组合）。</strong></p>
+<p><strong>书里还给了"路径"：</strong></p>
+<blockquote>
+<p>读者也可以在本书资源的 <code>Assets/Textures/Chapter18/Charts</code> 文件夹找到这两张校准表格。</p>
+<p>🎯🔥 <strong>"校准表格"是 PBR 的"灰卡"，它的价值是"把主观变客观"：</strong></p>
+<p><strong>没有校准表格：</strong> <strong>"我的金属看起来不像金属"</strong> —— <strong>"哪里不对？不知道。"</strong><br>
+<strong>有校准表格：</strong> <strong>"拿我的材质球和表格对比 → 发现 <code>Smoothness</code> 低了（我 0.5、表格 0.7）→ 改。"</strong></p>
+<p>📌 <strong>这相当于"摄影的灰卡"</strong> —— <strong>它给你"标准答案"，让你"对答案"。</strong></p>
+<p><strong>而"为什么是两张表"</strong> —— <strong>因为"两条工作流的参数含义不同"</strong>（第 79 段讲的）—— <strong>金属工作流的 <code>Albedo</code> 是"颜色 + <code>F0</code>"，高光工作流的是"漫反射颜色"。</strong><br>
+<strong>所以"不能混用两张表"</strong>（用错了"参数含义就错了"）。</p>
+<p>🎯 <strong>实用建议：</strong> <strong>"做写实材质时，先打开校准表格，找一个'最像你要的'球，然后'抄它的参数'，再微调。"</strong><br>
+<strong>这比"从零开始调"快十倍，而且"保证物理正确"。</strong></p>
+<p><strong>而"为什么 Unity 要提供这个"</strong> —— <strong>因为"PBR 的参数'不能凭感觉'"</strong>（第 78 段那个"<code>roughness</code> 平方"的教训）—— <strong>必须有"参考"。</strong><br>
+<strong>这也是"为什么 PBR 需要'材质库'"</strong>（第 78 段提过）—— <strong>校准表格就是"Unity 官方的材质库"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>图 18.7 的 7 步 vs 5 步，差的是"第 4、5 步"：<code>UNITY_BRDF_GI</code>（全局光照）和"自发光"</strong> —— <strong>这完美印证了"只算一次的东西放 <code>Base</code>"，而且给出了"哪两个"的准确答案。</strong></li>
+<li>📌 <strong>为什么这两个"只能算一次"</strong>：<strong>GI 和"有几个光源"无关</strong>（每个光源算一次就重复）、<strong><code>Emission</code> 和光源无关</strong>（4 个光源加 4 次就亮 4 倍）。</li>
+<li>⚠️ <strong>实用踩坑（再强调）："自发光物体在多个光源下发白" = 你在 <code>Add Pass</code> 里也加了 <code>Emission</code>。</strong> <strong>判据："只算一次的量"（GI、Emission）放 <code>Base</code>，"每个光源算一次的量"（直接光）放 <code>Add</code>。</strong></li>
+<li>⚠️🔥 <strong>"雾在两边都有，但处理方式不同"</strong> —— <strong><code>Base</code> 是 <code>lerp(color, fogColor, fogFactor)</code>（混合），<code>Add</code> 只能 <code>color *= (1-fogFactor)</code>（衰减）</strong>，否则"加两次雾"（过浓发白）。</li>
+<li>📌 <strong>这是一条"前向渲染的通用规律"</strong>：<strong>任何"每个光源算一次"的量（雾、额外光的贡献），在 <code>Add Pass</code> 里都要"乘 <code>(1-fogFactor)</code>"，而不是"混合雾色"。</strong></li>
+<li>🎯🔥 <strong>两个宏对应"两种光源"</strong>：<strong><code>UNITY_BRDF_PBS</code>（直接光，每个光源一次）</strong>、<strong><code>UNITY_BRDF_GI</code>（间接光，只在 <code>Base</code> 一次）</strong> —— <strong>正好对应第 78 段那个"反射方程 + 自发光"。</strong></li>
+<li>📌 <strong>"为什么是宏不是函数"</strong> —— <strong>因为 <code>UNITY_BRDF_PBS</code> 要"按平台/质量"选 <code>BRDF1</code>/<code>BRDF2</code>/<code>BRDF3</code></strong>（<code>#define</code> 一把就换）。<strong>这是第 79 段"BRDF 可以换"的落地方式</strong>（不是 <code>#ifdef</code> 分变体，是 <code>#define</code> 换实现）。</li>
+<li>🎯 <strong><code>BRDF1</code>（GGX + Disney）贵但好，<code>BRDF2</code>（Blinn-Phong + 简单漫反射）便宜但糙，<code>BRDF3</code> 给低端机。</strong></li>
+<li>📌 <strong><code>VertexOutputBaseSimple</code> 是 <code>UNITY_STANDARD_SIMPLE</code> 的落地</strong> —— <strong>"简化版"用"更少的插值变量"（<code>pos</code>/<code>tex</code>/<code>shadowCoord</code>/<code>lightColor</code>），省寄存器。</strong></li>
+<li>🎯 <strong>"省什么"—— 省 varying → 省寄存器 → 能跑更多线程 → 藏得住延迟</strong>（第 72 段那条）；<strong>"代价"—— 不支持"视角相关的效果"（没有 <code>eyeVec</code>）。</strong></li>
+<li>📌 <strong>这也是"为什么 <code>Standard</code> 变体那么多"的又一个原因</strong> —— <strong>完整/简化 × 两条工作流 × 各平台 × 各光照组合 = 一百多个变体。</strong></li>
+<li>🎯🔥 <strong>金属 vs 非金属的三条特性（速查表）</strong>：<strong>① 漫反射（金属几乎没有 / 非金属有）</strong>；<strong>② 高光强度（金属强 / 非金属弱但掠射增强 = 菲涅耳）</strong>；<strong>③ 高光颜色（金属有色 / 非金属白色）。</strong></li>
+<li>🎯 <strong>这三条正好对应 <code>Albedo</code>/<code>Metallic</code>/<code>Smoothness</code> 的物理意义</strong>：<strong><code>Metallic=1</code> → <code>diffuse=0</code>；<code>F0</code> 大（金属 0.5~1、电介质 0.04）；<code>F0</code> 是彩色（金属带 <code>Albedo</code> 色）。</strong></li>
+<li>📌 <strong>实用判据：看"边缘有没有一圈亮边"</strong> —— <strong>有 = 电介质（塑料/木头/皮肤）；没有（或颜色一致）= 金属。</strong> <strong>比"查表"快。</strong></li>
+<li>⚠️ <strong>修正第 77 段："<code>Metallic</code> 只有 0 和 1"太绝对</strong> —— <strong>"真实材质大多混合"（氧化、脏、涂层、合金、湿润）→ 中间值"有物理意义"。</strong></li>
+<li>📌 <strong>具体例子</strong>：<strong>纯铜 1.0、铜绿 0.0、生锈铁 0.0~0.3、清漆木头 0.0（但 <code>Smoothness</code> 高）、湿石头 0.0（<code>Smoothness</code> 高）。</strong></li>
+<li>🎯 <strong>"调中间值"不是"错"，是"描述混合材质"</strong> —— <strong>只是"写实里不常见"</strong>（大部分材质"纯"或"分层"）。<strong>"分层"更好的做法是 <code>Detail Mask</code> + 二级贴图</strong>（各用各的参数），而不是"混成一个 <code>Metallic = 0.5</code>"。</li>
+<li>📌 <strong>"<code>Metallic = 0.5</code> 的物体在物理上不存在"</strong>（半金属要么合金、要么氧化层），<strong>但美术上有用（近似）</strong> —— <strong>这是 PBR 里"物理 vs 效率"的又一次妥协</strong>（<code>roughness</code> 平方的同类）。</li>
+<li>🎯🔥 <strong><code>Albedo</code> 的亮度范围（<code>sRGB</code> 0~255）换算成"线性反射率"</strong>：<strong>非金属 50~243 ≈ 3.2%~89%</strong>（最黑的煤 ~4%、最白的雪 ~90%）；<strong>金属 186~255 ≈ 49%~100%</strong>（铁 ~56%、银 ~97%）。</li>
+<li>🎯 <strong>为什么"非金属不能低于 50"</strong> —— <strong>"现实的物体最黑也有 3~4% 反射率"（煤、黑天鹅绒），"纯黑"不存在</strong>；<strong>"不能高于 243"</strong> —— <strong>"纯白"也不存在</strong>（除非自发光）。</li>
+<li>📌 <strong>为什么"金属都 &gt; 186"</strong> —— <strong>金属的 <code>F0</code> 很大</strong>（铁 0.56、铝 0.91、银 0.97）→ <strong><code>sRGB</code> 都很亮。</strong></li>
+<li>🎯 <strong>这组数字能"救命"</strong>：<strong>很多美术把 <code>Albedo</code> 调到"纯黑/纯白"</strong>（物理上不可能）→ <strong>"看起来假"</strong>。<strong>"纯黑/纯白一定不对"，改成"深灰/浅灰"立刻真实。</strong></li>
+<li>📌 <strong>"为什么会有'纯白'的错觉"—— 显示器/照片是"经过色调映射的"</strong>（高光被压到 1.0）—— <strong>"看起来白"不等于"反射率 100%"。</strong> <strong>PBR 的"白"应该"靠光照强度"（HDR），不是"靠 <code>Albedo = 1</code>"。</strong></li>
+<li>🔥 <strong>通道打包</strong>：<strong>金属工作流 <code>R = Metallic</code>、<code>A = Smoothness</code>（<code>GB</code> 忽略）</strong>；<strong>高光工作流 <code>RGB = Specular</code>、<code>A = Smoothness</code>。</strong></li>
+<li>🎯 <strong>"<code>Metallic</code> + <code>Smoothness</code> 打进一张 RGBA" = "纹理打包（channel packing）"</strong>（第 62 段"两个 <code>fixed3</code> 装 6 个权重"的贴图版），<strong>省贴图、省带宽、省内存。</strong></li>
+<li>📌 <strong>"<code>GB</code> 被忽略"意味着"浪费"</strong> —— 实践里可以塞别的（<code>Occlusion</code>、<code>Detail Mask</code>），<strong>但 Unity 标准 Shader 不读，所以"塞了也没用"</strong>（除非改 Shader）。</li>
+<li>🎯 <strong>"为什么 <code>Metallic</code>/<code>Smoothness</code> 是标量、<code>Specular</code> 是颜色"</strong> —— <strong>前两个是 0~1 的单个值，<code>Specular</code> 是"金属 <code>F0</code> 的彩色"</strong>（金是黄、铜是橙）。<strong>所以"两条工作流的贴图信息密度不同"</strong>（金属工作流更低，可合并；高光工作流占三通道，不好合并）。</li>
+<li>🎯🔥 <strong>"必须切 <code>Linear</code>"是 PBR 迁移的第一道坎</strong> —— <strong><code>sRGB</code>（Gamma）是"人眼感知的非线性编码"（省带宽），<code>Linear</code> 是"物理光强"（正确运算）</strong>；<strong>PBR 的"加法/乘法/积分"全是"物理光强"运算 → 在 <code>Gamma</code> 空间算 = 在错的数值上做物理。</strong></li>
+<li>📌 <strong>具体后果</strong>：<strong>"一片灰白、对比度低"（乘法被压缩）</strong>、<strong>"高光过曝"（加法被放大）</strong>、<strong>"暗部死黑"（阴影被压死）</strong>、<strong>"材质参数不对"（<code>50~243</code> 是 <code>sRGB</code> 值，物理要线性值）。</strong></li>
+<li>🎯 <strong>"为什么老项目用 <code>Gamma</code>"</strong> —— <strong>省性能（少一次 <code>pow</code>）+ "看起来更亮"</strong>（显示器 <code>Gamma</code> 会提亮，正好补偿）。<strong>但 PBR 不能"靠显示器投机"。</strong></li>
+<li>📌 <strong>"最容易踩、最容易修"的坑：换了 PBR 材质一片灰白 = 90% 没切 <code>Linear</code>。</strong> ⚠️ <strong>切了之后"所有东西都变暗"（没有 <code>Gamma</code> 补偿）→ 要重调光照强度</strong>（这也是"老项目不敢切"的原因）。</li>
+<li>🎯 <strong>实用判据：PBR 材质的"高光"和"暗部"同时不对（一个过曝、一个死黑）→ 八成是色彩空间。</strong></li>
+<li>🎯🔥 <strong><code>Shader Calibration Scene</code> 是 PBR 的"灰卡"</strong> —— <strong>它把"主观的'像不像'"变成"客观的'参数对不对'"</strong>（"我的金属不像金属" → 对比表格 → 发现 <code>Smoothness</code> 低了）。</li>
+<li>📌 <strong>"为什么是两张表"—— 两条工作流的参数含义不同</strong>（金属工作流 <code>Albedo</code> 是"颜色 + <code>F0</code>"，高光工作流是"漫反射颜色"），<strong>不能混用。</strong></li>
+<li>🎯 <strong>实用建议：做写实材质时先打开校准表格，"找一个最像的球、抄参数、再微调"</strong> —— <strong>快十倍，且保证物理正确。</strong> <strong>这也是"PBR 需要材质库"的原因</strong>（校准表格就是"Unity 官方材质库"）。</li>
+<li><strong>下一段（18.3 节 + 18.3.4 线性空间）预告</strong>：<strong>"为什么 PBR 必须 <code>Linear</code>"的完整数学</strong>（<code>sRGB</code> 转换、<code>Gamma</code> 校正、<code>HDR</code> 与色调映射）、<strong>以及 18.4 扩展阅读里那些 PBR 的经典资料</strong>（<code>Frostbite</code> 的 PBR 白皮书、<code>Unreal</code> 的 PBR 文档、<code>Filament</code> 的文档）。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_79.html" rel="noopener noreferrer">上一篇：Unity 的 PBS 实现与 Standard Shader 工作流</a>　·　<a href="posts-draft_unity_shader_81.html" rel="noopener noreferrer">下一篇：Standard Shader 的渲染模式与场景照明</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_81.html">‹ <!-- -->Unity Shader 入门精要 · 81｜Standard Shader 的渲染模式与场景照明</a><a href="posts-draft_unity_shader_79.html">Unity Shader 入门精要 · 79｜Unity 的 PBS 实现与 Standard Shader 工作流<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

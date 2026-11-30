@@ -1,0 +1,588 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 75｜拆解 Unity 自动生成的着色器 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_75"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 75｜拆解 Unity 自动生成的着色器</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 75 段 · 原书第 17 章《Unity 的表面着色器探秘》</p>
+<p>上一段末尾我留了个钩子：<strong>"表面着色器本质上就是包含了很多 Pass 的顶点/片元着色器。"</strong> 这一节（17.4）就是"证明"。</p>
+<hr>
+<h2>一、图 17.3：那张"解剖图"</h2>
+<blockquote>
+<p>通过查看这些代码，我们就可以了解到 <strong>Unity 到底是如何根据表面着色器生成各个 Pass 的</strong>。以 Unity 生成的 <strong><code>LightMode</code> 为 <code>ForwardBase</code> 的 Pass</strong>（用于前向渲染）为例，它的<strong>渲染计算流水线如图 17.3 所示</strong>。从图 17.3 中可以看出，<strong>4 个允许自定义的函数在流水线中的位置</strong>。</p>
+</blockquote>
+<p><strong>图 17.3</strong>（书页 335）是本章最重要的一张图，<strong>黄色 = 你可以自定义的函数，灰色 = Unity 自动生成的计算步骤</strong>。我按它重画一遍：</p>
+<pre><code>【顶点着色器】  v2f_surf vert_surf (appdata_full v)
+   顶点数据
+      ↓
+   ┌──────────────┐
+   │ 可选：顶点修改函数 │   ← 黄（你可以写 myvert）
+   └──────┬───────┘
+          ↓
+   ┌──────────────────────┐
+   │ 根据 Input 的需要计算  │   ← 灰（Unity 生成）
+   │ 并存储到 v2f_surf 结构体中 │
+   └──────┬───────────────┘
+          ↓
+     struct v2f_surf
+          ↓
+════════════════════════════════  （顶点 → 片元）
+          ↓
+【片元着色器】  fixed4 frag_surf (v2f_surf IN)
+   ┌────────────────────────┐
+   │ 使用 v2f_surf 中的数据    │   ← 灰
+   │ 填充 Input 结构体         │
+   └──────┬─────────────────┘
+          ↓  struct Input
+   ┌──────────────┐
+   │ 表面函数       │   ← 黄（你写的 surf）
+   └──────┬───────┘
+          ↓  struct SurfaceOutput
+   ┌──────────────┐
+   │ 光照函数       │   ← 黄（内置 Lambert/BlinnPhong，或你自定义）
+   └──────┬───────┘
+          ↓  初始化颜色值
+   ┌────────────────────────┐
+   │ 其他对颜色的修改，例如    │   ← 灰（加逐点光照、动态 GI……）
+   │ 添加逐点光照             │
+   └──────┬─────────────────┘
+          ↓
+   ┌──────────────┐
+   │ 可选：最后的颜色修改函数 │   ← 黄（你写的 mycolor）
+   └──────┬───────┘
+          ↓
+       输出颜色
+</code></pre>
+<blockquote>
+<p>🎯 <strong>这张图值一张"整章总结"</strong> —— <strong>它把"你写的 4 个函数"和"Unity 生成的 6 个步骤"清楚地摆在一条流水线上。</strong></p>
+<p>📌 <strong>注意"黄色"只有 4 个</strong>：<strong>顶点修改、表面、光照、最后颜色修改</strong> —— <strong>正好对应 17.3 开头那句"最多自定义 4 种关键函数"。</strong></p>
+<p><strong>而"灰色"全是"胶水"</strong> —— <strong>数据搬运、结构体填充、颜色累加。</strong> <strong>这些就是那 120 行样板代码。</strong></p>
+</blockquote>
+<hr>
+<h2>二、5 步生成流程（第 2 步最"编译器"）</h2>
+<blockquote>
+<p>Unity 对该 Pass 的自动生成过程大致如下。</p>
+</blockquote>
+<p><strong>第 (1) 步：先"原样抄"</strong></p>
+<blockquote>
+<p><strong>直接把表面着色器中 <code>CGPROGRAM</code> 和 <code>ENDCG</code> 之间的代码复制过来</strong>，这些代码包括了我们<strong>对 <code>Input</code> 结构体、表面函数、光照函数（如果自定义了的话）等变量和函数的定义</strong>。<strong>这些函数和变量会在之后的处理过程中被当成正常的结构体和函数进行调用。</strong></p>
+</blockquote>
+<p><strong>"原样抄"</strong> —— 这是第一步，也是"为什么你的函数必须"名字对、签名对"的原因**（因为它是"直接插进生成代码里"的，签名错了就编译不过）。</p>
+<p><strong>第 (2) 步：分析"你用了什么"，生成 <code>v2f_surf</code></strong></p>
+<blockquote>
+<p>Unity 会<strong>分析上述代码</strong>，并据此<strong>生成顶点着色器的输出——<code>v2f_surf</code> 结构体</strong>，用于<strong>在顶点着色器和片元着色器之间进行数据传递</strong>。Unity 会<strong>分析我们在自定义函数中所使用的变量</strong>，例如，<strong>纹理坐标、视角方向、反射方向等</strong>。<strong>如果需要，它就会在 <code>v2f_surf</code> 中生成相应的变量。</strong></p>
+<p>而且，<strong>即便有时我们在 <code>Input</code> 中定义了某些变量（如某些纹理坐标），但 Unity 在分析后续代码时发现我们并没有使用这些变量，那么这些变量实际上是<code>不会</code>在 <code>v2f_surf</code> 中生成的。这也就是说，Unity 做了一些优化。</strong></p>
+<p><code>v2f_surf</code> 中<strong>还包含了一些其他需要的变量</strong>，例如<strong>阴影纹理坐标、光照纹理坐标、逐顶点光照等</strong>。</p>
+<p>🔥🔥 <strong>"没用到的变量就不生成" —— 这是一个非常"编译器式"的优化，也是 <code>Input</code> 能"随便多写"的原因。</strong></p>
+<p><strong>对比一下"手写顶点/片元"有多难：</strong> 你要自己决定"哪些数据要插值"（<code>v2f</code> 里放什么）、"哪些不用"（放进去就是浪费寄存器）。<strong>写多了，插值寄存器爆掉（第 64 段那个"3 个 <code>float4</code> 只剩 12 个槽"）；写少了，片元里取不到。</strong></p>
+<p><strong>表面着色器直接"从你的使用反推"</strong> —— <strong>你用了才生成，不用就删。</strong> <strong>这是"数据流分析"，编译器的基本功。</strong></p>
+<p>📌 <strong>但它也有个"盲区"</strong>：<strong>如果你"间接"用一个变量（通过一个内联函数、或者通过 <code>#if</code> 分支），分析可能"看不全"</strong> —— <strong>结果可能是"该生成的没生成"（编译报错）或者"多生成了"。</strong> <strong>这时候就去看 <code>Show generated code</code>。</strong></p>
+</blockquote>
+<p><strong>第 (3) 步：生成顶点着色器</strong></p>
+<blockquote>
+<p>① 如果<strong>我们自定义了顶点修改函数</strong>，Unity 会<strong>首先调用顶点修改函数来修改顶点数据</strong>，或<strong>填充自定义的 <code>Input</code> 结构体中的变量</strong>。然后，Unity 会<strong>分析顶点修改函数中修改的数据</strong>，在需要时<strong>通过 <code>Input</code> 结构体将修改结果存储到 <code>v2f_surf</code> 相应的变量中</strong>。</p>
+<p>② <strong>计算 <code>v2f_surf</code> 中其他生成的变量值</strong>。这主要包括了<strong>顶点位置、纹理坐标、法线方向、逐顶点光照、光照纹理的采样坐标等</strong>。当然，<strong>我们可以通过编译指令控制某些变量是否需要计算。</strong></p>
+<p>③ 最后，<strong>将 <code>v2f_surf</code> 传递给接下来的片元着色器。</strong></p>
+<p>📌 <strong>第 ② 步最后那句"可以通过编译指令控制某些变量是否需要计算"，就是 <code>nofog</code> / <code>nolightmap</code> / <code>novertexlights</code> 这些参数在"实现层"的作用</strong> —— <strong>它们直接"关掉"了某个变量的生成。</strong></p>
+<p>🎯 <strong>而"关掉"的收益是"省插值寄存器"</strong> —— <strong>省寄存器 = 提高占用率 = 能跑更多线程 = 藏得住延迟 = 帧率上去。</strong> <strong>这就是第 72 段那个"用 <code>half</code> 省寄存器"的同一条逻辑。</strong> <strong><code>no*</code> 参数是"手动版的省寄存器"。</strong></p>
+</blockquote>
+<p><strong>第 (4) 步：生成片元着色器（5 个小步骤，就是图 17.3 的下半段）</strong></p>
+<blockquote>
+<p>① <strong>使用 <code>v2f_surf</code> 中的对应变量填充 <code>Input</code> 结构体</strong>，例如，<strong>纹理坐标、视角方向等</strong>。<br>
+② <strong>调用我们自定义的表面函数填充 <code>SurfaceOutput</code> 结构体。</strong><br>
+③ <strong>调用光照函数得到初始的颜色值。</strong> 如果使用的是<strong>内置的 <code>Lambert</code> 或 <code>BlinnPhong</code> 光照函数，Unity 还会计算动态全局光照</strong>，并添加到光照模型的计算中。<br>
+④ <strong>进行其他的颜色叠加</strong>。例如，<strong>如果没有使用光照烘焙，还会添加逐顶点光照的影响</strong>。<br>
+⑤ 最后，<strong>如果自定义了最后的颜色修改函数，Unity 就会调用它进行最后的颜色修改。</strong></p>
+<p>🎯 <strong>第 ③ 步那个"计算动态全局光照"</strong> —— <strong>这就是 17.3 末尾那个"为什么没灯不是全黑"的另一个答案</strong>（除了环境光，还有动态 GI / 光照探针）。</p>
+<p>🔥 <strong>第 ④ 步那个"如果没有使用光照烘焙，还会添加逐顶点光照的影响"</strong> —— <strong>注意这是一个"二选一"：</strong><br>
+- <strong>用了 lightmap</strong> → <strong>间接光已经在 lightmap 里了</strong> → <strong>不再加逐顶点光照</strong>；<br>
+- <strong>没用 lightmap</strong> → <strong>用逐顶点光照（<code>vlight</code>）</strong> 提供"间接光"。</p>
+<p><strong>这是"性能优化"</strong>：<strong>两者不能叠加</strong>（会重复照亮），<strong>所以"有 lightmap 就跳过 vlight"。</strong> <strong>这也解释了 <code>v2f_surf</code> 里为什么要 <code>#ifdef</code> 分两个版本</strong>（一个有 <code>vlight</code>、一个有 <code>lmap</code>）。</p>
+<p>作者最后补了一句：</p>
+<blockquote>
+<p><strong>其他 Pass 的生成过程和上面类似，在此不再赘述。</strong></p>
+</blockquote>
+</blockquote>
+<hr>
+<h2>三、17.5 那个"4 个函数全自定义"的例子</h2>
+<blockquote>
+<p>为了帮助读者<strong>更加深入地理解表面着色器背后的原理</strong>，我们<strong>在本节以一个表面着色器为例，分析 Unity 为它生成的代码。</strong></p>
+<p>读者可以在本书资源中的 <strong><code>Scene_17_4</code></strong> 中找到相应的测试场景。它实现的<strong>效果是对模型进行膨胀</strong>，如图 17.4 所示。</p>
+</blockquote>
+<p><strong>图 17.4</strong>（书页 336）并排两张小熊（又是 TeddyBear！）：<strong>左边是正常，右边是"膨胀"</strong>（整体胖了一圈）。</p>
+<blockquote>
+<p>这种效果的<strong>实现非常简单，就是在顶点修改函数中沿着顶点法线方向扩张顶点位置</strong>。为了分析表面着色器中 <strong>4 个可自定义函数</strong>（<strong>顶点修改函数、表面函数、光照函数和最后的颜色修改函数</strong>）的原理，<strong>在本例中我们对这 4 个函数全部采用了自定义的实现</strong>。</p>
+</blockquote>
+<p><strong>"4 个函数全部自定义"</strong> —— <strong>这是全书唯一一次"全解剖"</strong>，<strong>所以这个例子极其重要。</strong></p>
+<p><strong>完整代码（<code>Chapter17-NormalExtrusion</code>，书页 336~337）：</strong></p>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 17/Normal Extrusion" {
+    Properties {
+        _ColorTint ("Color Tint", Color) = (1,1,1,1)
+        _MainTex ("Base (RGB)", 2D) = "white" {}
+        _BumpMap ("Normalmap", 2D) = "bump" {}
+        _Amount ("Extrusion Amount", Range(-0.5, 0.5)) = 0.1
+    }
+    SubShader {
+        Tags { "RenderType"="Opaque" }
+        LOD 300
+
+        CGPROGRAM
+        // surf - which surface function.
+        // CustomLambert - which lighting model to use.
+        // vertex:myvert - use custom vertex modification function.
+        // finalcolor:mycolor - use custom final color modification function.
+        // addshadow - generate a shadow caster pass. Because we modify the vertex position,
+        //   the shder needs special shadows handling.
+        // exclude_path:deferred/exclude_path:prepas - do not generate passes for
+        //   /deferred/legacy deferred rendering path.
+        // nometa - do not generate a "meta" pass (that's used by lightmapping &amp; dynamic
+        //   /global illumination to extract surface information).
+        #pragma surface surf CustomLambert vertex:myvert finalcolor:mycolor addshadow \
+            exclude_path:deferred exclude_path:prepass nometa
+        #pragma target 3.0
+
+        fixed4 _ColorTint;
+        sampler2D _MainTex;
+        sampler2D _BumpMap;
+        half _Amount;
+
+        struct Input {
+            float2 uv_MainTex;
+            float2 uv_BumpMap;
+        };
+
+        void myvert (inout appdata_full v) {
+            v.vertex.xyz += v.normal * _Amount;
+        }
+
+        void surf (Input IN, inout SurfaceOutput o) {
+            fixed4 tex = tex2D(_MainTex, IN.uv_MainTex);
+            o.Albedo = tex.rgb;
+            o.Alpha = tex.a;
+            o.Normal = UnpackNormal(tex2D(_BumpMap, IN.uv_BumpMap));
+        }
+
+        half4 LightingCustomLambert (SurfaceOutput s, half3 lightDir, half atten) {
+            half NdotL = dot(s.Normal, lightDir);
+            half4 c;
+            c.rgb = s.Albedo * _LightColor0.rgb * (NdotL * atten);
+            c.a = s.Alpha;
+            return c;
+        }
+
+        void mycolor (Input IN, SurfaceOutput o, inout fixed4 color) {
+            color *= _ColorTint;
+        }
+
+        ENDCG
+    }
+
+    FallBack "Legacy Shaders/Diffuse"
+}
+</code></pre>
+<p><strong>大约 60 行</strong>（比 17.1 那个 30 行翻倍，因为多了两个自定义函数）。</p>
+<hr>
+<h2>四、逐个看那 4 个自定义函数</h2>
+<blockquote>
+<p>在<strong>顶点修改函数</strong>中，我们<strong>使用顶点法线对顶点位置进行膨胀</strong>；<strong>表面函数</strong>使用<strong>主纹理设置了表面属性中的反射率，并用法线纹理设置了表面法线方向</strong>；<strong>光照函数</strong>实现了<strong>简单的兰伯特漫反射光照模型</strong>；在<strong>最后的颜色修改函数</strong>中，我们<strong>简单地使用了颜色参数对输出颜色进行调整</strong>。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>签名</th>
+<th>干了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>myvert</code></strong></td>
+<td><strong><code>void myvert (inout appdata_full v)</code></strong></td>
+<td><strong><code>v.vertex.xyz += v.normal * _Amount;</code></strong> —— <strong>沿法线膨胀</strong></td>
+</tr>
+<tr>
+<td><strong><code>surf</code></strong></td>
+<td><strong><code>void surf (Input IN, inout SurfaceOutput o)</code></strong></td>
+<td><strong><code>Albedo = tex.rgb</code>（主纹理）、<code>Normal = UnpackNormal(...)</code>（法线纹理）</strong></td>
+</tr>
+<tr>
+<td><strong><code>LightingCustomLambert</code></strong></td>
+<td><strong><code>half4 (SurfaceOutput s, half3 lightDir, half atten)</code></strong></td>
+<td><strong><code>c.rgb = s.Albedo * _LightColor0.rgb * (NdotL * atten)</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>mycolor</code></strong></td>
+<td><strong><code>void mycolor (Input IN, SurfaceOutput o, inout fixed4 color)</code></strong></td>
+<td><strong><code>color *= _ColorTint;</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>几个值得抠的细节：</strong></p>
+<p><strong>① <code>myvert</code> 的签名是 <code>inout appdata_full v</code></strong> —— <strong>注意它拿到的是"完整顶点数据"（<code>appdata_full</code> 包含位置、法线、切线、两套 UV、颜色）</strong>，<strong>而不是"<code>Input</code> 结构体"</strong>。<br>
+<strong>为什么？</strong> 因为<strong>顶点修改函数"在 <code>Input</code> 之前"执行</strong>（图 17.3 最上面）—— <strong>它改的是"顶点数据"，<code>Input</code> 是"从中挑出来的子集"。</strong><br>
+<strong>而且 <code>inout</code> 是"必须的"</strong> —— <strong>它要"改"顶点，必须能写回。</strong></p>
+<p><strong>② <code>LightingCustomLambert</code> 的签名"没有 <code>viewDir</code>"</strong> —— <strong>这正好对应 17.2.2 那个"不依赖视角的漫反射"。</strong> <strong>验证了上一段讲的"漫反射不需要视角"。</strong></p>
+<p><strong>③ 它内部用了 <code>_LightColor0</code></strong> —— <strong>这是"当前正在处理的那个逐像素光源的颜色"</strong>（第 19 段讲过）。<br>
+<strong>关键</strong>：<strong>同一个 <code>LightingCustomLambert</code> 会被"Base Pass 和 Add Pass 分别调用"</strong> —— <strong><code>_LightColor0</code> 会"自动换成对应的光源颜色"</strong>（平行光、点光、聚光各一次）。<br>
+<strong>所以"一份光照函数，处理所有光源"</strong> —— <strong>这就是表面着色器的"魔法"：你写一次，它调用 N 次。</strong></p>
+<p><strong>④ <code>mycolor</code> 的签名有三个参数</strong> —— <strong><code>(Input IN, SurfaceOutput o, inout fixed4 color)</code></strong>。<strong>这是 17.3 开头说的"4 种函数"里最容易被忽略的一个</strong>（17.2 没细讲）。<br>
+<strong>它拿到"原始颜色"（<code>color</code>），可以"任意改"，再写回。</strong> <strong>这里是"乘一个染色"。</strong><br>
+<strong>实践用途</strong>：<strong>自定义雾效、色调映射、调试染色、屏幕空间的颜色调整</strong> —— <strong>它比"表面函数"更靠后</strong>（在所有光照之后），<strong>所以能改"最终颜色"。</strong></p>
+<p><strong>⑤ <code>appdata_full</code> 是 Unity 的"完整顶点结构"</strong> —— <strong><code>float4 vertex; float3 normal; float4 tangent; float2 texcoord; float2 texcoord1; fixed4 color;</code></strong>。<br>
+<strong>为什么用 <code>full</code> 而不是 <code>base</code>？</strong> <strong>因为 <code>myvert</code> 要"沿法线"</strong> —— <strong>需要 <code>normal</code></strong>（<code>base</code> 也有）。<strong>但如果要"用切线做点别的"，就得 <code>full</code>。</strong> <strong>用 <code>full</code> 是最保险的（虽然可能多用寄存器，但 Unity 会裁）。</strong></p>
+<hr>
+<h2>五、<code>#pragma</code> 那一行：全书注释最长的指令</h2>
+<p><strong>看那段代码的注释，一行 <code>#pragma</code> 写了 9 行注释</strong> —— <strong>这是全书之最</strong>（而且是 Unity 自动生成的，不是作者写的）：</p>
+<pre><code>// surf - which surface function.
+// CustomLambert - which lighting model to use.
+// vertex:myvert - use custom vertex modification function.
+// finalcolor:mycolor - use custom final color modification function.
+// addshadow - generate a shadow caster pass. Because we modify the vertex position,
+//   the shder needs special shadows handling.
+// exclude_path:deferred/exclude_path:prepas - do not generate passes for
+//   /deferred/legacy deferred rendering path.
+// nometa - do not generate a "meta" pass (that's used by lightmapping &amp; dynamic
+//   /global illumination to extract surface information).
+</code></pre>
+<blockquote>
+<p>📌 <strong>顺手挑两个 typo</strong>（这是 Unity 生成代码自带的小瑕疵，不是作者写错的）：<br>
+- <strong><code>the shder needs</code></strong> → <strong><code>the shader needs</code></strong>（少了个 <code>a</code>）；<br>
+- <strong><code>exclude_path:prepas</code></strong> → <strong><code>exclude_path:prepass</code></strong>（少了个 <code>s</code>）。</p>
+<p><strong>和之前那些 typo（<code>flip</code> 写成 <code>filp</code>、<code>inti</code> 写成 <code>int i</code>、<code>Tiled-based</code>）一样</strong> —— <strong>这类"源码里的小错"不影响功能，但会出现在你复制的代码里。</strong> <strong>抄的时候顺手改掉。</strong></p>
+</blockquote>
+<p><strong>这一行 <code>#pragma</code> 拆开看，就是"6 个参数"：</strong></p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>surf</code></strong></td>
+<td><strong>表面函数名</strong></td>
+</tr>
+<tr>
+<td><strong><code>CustomLambert</code></strong></td>
+<td><strong>光照模型名</strong>（会去找 <code>LightingCustomLambert</code>）</td>
+</tr>
+<tr>
+<td><strong><code>vertex:myvert</code></strong></td>
+<td><strong>顶点修改函数</strong></td>
+</tr>
+<tr>
+<td><strong><code>finalcolor:mycolor</code></strong></td>
+<td><strong>最后颜色修改函数</strong></td>
+</tr>
+<tr>
+<td><strong><code>addshadow</code></strong></td>
+<td><strong>生成 <code>ShadowCaster</code> Pass</strong></td>
+</tr>
+<tr>
+<td><strong><code>exclude_path:deferred</code> <code>exclude_path:prepass</code> <code>nometa</code></strong></td>
+<td><strong>别生成这三个 Pass</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>注意 <code>vertex:</code> 和 <code>finalcolor:</code> 的"冒号语法"</strong> —— <strong><code>vertex:函数名</code>、<code>finalcolor:函数名</code></strong>。<strong>这是"给参数指定一个函数"的写法。</strong><br>
+<strong>而 <code>surf</code> 和 <code>CustomLambert</code> 是"位置参数"</strong>（第一、第二个），<strong>不用加前缀</strong>。</p>
+<hr>
+<h2>六、<code>addshadow</code> / <code>exclude_path</code> / <code>nometa</code>：三个"别生成"</h2>
+<blockquote>
+<p>除了 4 个函数外，我们在 <code>#pragma surface</code> 的编译指令一行中还<strong>指定了一些额外的参数</strong>。</p>
+<p>① <strong>由于我们修改了顶点位置，因此要对其他物体产生正确的阴影效果就不能直接依赖 <code>FallBack</code> 中找到的阴影投射 Pass</strong>，<strong><code>addshadow</code> 参数可以告诉 Unity 生成一个该表面着色器对应的阴影投射 Pass。</strong></p>
+<p>② <strong>默认情况下，Unity 会为所有支持的渲染路径生成相应的 Pass</strong>，为了<strong>缩小自动生成的代码量</strong>，我们使用 <strong><code>exclude_path:deferred</code> 和 <code>exclude_path:prepass</code></strong> 来告诉 Unity <strong>不要为延迟渲染路径生成相应的 Pass</strong>。</p>
+<p>③ 最后，我们使用 <strong><code>nometa</code></strong> 参数<strong>取消对提取元数据的 Pass 的生成</strong>。</p>
+<p>🔥🔥 <strong>第 ① 条是"第 46 段那个坑"的表面着色器版，我必须把它接上：</strong></p>
+<p><strong>回忆第 46 段（11.3 广告牌）</strong>：<strong>顶点动了，但影子不动</strong> —— <strong>因为 <code>ShadowCaster</code> 用的是"顶点没动"的版本</strong>。<strong>当时的解法是"自己写一个 <code>ShadowCaster</code>，在里面做同样的顶点变换"。</strong></p>
+<p><strong><code>addshadow</code> 就是"一键版"</strong> —— <strong>它生成的 <code>ShadowCaster</code> 会"调用你的 <code>myvert</code>"</strong>，所以阴影会跟着膨胀。</p>
+<p>🎯 <strong>一句话：<code>addshadow</code> = "让阴影也知道你的顶点修改函数"。</strong> <strong>不加 → 模型膨胀了，影子还是原来那个（穿帮）。</strong></p>
+</blockquote>
+<p><strong>第 ②③ 条是"代码量/变体数"的优化：</strong></p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>省掉什么</th>
+<th>省多少</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>exclude_path:deferred</code></strong></td>
+<td><strong>延迟渲染路径的 Pass</strong></td>
+<td><strong>一整套 G-buffer 写入代码</strong></td>
+</tr>
+<tr>
+<td><strong><code>exclude_path:prepass</code></strong></td>
+<td><strong>Unity 5 之前的延迟渲染（老项目兼容）</strong></td>
+<td>一整套</td>
+</tr>
+<tr>
+<td><strong><code>nometa</code></strong></td>
+<td><strong>烘焙用的 <code>Meta</code> Pass</strong></td>
+<td>一整套</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>这三个参数是"我知道我不用这些路径，别给我生成"</strong> —— <strong>收益是"代码量小、编译快、包体小、变体少"。</strong><br>
+<strong>但代价是"如果哪天你要用延迟渲染，这个 Shader 就不支持"</strong>（Unity 会退回到前向，或者报"不支持"）。</p>
+<p>🎯 <strong>这是"抽象层的后门"</strong> —— <strong>Unity 给了你"不要自动生成"的权力。</strong> <strong>对"只做移动端前向"的项目，这是必须的</strong>（否则包体里塞满永远不用的变体）。</p>
+<p><strong>今天 URP 里对应的是 <code>#pragma exclude_renderers</code> / <code>[ShaderGraph]</code> 的"排除某些平台"。</strong> <strong>思想一样。</strong></p>
+</blockquote>
+<hr>
+<h2>七、600 行、3 个 Pass、几十个变体</h2>
+<blockquote>
+<p>当在该表面着色器的<strong>导入面板中单击 "<code>Show generated code</code>" 按钮</strong>后，我们就可以看到 Unity 生成的顶点/片元着色器了。<strong>由于代码比较多，为了节省篇幅我们不再把全部代码粘贴到这里。因此，在往下阅读之前，请读者先打开生成的代码文件，以便明白我们接下来的分析。</strong></p>
+<p>在这个<strong>将近 600 行</strong>代码的文件中，Unity 一共为该表面着色器<strong>生成了 3 个 Pass</strong>，它们的 <strong><code>LightMode</code> 分别是 <code>ForwardBase</code>、<code>ForwardAdd</code> 和 <code>ShadowCaster</code></strong>，分别对应了<strong>前向渲染路径中的"处理逐像素平行光的 Pass"、"处理其他逐像素光的 Pass"、"处理阴影投射的 Pass"</strong>。</p>
+</blockquote>
+<p><strong>30 行 → 600 行，20 倍膨胀。而且这还是"加了 <code>exclude_path</code> 和 <code>nometa</code> 精简过"的。</strong></p>
+<p><strong>3 个 Pass 的分工，我列一下（正好对应第 9 章）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>Pass</th>
+<th><code>LightMode</code></th>
+<th>处理什么</th>
+<th>我们手写过的地方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><strong><code>ForwardBase</code></strong></td>
+<td><strong>主逐像素平行光 + 环境光 + 阴影 + 光照贴图</strong></td>
+<td><strong>第 31 段（9.1）</strong></td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong><code>ForwardAdd</code></strong></td>
+<td><strong>每个额外的逐像素光源（加法混合）</strong></td>
+<td><strong>第 31 段 + 第 68 段</strong></td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong><code>ShadowCaster</code></strong></td>
+<td><strong>投射阴影</strong>（<code>addshadow</code> 生成）</td>
+<td><strong>第 63 段（15.1）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>注意：这里没有 <code>Meta</code>（<code>nometa</code> 关了）、没有 <code>Deferred</code>/<code>PrePass</code>（<code>exclude_path</code> 关了）。</strong></p>
+<p><strong>然后是"变体"这个"隐形的体积"：</strong></p>
+<blockquote>
+<p>读者可以在这些代码中看到<strong>大量的 <code>#ifdef</code> 和 <code>#if</code> 语句</strong>，这些语句<strong>可以判断一些渲染条件</strong>，例如，<strong>是否使用了动态光照纹理、是否使用了逐顶点光照、是否使用了屏幕空间的阴影等</strong>，<strong>Unity 会根据这些条件来进行不同的光照计算</strong>，<strong>这正是表面着色器的魅力之一——把这些烦人的光照计算交给 Unity 来做！</strong></p>
+<p>🔥🔥 <strong>"大量的 <code>#ifdef</code>" —— 这就是"变体（variant）"的来源，也是"Unity 项目编译 Shader 特别慢"的根源。</strong></p>
+<p><strong>一行 <code>#pragma multi_compile_fwdbase</code> 会展开成好几个变体：</strong><br>
+- <code>SHADOWS_SCREEN</code> 开 / 关；<br>
+- <code>LIGHTMAP_ON</code> 开 / 关；<br>
+- <code>DYNAMICLIGHTMAP_ON</code> 开 / 关；<br>
+- <code>VERTEXLIGHT_ON</code> 开 / 关；<br>
+- <strong>再加 × 2（阴影/不阴影）……</strong> —— <strong>组合起来就是"十几个到几十个"变体。</strong></p>
+<p>🎯 <strong>每个变体都是"一份完整的代码"</strong> —— <strong>所以"600 行的表面着色器"实际编译出来可能是"600 × 20 = 12000 行"的机器码。</strong></p>
+<p>📌 <strong>这就是为什么"移动端项目要删变体"</strong>（<code>Project Settings → Graphics → Shader Stripping</code>），<strong>也是为什么 <code>exclude_path</code> / <code>nometa</code> 这么有用</strong> —— <strong>它们直接砍掉"一整片变体空间"。</strong></p>
+<p><strong>第 67 段（16.3）我们看到的那个 "<code>SetPass Calls: 8</code>" 和"几十个变体"，是同一件事的两面：</strong> <strong>变体多 → 状态切换多 → <code>SetPass</code> 高。</strong></p>
+</blockquote>
+<hr>
+<h2>八、生成的代码逐段（1）~（5）</h2>
+<p><strong>作者开始逐段分析 <code>ForwardBase</code> 那个 Pass（书页 337~338）。</strong></p>
+<h3>（1）先指明编译指令</h3>
+<pre><code class="language-hlsl">// ---- forward rendering base pass:
+Pass {
+    Name "FORWARD"
+    Tags { "LightMode" = "ForwardBase" }
+
+    CGPROGRAM
+    // compile directives
+    #pragma vertex vert_surf
+    #pragma fragment frag_surf
+    #pragma target 3.0
+    #pragma multi_compile_fwdbase
+    #include "HLSLSupport.cginc"
+    #include "UnityShaderVariables.cginc"
+</code></pre>
+<blockquote>
+<p><strong>顶点着色器 <code>vert_surf</code> 和片元着色器 <code>frag_surf</code> 都是自动生成的。</strong></p>
+<p>📌 <strong>注意 <code>Name "FORWARD"</code></strong> —— <strong>这就是"给 Pass 起名"</strong>（第 60 段那个 <code>NAME "OUTLINE"</code> 的同类）。<br>
+<strong>有了名字，别的 Shader 就能 <code>UsePass</code> 它。</strong> <strong>Unity 给这个 Pass 起名 <code>FORWARD</code>，就是"方便复用"。</strong></p>
+<p><strong>而 <code>#pragma multi_compile_fwdbase</code> 就是"变体的开关"</strong> —— <strong>它一行就生成了 <code>SHADOWS_SCREEN</code> / <code>LIGHTMAP_ON</code> 等一堆变体。</strong></p>
+</blockquote>
+<h3>（2）一些自动生成的注释（<strong>这 20 行注释是"分析报告"</strong>）</h3>
+<pre><code class="language-hlsl">// Surface shader code generated based on:
+// vertex modifier: 'myvert'
+// writes to per-pixel normal: YES
+// writes to emission: no
+// needs world space reflection vector: no
+// needs world space normal vector: no
+// needs screen space position: no
+// needs world space position: no
+// needs view direction: no
+// needs world space view direction: no
+// needs world space position for lighting: no
+// needs world space view direction for lighting: no
+// needs world space view direction for lightmaps: no
+// needs vertex color: no
+// needs VFACE: no
+// passes tangent-to-world matrix to pixel shader: YES
+// reads from normal: no
+// 2 texcoords actually used
+//   float2 _MainTex
+//   float2 _BumpMap
+</code></pre>
+<blockquote>
+<p><strong>尽管这些对渲染结果没有影响，但我们可以从这些注释中理解到 Unity 的分析过程和它的分析结果。</strong></p>
+<p>🔥🔥 <strong>这 20 行注释，是"Unity 到底分析了什么"的完整报告 —— 它比任何文档都直白。</strong></p>
+<p><strong>看几条有意思的：</strong></p>
+<ul>
+<li><strong><code>writes to per-pixel normal: YES</code></strong> —— <strong>因为 <code>surf</code> 里写了 <code>o.Normal = UnpackNormal(...)</code></strong>（用了法线贴图）→ <strong>所以要传"切线空间矩阵"给片元</strong>（<code>passes tangent-to-world matrix: YES</code>）。</li>
+<li><strong><code>needs world space normal vector: no</code></strong> —— <strong>因为没用到 <code>worldNormal</code></strong> → <strong>不生成</strong>。</li>
+<li><strong><code>needs view direction: no</code></strong> —— <strong>因为没用到 <code>viewDir</code></strong> → <strong>不生成。</strong></li>
+<li><strong><code>needs vertex color: no</code></strong> —— <strong>因为没用到 <code>COLOR</code></strong> → <strong>不生成。</strong></li>
+<li><strong><code>2 texcoords actually used</code></strong> —— <strong>你声明了两个 UV，都用了</strong> → <strong>都生成。</strong></li>
+</ul>
+<p>🎯 <strong>这就是第 75 段第二节那个"没用到的变量不生成"的"实证"。</strong> <strong>Unity 把它"分析了什么、决定了什么"全写给你看了。</strong></p>
+<p>📌 <strong>实用技巧：如果你"改了一个效果但没生效"，先看这 20 行注释</strong> —— <strong>比如你写了 <code>o.Normal = ...</code> 但 <code>writes to per-pixel normal</code> 还是 <code>no</code></strong>，<strong>说明你写在了"错误的位置"</strong>（或者被 <code>#if</code> 跳过了）。<strong>这比加 <code>printf</code> 快十倍。</strong></p>
+</blockquote>
+<h3>（3）定义辅助宏</h3>
+<pre><code class="language-hlsl">#define INTERNAL_DATA half3 internalSurfaceTtoW0; half3 internalSurfaceTtoW1; half3 internalSurfaceTtoW2;
+#define WorldReflectionVector(data,normal) reflect (data.worldRefl, half3(dot(data.internalSurfaceTtoW0,normal), dot(data.internalSurfaceTtoW1,normal), dot(data.internalSurfaceTtoW2,normal)))
+#define WorldNormalVector(data,normal) fixed3(dot(data.internalSurfaceTtoW0,normal), dot(data.internalSurfaceTtoW1,normal), dot(data.internalSurfaceTtoW2,normal))
+</code></pre>
+<blockquote>
+<p><strong>实际上，在本例中上述宏并没有被用到。</strong> 这些宏是为了<strong>在修改了表面法线的情况下，辅助计算得到世界空间下的反射方向和法线方向</strong>，与之对应的是 <strong><code>Input</code> 结构体中的一些变量</strong>（可参见 <strong>17.3.1 节</strong>）。</p>
+<p>🔥 <strong>这三个宏就是上一段那个 <code>INTERNAL_DATA</code> 的"实现" —— 终于看到真身了。</strong></p>
+<p><strong>看 <code>WorldNormalVector(data, normal)</code> 的定义：</strong><br>
+<code>fixed3(
+    dot(data.internalSurfaceTtoW0, normal),
+    dot(data.internalSurfaceTtoW1, normal),
+    dot(data.internalSurfaceTtoW2, normal)
+)</code><br>
+<strong>三次 <code>dot</code> = 矩阵乘向量</strong> —— <strong>和 15.2 水波那个 <code>TtoW0/1/2</code> 完全一样</strong>（第 64 段我讲过的"用三个 <code>float4</code> 装 3×3 矩阵 + 世界坐标"）。</p>
+<p>🎯 <strong>所以"表面着色器的实现"其实就是"我们手写过的东西的组合"</strong> —— <strong><code>WorldNormalVector</code> = 15.2 那个 <code>bump = normalize(half3(dot(TtoW0.xyz, bump), ...))</code>。</strong></p>
+<p>📌 <strong>而 <code>INTERNAL_DATA</code> 那个"标记"的作用也清楚了</strong>：<strong>它让 <code>v2f_surf</code> 里多出 <code>internalSurfaceTtoW0/1/2</code> 三个变量</strong>（切线→世界矩阵）。<strong>所以"写了 <code>INTERNAL_DATA</code> 才有这三个变量"，有了才能重算法线。</strong><br>
+<strong>这就是"标记 → 生成变量 → 宏能用"的完整链路。</strong></p>
+</blockquote>
+<h3>（4）把 CG 代码"抄进来"</h3>
+<blockquote>
+<p>接着，Unity 把我们在表面着色器中编写的 <strong>CG 代码复制过来，作为 <code>Pass</code> 的一部分，以便后续调用。</strong></p>
+</blockquote>
+<p><strong>就是第 (1) 步说的"原样抄"</strong> —— <strong>你的 <code>surf</code> / <code>myvert</code> / <code>LightingCustomLambert</code> / <code>mycolor</code> 都在这里"落地"。</strong></p>
+<h3>（5）定义 <code>v2f_surf</code>（插值结构体）</h3>
+<blockquote>
+<p>然后，<strong>Unity 定义了顶点着色器到片元着色器的插值结构体（即顶点着色器的输出结构体）<code>v2f_surf</code>。</strong></p>
+<p><strong>在定义之前，Unity 使用 <code>#ifdef</code> 语句来判断是否使用了光照纹理，并为不同的情况生成不同的结构体。主要的区别是，如果没有使用光照纹理，就需要定义一个存储逐顶点和 SH 光照的变量。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">// vertex-to-fragment interpolation data
+// no lightmaps:
+#ifndef LIGHTMAP_OFF
+struct v2f_surf {
+    float4 pos : SV_POSITION;
+    float4 pack0 : TEXCOORD0; // _MainTex _BumpMap
+    fixed3 tSpace0 : TEXCOORD1;
+    fixed3 tSpace1 : TEXCOORD2;
+    fixed3 tSpace2 : TEXCOORD3;
+    fixed3 vlight : TEXCOORD4; // ambient/SH/vertexlights
+    SHADOW_COORDS(5)
+};
+</code></pre>
+<p><strong>这个结构体值得逐个字段看：</strong></p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>用途</th>
+<th>对应我们手写过的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>float4 pos : SV_POSITION</code></strong></td>
+<td><strong>裁剪空间位置</strong></td>
+<td>每段都有</td>
+</tr>
+<tr>
+<td><strong><code>float4 pack0 : TEXCOORD0</code></strong></td>
+<td><strong>两个 UV 打包（<code>_MainTex</code> + <code>_BumpMap</code>）</strong></td>
+<td><strong>第 62 段（14.2 两个 <code>fixed3</code> 装 6 个权重）</strong></td>
+</tr>
+<tr>
+<td><strong><code>fixed3 tSpace0/1/2 : TEXCOORD1/2/3</code></strong></td>
+<td><strong>切线空间 → 世界的矩阵（按列存）</strong></td>
+<td><strong>第 64 段（15.2 水波的 <code>TtoW0/1/2</code>）</strong></td>
+</tr>
+<tr>
+<td><strong><code>fixed3 vlight : TEXCOORD4</code></strong></td>
+<td><strong>逐顶点/SH 光照</strong></td>
+<td><strong>第 32 段（9.1.2 顶点照明）</strong></td>
+</tr>
+<tr>
+<td><strong><code>SHADOW_COORDS(5)</code></strong></td>
+<td><strong>阴影采样坐标（<code>TEXCOORD5</code>）</strong></td>
+<td><strong>第 35 段（9.4 阴影）</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>看这个结构体，你会发现"它就是我们手写过的每一个 <code>v2f</code> 的集合"：</strong><br>
+- <strong><code>pack0</code> = 打包 UV</strong>（第 62 段）；<br>
+- <strong><code>tSpace0/1/2</code> = 切线空间矩阵</strong>（第 64 段）；<br>
+- <strong><code>vlight</code> = 逐顶点光照</strong>（第 32 段）；<br>
+- <strong><code>SHADOW_COORDS(5)</code> = 阴影坐标</strong>（第 35 段）。</p>
+<p><strong>这五样东西，我们在前面五章里"一个一个手写"过。</strong> <strong>而 Unity 把它们"拼成了一个标准结构体"。</strong></p>
+<p>📌 <strong>注意 <code>SHADOW_COORDS(5)</code> 里的 <code>5</code></strong> —— <strong>因为 <code>0~4</code> 已经被 <code>pack0</code>、<code>tSpace0/1/2</code>、<code>vlight</code> 占满了。</strong> <strong>这就是第 62 段我提醒过的"<code>SHADOW_COORDS(n)</code> 的 <code>n</code> 不能和别人撞"</strong> —— <strong>Unity 自动算好了。</strong></p>
+<p>⚠️ <strong>而且注意 <code>pack0</code> 是 <code>float4</code> 装两个 UV</strong> —— <strong>这正是第 72 段那个"PowerVR 上不要打包 UV"的反例。</strong> <strong>Unity 的默认生成代码是"打包"的</strong>（省寄存器），<strong>所以在 PowerVR 上"表面着色器可能不如手写的分开版快"</strong> —— <strong>这是个很细的性能点，但能解释"为什么 Unity 官方说'想极致优化就手写'"。</strong></p>
+</blockquote>
+<hr>
+<h2>九、一个"注释和代码打架"的地方</h2>
+<p><strong>这段代码里有一处，我盯着看了很久：</strong></p>
+<pre><code class="language-hlsl">// no lightmaps:
+#ifndef LIGHTMAP_OFF
+struct v2f_surf { ... fixed3 vlight : TEXCOORD4; ... };
+</code></pre>
+<p><strong>矛盾在哪？</strong></p>
+<ul>
+<li><strong>注释写 "<code>no lightmaps</code>"（没有光照贴图）；</strong></li>
+<li><strong>但 <code>#ifndef LIGHTMAP_OFF</code> 的意思是"<code>LIGHTMAP_OFF</code> <strong>未</strong>定义"</strong> —— <strong>而 <code>LIGHTMAP_OFF</code> 是"关掉 lightmap"的宏，未定义 = 用了 lightmap。</strong></li>
+<li><strong>所以代码说的是"有 lightmap 时"，注释说的是"没有 lightmap 时"。</strong></li>
+</ul>
+<p><strong>而作者紧接着的说明是：</strong></p>
+<blockquote>
+<p>"主要的区别是，<strong>如果没有使用光照纹理，就需要定义一个存储逐顶点和 SH 光照的变量</strong>。"</p>
+</blockquote>
+<p><strong>—— 这句话是"没有 lightmap → 需要 <code>vlight</code>"，和</strong>注释<strong>一致，和 <code>#ifndef</code> <strong>相反</strong>。</strong></p>
+<blockquote>
+<p>⚠️📌 <strong>所以我判断：</strong> <strong>这里很可能是"注释错位"</strong> —— <strong><code>// no lightmaps:</code> 这句注释，应该标在 <code>#else</code> 分支上</strong>（即"有 lightmap 时"的那份结构体），<strong>而书里只截取了 <code>#ifndef</code> 那一半。</strong></p>
+<p><strong>从逻辑上也能反推</strong>：<strong>"有 lightmap 时"不需要 <code>vlight</code>（间接光在 lightmap 里），"没有 lightmap 时"才需要 <code>vlight</code> 来补间接光</strong> —— <strong>所以 <code>vlight</code> 应该出现在"没有 lightmap"的分支里，也就是 <code>#ifdef LIGHTMAP_OFF</code>（而不是 <code>#ifndef</code>）。</strong></p>
+<p>🎯 <strong>结论：这段代码要么是 <code>#ifdef</code>（而不是 <code>#ifndef</code>），要么注释标错了位置。</strong> <strong>扫描版书籍的排版错位 + 代码截取，很容易出现这种"半截"的问题。</strong></p>
+<p>📌 <strong>读这类书的正确姿势：以"作者的叙述逻辑"为准，代码只作参考；遇到"注释和代码矛盾"，先用上下文判断"哪个合理"，再决定信哪个。</strong> <strong>这里"作者的叙述"（没 lightmap 才要 vlight）是符合第 32 段原理的，所以信叙述。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>图 17.3 是整章的"解剖图"</strong>：<strong>黄色 4 个（顶点修改 / 表面 / 光照 / 最后颜色修改）+ 灰色一堆（数据搬运、结构体填充、颜色累加）。</strong> <strong>灰色就是那 120 行样板。</strong></li>
+<li>📌 <strong>生成流程 5 步</strong>：<strong>① 原样抄你的 CG 代码</strong> → <strong>② 分析"你用了什么"、生成 <code>v2f_surf</code></strong> → <strong>③ 生成顶点着色器（调顶点修改函数、算其他变量）</strong> → <strong>④ 生成片元着色器（填 <code>Input</code>、调 <code>surf</code>、调光照、加其他颜色、调 <code>mycolor</code>）</strong> → <strong>⑤ 其他 Pass 类似。</strong></li>
+<li>🔥🔥 <strong>第 ② 步那个"没用到的变量就不生成"是"编译器式优化"</strong> —— <strong>这也是 <code>Input</code> 能"随便多写"的原因。</strong> <strong>对比手写顶点/片元：你要自己决定"哪些要插值"，写多了爆寄存器、写少了取不到。</strong></li>
+<li>⚠️ <strong>但分析有"盲区"</strong>：<strong>间接使用（内联函数、<code>#if</code> 分支）可能"看不全"</strong> → <strong>该生成的没生成（编译报错）或多生成。</strong> <strong>这时候就去看 <code>Show generated code</code>。</strong></li>
+<li>🎯 <strong>第 (3) ② 步"可以通过编译指令控制某些变量是否计算" = <code>nofog</code>/<code>nolightmap</code>/<code>novertexlights</code> 的实现层</strong> —— <strong>它们直接"关掉"某个变量的生成，收益是"省插值寄存器"</strong>（= 提高占用率 = 藏得住延迟 = 帧率上去）。</li>
+<li>🔥 <strong>第 (4) ④ 步"如果没有使用光照烘焙，还会添加逐顶点光照"是一个"二选一"</strong> —— <strong>lightmap 和 <code>vlight</code> 不能叠加（会重复照亮）</strong>，<strong>所以"有 lightmap 就跳过 <code>vlight</code>"。</strong> <strong>这也解释了 <code>v2f_surf</code> 为什么要 <code>#ifdef</code> 分版本。</strong></li>
+<li>🎯 <strong>17.5 那个 NormalExtrusion 是"唯一的全解剖"</strong>（4 个函数全部自定义）—— <strong>沿法线膨胀 + 主纹理 + 法线纹理 + 自定义兰伯特 + 染色。</strong></li>
+<li>🔥 <strong><code>myvert</code> 拿的是 <code>appdata_full v</code>（完整顶点数据），不是 <code>Input</code></strong> —— <strong>因为顶点修改函数"在 <code>Input</code> 之前"执行</strong>（它改的是顶点，<code>Input</code> 是"从中挑子集"），<strong>而 <code>inout</code> 是必须的（要写回）。</strong></li>
+<li>🎯 <strong><code>LightingCustomLambert</code> 没有 <code>viewDir</code> 参数</strong> —— <strong>验证 17.2.2 那个"漫反射不需要视角"</strong>；<strong>而它内部用 <code>_LightColor0</code>，说明"同一份光照函数会被 Base Pass 和 Add Pass 分别调用"</strong> —— <strong>一份函数，处理所有光源，这就是表面着色器的魔法。</strong></li>
+<li>📌 <strong><code>mycolor(Input IN, SurfaceOutput o, inout fixed4 color)</code> 是"最后颜色修改"的标准签名</strong> —— <strong>它在所有光照之后，能改"最终颜色"</strong>（自定义雾、色调映射、调试染色都靠它）。</li>
+<li>⚠️ <strong><code>#pragma</code> 那 9 行注释里有两个 typo</strong>：<strong><code>the shder</code> → <code>shader</code></strong>、<strong><code>exclude_path:prepas</code> → <code>prepass</code></strong>。<strong>和之前的 <code>flip</code>/<code>inti</code>/<code>Tiled-based</code> 一样，抄代码时顺手改掉。</strong></li>
+<li>🔥🔥 <strong><code>addshadow</code> 是第 46 段那个坑的"表面着色器一键版"</strong> —— <strong>它生成的 <code>ShadowCaster</code> 会调用你的 <code>myvert</code>，所以阴影跟着膨胀</strong>；<strong>不加 → 模型膨胀了影子还是原来那个（穿帮）。</strong></li>
+<li>🎯 <strong><code>exclude_path:deferred</code> / <code>exclude_path:prepass</code> / <code>nometa</code> 是三个"别生成"</strong> —— <strong>收益是"代码量小、编译快、包体小、变体少"</strong>；<strong>代价是"哪天要用延迟渲染就不支持"。</strong> <strong>这是"抽象层的后门"</strong>（URP 里对应 <code>exclude_renderers</code>）。</li>
+<li>🔥 <strong>30 行 → 600 行（20 倍），还只是精简过的</strong> —— <strong>3 个 Pass：<code>ForwardBase</code>（主平行光）、<code>ForwardAdd</code>（其他逐像素光）、<code>ShadowCaster</code>（阴影）。</strong></li>
+<li>🔥🔥 <strong>"大量 <code>#ifdef</code>" = "变体"的来源，也是"Unity 编译 Shader 特别慢"的根源</strong>：<strong><code>multi_compile_fwdbase</code> 一行展开成 <code>SHADOWS_SCREEN</code> / <code>LIGHTMAP_ON</code> / <code>DYNAMICLIGHTMAP_ON</code> / <code>VERTEXLIGHT_ON</code> 的组合，几十个变体。</strong></li>
+<li>📌 <strong>所以"600 行的表面着色器"实际编译出来可能是"600 × 20 = 12000 行"</strong> —— <strong>这就是"移动端要删变体"（<code>Shader Stripping</code>）的原因，也是 <code>exclude_path</code>/<code>nometa</code> 的价值（砍掉一整片变体空间）。</strong></li>
+<li>🎯 <strong>第 67 段那个"<code>SetPass Calls: 8</code>"和"几十个变体"是同一件事的两面：变体多 → 状态切换多 → <code>SetPass</code> 高。</strong></li>
+<li>📌 <strong><code>Name "FORWARD"</code> 就是"给 Pass 起名"</strong>（第 60 段 <code>NAME "OUTLINE"</code> 的同类），<strong>为了 <code>UsePass</code> 复用。</strong></li>
+<li>🔥🔥 <strong>那 20 行"自动生成的注释"是"Unity 分析了什么"的完整报告</strong> —— <strong><code>writes to per-pixel normal: YES</code>（因为写了 <code>o.Normal</code>）、<code>needs view direction: no</code>（因为没用 <code>viewDir</code>，就不生成）……</strong> <strong>这就是第 75 段"没用到的变量不生成"的实证。</strong></li>
+<li>🎯 <strong>实用技巧：改了效果没生效，先看这 20 行注释</strong> —— <strong>比如写了 <code>o.Normal = ...</code> 但 <code>writes to per-pixel normal</code> 还是 <code>no</code></strong>，<strong>说明写在了错误的位置（或被 <code>#if</code> 跳过）</strong> —— <strong>比加 <code>printf</code> 快十倍。</strong></li>
+<li>🔥 <strong><code>WorldNormalVector</code> / <code>WorldReflectionVector</code> 那三个宏，就是上一段 <code>INTERNAL_DATA</code> 的"真身"</strong> —— <strong>三次 <code>dot</code> = 矩阵乘向量，和 15.2 水波那个 <code>TtoW0/1/2</code> 完全一样。</strong></li>
+<li>🎯 <strong>"表面着色器的实现"其实就是"我们手写过的东西的组合"</strong> —— <strong><code>INTERNAL_DATA</code> 那个标记 → 让 <code>v2f_surf</code> 多出 <code>internalSurfaceTtoW0/1/2</code> 三个变量 → 宏才能重算法线。</strong> <strong>"标记 → 生成变量 → 宏能用"，完整链路。</strong></li>
+<li>🔥 <strong><code>v2f_surf</code> 就是"我们手写过的每一个 <code>v2f</code> 的集合"</strong>：<strong><code>pack0</code>（打包 UV，第 62 段）+ <code>tSpace0/1/2</code>（切线空间矩阵，第 64 段）+ <code>vlight</code>（逐顶点光照，第 32 段）+ <code>SHADOW_COORDS(5)</code>（阴影坐标，第 35 段）。</strong></li>
+<li>📌 <strong><code>SHADOW_COORDS(5)</code> 的 <code>5</code> 是"自动算好的"</strong> —— <strong><code>0~4</code> 被 <code>pack0</code>、<code>tSpace0/1/2</code>、<code>vlight</code> 占满</strong>（第 62 段提醒过"别撞"）。</li>
+<li>⚠️ <strong><code>pack0</code> 是 <code>float4</code> 装两个 UV —— 这正是第 72 段"PowerVR 上不要打包 UV"的反例</strong> —— <strong>Unity 默认生成"打包"代码（省寄存器），所以在 PowerVR 上"表面着色器可能不如分开版快"</strong> —— <strong>这解释了"为什么 Unity 官方说'想极致优化就手写'"。</strong></li>
+<li>⚠️🔥 <strong>一处"注释和代码打架"</strong>：<strong>注释 <code>// no lightmaps:</code> 但代码 <code>#ifndef LIGHTMAP_OFF</code>（= 有 lightmap）</strong>，<strong>和作者的叙述（"没有 lightmap 才要 <code>vlight</code>"）矛盾</strong>。<strong>判断：注释错位了（应该标在 <code>#else</code> 分支），或者 <code>#ifndef</code> 应是 <code>#ifdef</code>。</strong></li>
+<li>📌 <strong>读这类书的正确姿势：以"作者的叙述逻辑"为准，代码只作参考；遇到"注释和代码矛盾"，先用上下文判断"哪个合理"。</strong> <strong>这里"没 lightmap 才要 <code>vlight</code>"符合第 32 段原理，所以信叙述。</strong></li>
+<li><strong>下一段（17.5 后半 + 17.6）预告</strong>：<strong>生成的 <code>vert_surf</code> / <code>frag_surf</code> 逐行、<code>LightingLambert</code> 的完整展开、以及 17.6 那个"表面着色器 vs 顶点/片元着色器"的优缺点对比表。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_74.html" rel="noopener noreferrer">上一篇：表面着色器的 Input 与 SurfaceOutput</a>　·　<a href="posts-draft_unity_shader_76.html" rel="noopener noreferrer">下一篇：逐行读生成代码与表面着色器的局限</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_76.html">‹ <!-- -->Unity Shader 入门精要 · 76｜逐行读生成代码与表面着色器的局限</a><a href="posts-draft_unity_shader_74.html">Unity Shader 入门精要 · 74｜表面着色器的 Input 与 SurfaceOutput<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

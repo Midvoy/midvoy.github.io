@@ -1,0 +1,313 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 54｜用亮部提取与模糊实现 Bloom · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_54"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 54｜用亮部提取与模糊实现 Bloom</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 54 段 · 原书第 12 章《屏幕后处理效果》</p>
+<h2>12.5 Bloom 效果</h2>
+<blockquote>
+<p><strong>Bloom 特效是游戏中常见的一种屏幕效果。这种特效可以模拟真实摄像机的一种图像效果，它让画面中较亮的区域"扩散"到周围的区域中，造成一种朦胧的效果。</strong><br>
+图 12.9 给出了动画短片<strong>《大象之梦》（Elephants Dream）</strong>中的一个 Bloom 效果。</p>
+</blockquote>
+<p>🔥 <strong>"模拟真实摄像机"——这句话点出了 Bloom 的"合法性来源"</strong>：</p>
+<blockquote>
+<p><strong>真实镜头里，强光会在镜片、光圈边缘"溢出来"</strong> —— <strong>你夜里拍路灯，灯周围会有一圈光晕；拍太阳，整个画面都"发雾"。</strong><br>
+<strong>这不是镜头的缺陷，是"光太强、超出了传感器的容差"</strong> —— <strong>而人眼也有类似的"眩光"体验。</strong><br>
+📌 <strong>所以 Bloom 不是"美术滤镜"，是"模拟眼睛/镜头在强光下的反应"</strong> —— <strong>这也是为什么"加了 Bloom 的画面显得更真实、更有'电影感'"。</strong><br>
+🎯 <strong>而它的"反效果"也很明显</strong>：<strong>滥用 Bloom 会让画面"糊成一团、灰蒙蒙"</strong> —— <strong>很多"手机游戏一股塑料味"就是 Bloom 开太狠了</strong>（<strong>图 12.10 右边那个，已经有点"发雾"了</strong>）。</p>
+<p><strong>Bloom 的实现原理非常简单：</strong><br>
+<strong>我们首先根据一个阈值提取图像中的较亮区域，把它们存储在一张渲染纹理中，再高斯模糊对这张渲染纹理进行模糊处理，模拟光线扩散的效果，最后再将其和原图像进行混合，得到最终的效果。</strong></p>
+</blockquote>
+<p>📌 <strong>这三步是"所有泛光类效果的通用骨架"，我把它画成图</strong>：</p>
+<blockquote>
+<p><strong>① 提取亮部</strong> → <strong>"哪些地方亮到该发光？"</strong>（<strong>得到一张"只有亮点"的图，其余全黑</strong>）<br>
+<strong>② 高斯模糊</strong> → <strong>"让光'溢'出去"</strong>（<strong>亮点变成一团柔光</strong>）<br>
+<strong>③ 叠加回原图</strong> → <strong>"光晕盖在原画面上"</strong>（<strong><code>原图 + 光晕</code></strong>）<br>
+📌 <strong>换个参数、换个混合方式，这三步就能变出：Bloom（泛光）、Glow（辉光）、God Rays（体积光）、甚至一部分"柔光滤镜"。</strong><br>
+🎯 <strong>所以学会 Bloom，等于学会了"一整类光效"。</strong></p>
+</blockquote>
+<h3>脚本：参数只多了一个</h3>
+<blockquote>
+<p>（3）由于 Bloom 效果是建立在高斯模糊的基础上的，因此脚本中提供的参数和 12.4 节中的几乎完全一样，<strong>我们只增加了一个新的参数 luminanceThreshold 来控制提取较高区域时使用的阈值大小：</strong></p>
+</blockquote>
+<pre><code class="language-csharp">// Blur iterations - larger number means more blur.
+[Range(0, 4)]
+public int iterations = 3;
+
+// Blur spread for each iteration - larger value means more blur
+[Range(0.2f, 3.0f)]
+public float blurSpread = 0.6f;
+
+[Range(1, 8)]
+public int downSample = 2;
+
+[Range(0.0f, 4.0f)]
+public float luminanceThreshold = 0.6f;
+</code></pre>
+<blockquote>
+<p><strong>尽管在绝大多数情况下，图像的亮度值不会超过 1。但如果我们开启了 HDR，硬件会允许我们把颜色值存储在一个更高精度范围的缓冲中，此时像素的亮度值可能会超过 1。</strong><br>
+<strong>因此，在这里我们把 luminanceThreshold 的值规定在 [0, 4] 范围内。更多关于 HDR 的内容，可以参见 18.4.3 节。</strong></p>
+</blockquote>
+<p>🔥 <strong>"阈值范围定在 0~4"这个细节，是理解 HDR 的第一扇门，我必须讲清楚</strong>：</p>
+<blockquote>
+<p><strong>普通（LDR）画面</strong>：<strong>颜色被"夹"在 0~1</strong> —— <strong>"最亮"就是 1</strong> —— <strong>阈值只要在 0~1 之间调就行了。</strong><br>
+<strong>开启 HDR 后</strong>：<strong>颜色可以"超过 1"</strong> —— <strong>太阳可能是 8、灯泡可能是 4</strong> —— <strong>这才叫"真的亮"。</strong><br>
+📌 <strong>为什么需要"超过 1"？</strong> 因为<strong>"只有允许超过 1，才能区分'亮'和'更亮'"</strong> —— <strong>LDR 里"白墙"和"太阳"都是 1，谁更亮看不出来</strong>；<strong>HDR 里"白墙 1、太阳 8"，那么"设阈值 2"就能"只让太阳发光、白墙不发光"。</strong><br>
+🎯 <strong>这就是 Bloom 和 HDR "天生一对"的原因</strong> —— <strong>没有 HDR，Bloom 只能"按亮度值草率地发光"；有了 HDR，Bloom 才能"只让真正亮的东西发光"。</strong><br>
+⚠️ <strong>书里这个 <code>[0, 4]</code> 就是"给 HDR 留的口子"</strong> —— <strong>在 LDR 下你调超过 1 也没意义</strong>（<strong>因为没有任何像素能到 1.5</strong>），<strong><code>clamp</code> 之后全是 0</strong>。</p>
+</blockquote>
+<h3>OnRenderImage：四步 Blit</h3>
+<pre><code class="language-csharp">void OnRenderImage (RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        material.SetFloat("_LuminanceThreshold", luminanceThreshold);
+
+        int rtW = src.width/downSample;
+        int rtH = src.height/downSample;
+
+        RenderTexture buffer0 = RenderTexture.GetTemporary(rtW, rtH, 0);
+        buffer0.filterMode = FilterMode.Bilinear;
+
+        Graphics.Blit(src, buffer0, material, 0);
+
+        for (int i = 0; i &lt; iterations; i++) {
+            material.SetFloat("_BlurSize", 1.0f + i * blurSpread);
+
+            RenderTexture buffer1 = RenderTexture.GetTemporary(rtW, rtH, 0);
+
+            // Render the vertical pass
+            Graphics.Blit(buffer0, buffer1, material, 1);
+
+            RenderTexture.ReleaseTemporary(buffer0);
+            buffer0 = buffer1;
+            buffer1 = RenderTexture.GetTemporary(rtW, rtH, 0);
+
+            // Render the horizontal pass
+            Graphics.Blit(buffer0, buffer1, material, 2);
+
+            RenderTexture.ReleaseTemporary(buffer0);
+            buffer0 = buffer1;
+        }
+
+        material.SetTexture ("_Bloom", buffer0);
+        Graphics.Blit (src, dest, material, 3);
+
+        RenderTexture.ReleaseTemporary(buffer0);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>上面的代码和 12.4 节中进行高斯模糊时使用的代码基本相同，但进行了一些修改。</strong><br>
+<strong>我们前面提到，Bloom 效果需要 3 个步骤：</strong><br>
+<strong>首先，提取图像中较亮的区域。因此我们没有像 12.4 节那样直接对 src 进行降采样，而是通过调用 <code>Graphics.Blit(src, buffer0, material, 0)</code> 来使用 Shader 中的第一个 Pass 提取图像中的较亮区域，提取得到的较亮区域将存储在 buffer0 中。</strong><br>
+<strong>然后，我们进行和 12.4 节中完全一样的高斯模糊迭代处理，这些 Pass 对应了 Shader 的第二个和第三个 Pass。</strong><br>
+<strong>模糊后的较亮区域将会存储在 buffer0 中，此时，我们再把 buffer0 传递给材质中的 _Bloom 纹理属性，并调用 <code>Graphics.Blit(src, dest, material, 3)</code> 使用 Shader 中的第四个 Pass 来进行最后的混合，将结果存储在目标渲染纹理 dest 中。最后，释放临时缓存。</strong></p>
+</blockquote>
+<p>🔥 <strong>注意第一步那个"一箭双雕"的细节——<code>Graphics.Blit(src, buffer0, material, 0)</code> 同时做了两件事</strong>：</p>
+<blockquote>
+<p><strong><code>src</code> 是全尺寸，<code>buffer0</code> 是 <code>downSample</code> 之后的小尺寸</strong> → <strong>硬件在采样时会自动做"双线性降采样"</strong>（<strong>这一步就顺手把图缩小了</strong>）。<br>
+<strong>同时 Shader 的第 0 个 Pass 在</strong>提取亮部<strong>。</strong><br>
+📌 <strong>所以"降采样"和"提取亮部"是</strong>同一个 Blit 完成<strong>的</strong> —— <strong>省了一整个 Pass。</strong><br>
+🎯 <strong>这和第 52 段那个"第二版脚本降采样"是同一招</strong>，<strong>只是这里"顺便还提取了亮部"。</strong></p>
+</blockquote>
+<p>📌 <strong>四个 Pass 的分工，正好对应那三步曲（多了一步是因为高斯要拆两半）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>Pass 索引</th>
+<th>干什么</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0</strong></td>
+<td><strong>提取亮部</strong>（+ 顺手降采样）</td>
+<td><strong>自己写的 <code>fragExtractBright</code></strong></td>
+</tr>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>高斯模糊·竖直</strong></td>
+<td><strong><code>UsePass</code> 借来的</strong></td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>高斯模糊·水平</strong></td>
+<td><strong><code>UsePass</code> 借来的</strong></td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>原图 + 光晕 混合</strong></td>
+<td><strong>自己写的 <code>fragBloom</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>⚠️ <strong>注意 Pass 的索引顺序，是被 <code>UsePass</code> 的"插入位置"决定的</strong>：</p>
+<blockquote>
+<p><strong>你用 <code>UsePass</code> 借来的 Pass，会</strong>按它出现在 Shader 里的位置<strong>分配索引。</strong><br>
+<strong>所以这段代码里：<code>Pass{提取}</code> 是 0，<code>UsePass 竖直</code> 是 1，<code>UsePass 水平</code> 是 2，<code>Pass{混合}</code> 是 3。</strong><br>
+📌 <strong>如果你把某个 <code>UsePass</code> 挪到"混合"后面</strong> → <strong>索引全乱</strong> → <strong>脚本里那些 <code>0/1/2/3</code> 就全对不上</strong> → <strong>画面会变成"提取→混合→模糊"的怪流程</strong>。<br>
+🎯 <strong>所以"Pass 的顺序"在这类多 Pass 后处理里是"契约"</strong> —— <strong>脚本靠"数字"找 Pass，而数字就是"书写顺序"。</strong></p>
+</blockquote>
+<h3>Shader：亮部提取的秘密</h3>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _Bloom ("Bloom (RGB)", 2D) = "black" {}
+    _LuminanceThreshold ("Luminance Threshold", Float) = 0.5
+    _BlurSize ("Blur Size", Float) = 1.0
+}
+</code></pre>
+<blockquote>
+<p>_MainTex 对应了输入的渲染纹理。<strong>_Bloom 是高斯模糊后的较亮区域</strong>，_LuminanceThreshold 是用于提取较亮区域使用的阈值，而 _BlurSize 和 12.4 节中的作用相同。</p>
+</blockquote>
+<p>📌 <strong><code>_Bloom</code> 的默认值是 <code>"black"</code>（黑），这个默认值选得很讲究</strong>：</p>
+<blockquote>
+<p><strong>因为最后一步是 <code>原图 + _Bloom</code></strong> —— <strong>如果 <code>_Bloom</code> 是黑的（0,0,0）</strong>，<strong>加 0 就等于"没加"</strong> → <strong>画面保持原样，不会崩。</strong><br>
+📌 <strong>如果默认值写成 <code>"white"</code></strong> → <strong>"加一整片白"</strong> → <strong>画面直接过曝成白板。</strong><br>
+🎯 <strong>"默认值要选'中性值'"</strong> —— <strong>加法用黑（0）、乘法用白（1）</strong> —— <strong>这是"默认值"设计的基本原则</strong>（<strong>第 50 段那个 <code>_Cubemap = "_Skybox"</code> 是另一个思路：默认值选"有用的东西"</strong>）。</p>
+</blockquote>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    half2 uv : TEXCOORD0;
+};
+
+v2f vertExtractBright(appdata_img v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+    o.uv = v.texcoord;
+    return o;
+}
+
+fixed luminance(fixed4 color) {
+    return 0.2125 * color.r + 0.7154 * color.g + 0.0721 * color.b;
+}
+
+fixed4 fragExtractBright(v2f i) : SV_Target {
+    fixed4 c = tex2D(_MainTex, i.uv);
+    fixed val = clamp(luminance(c) - _LuminanceThreshold, 0.0, 1.0);
+
+    return c * val;
+}
+</code></pre>
+<blockquote>
+<p><strong>顶点着色器和之前的实现完全相同。在片元着色器中，我们将采样得到的亮度值减去阈值 _LuminanceThreshold，并把结果截取到 0~1 范围内。然后，我们把该值和原像素值相乘，得到提取后的亮部区域。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong><code>c * clamp(luminance(c) - threshold, 0, 1)</code> 这一行，是"软阈值"的经典写法，我把它拆成三层</strong>：</p>
+<p><strong>第一层：<code>luminance(c)</code></strong> → <strong>"这个像素有多亮"</strong>（<strong>又是那三个 Rec.709 权重，第四次出现了</strong>）</p>
+<p><strong>第二层：<code>- threshold</code> 然后 <code>clamp(0, 1)</code></strong> → <strong>"超出阈值的部分"</strong></p>
+<blockquote>
+<p><strong>设阈值 0.6</strong>：<br>
+<strong>像素亮度 0.3</strong> → <code>0.3 - 0.6 = -0.3</code> → <strong>clamp 成 0</strong> → <strong>不发光</strong> ✅<br>
+<strong>像素亮度 0.6</strong> → <code>0</code> → <strong>正好"刚好不发光"</strong> ✅<br>
+<strong>像素亮度 0.8</strong> → <code>0.2</code> → <strong>发 20% 的光</strong> ✅<br>
+<strong>像素亮度 1.0</strong> → <code>0.4</code> → <strong>发 40% 的光</strong> ✅<br>
+📌 <strong>所以它不是"if 亮就留、不亮就丢"的</strong>硬切<strong>，而是"越亮、发光越强"的</strong>渐变<strong>。</strong><br>
+🎯 <strong>这就是"软阈值（soft threshold）"</strong> —— <strong>硬切会让光晕的边界"一条硬线"（因为"刚好 0.6 的像素发光、0.59 的不发光"）</strong>；<strong>软阈值则是"从 0.6 开始慢慢增强"，边界自然。</strong><br>
+⚠️ <strong>这也解释了为什么阈值要"减去"而不是"比较"</strong> —— <strong>"减法"自带"超出量"这个信息，"比较"只有"是/否"。</strong></p>
+</blockquote>
+<p><strong>第三层：<code>c * val</code></strong> → <strong>"保留原来的颜色"</strong></p>
+<blockquote>
+<p><strong>为什么不直接用 <code>val</code>（一个灰度）当输出？</strong> 因为<strong>那样光晕就是"灰白色的"，没有颜色。</strong><br>
+<strong>乘以 <code>c</code> 之后</strong>：<strong>红的亮部发出红色的光、蓝的亮部发出蓝色的光</strong> ✅<br>
+📌 <strong>这是"乘法遮罩（multiply mask）"的典型用法</strong> —— <strong><code>val</code> 是"遮罩（哪些地方该亮）"，<code>c</code> 是"原色（亮成什么颜色）"。</strong><br>
+🎯 <strong>而且乘法还有个好性质</strong>：<strong>亮部越亮（<code>c</code> 越大），乘出来的光晕也越强</strong> —— <strong>"双重增强"，符合"越亮越晃眼"的直觉。</strong></p>
+</blockquote>
+<h3>混合：<code>+</code> 而不是 <code>lerp</code></h3>
+<pre><code class="language-hlsl">struct v2fBloom {
+    float4 pos : SV_POSITION;
+    half4 uv : TEXCOORD0;
+};
+
+v2fBloom vertBloom(appdata_img v) {
+    v2fBloom o;
+
+    o.pos = mul (UNITY_MATRIX_MVP, v.vertex);
+    o.uv.xy = v.texcoord;
+    o.uv.zw = v.texcoord;
+
+    #if UNITY_UV_STARTS_AT_TOP
+    if (_MainTex_TexelSize.y &lt; 0.0)
+        o.uv.w = 1.0 - o.uv.w;
+    #endif
+
+    return o;
+}
+
+fixed4 fragBloom(v2fBloom i) : SV_Target {
+    return tex2D(_MainTex, i.uv.xy) + tex2D(_Bloom, i.uv.zw);
+}
+</code></pre>
+<blockquote>
+<p><strong>这里使用的顶点着色器与之前的有所不同，我们定义了两个纹理坐标，并存储在同一个类型为 half4 的变量 uv 中。</strong><br>
+<strong>它的 xy 分量对应了 _MainTex，即原图像的纹理坐标。而它的 zw 分量是 _Bloom，即模糊后的较亮区域的纹理坐标。</strong><br>
+<strong>我们需要对这个纹理坐标进行平台差异化处理（详见 5.6.1 节）。</strong><br>
+<strong>片元着色器的代码就很简单了。我们只需要把两张纹理的采样结果相加混合即可。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>先看最后那一行 <code>return tex2D(...) + tex2D(...);</code>——一个 <code>+</code> 号，就是 Bloom 的灵魂</strong>：</p>
+<blockquote>
+<p><strong>为什么不是 <code>lerp</code>？</strong> 因为 <strong><code>lerp</code> 是"混合"，总量不变</strong>（<strong>"原图占 70%，光晕占 30%"</strong>）—— <strong>那"光"就"没变亮"，只是"糊了一点"。</strong><br>
+<strong>而 <code>+</code> 是"累加"</strong> —— <strong><code>原图 0.8 + 光晕 0.5 = 1.3</code></strong> → <strong>超过 1 → 截断成纯白</strong> → <strong>"亮到发白"</strong> ✅<br>
+📌 <strong>这个"白"就是 Bloom 的"发光感"来源</strong> —— <strong>光强到"超出屏幕能显示的极限"，于是"溢"出来了。</strong><br>
+🎯 <strong>这和第 30 段那个"线性减淡 <code>Blend One One</code>"是同一个数学</strong>（<strong><code>O = 我 + 背景</code></strong>）—— <strong>"加法"在图形学里永远意味着"变亮/发光"。</strong><br>
+⚠️ <strong>注意这里</strong>没有<strong>做 <code>min(..., 1)</code> 钳制</strong> —— <strong>因为"自动截断成白色"正是想要的效果</strong>（<strong>如果你手动钳到 0.9，反而不发光了</strong>）。</p>
+</blockquote>
+<p>⚠️🔥 <strong>再看那段 <code>#if UNITY_UV_STARTS_AT_TOP</code> + <code>_MainTex_TexelSize.y &lt; 0</code> 的平台处理——这是全书最"玄"的一段代码，我必须讲清楚</strong>：</p>
+<blockquote>
+<p><strong>问题的根源</strong>：<strong>在 Direct3D 系平台（Windows）上，"渲染纹理"的 y 轴是"从上往下"的</strong>（<strong>和屏幕坐标一致</strong>）；<strong>而 OpenGL 系（Mac/移动）是"从下往上"的。</strong><br>
+<strong>这导致</strong>：<strong><code>_MainTex</code>（屏幕图像）和 <code>_Bloom</code>（我们自己渲染的中间 RT）的"上下方向"在 D3D 上可能相反</strong> → <strong>直接相加会"光晕上下颠倒"</strong>（<strong>亮部在上，光晕在下</strong>）。<br>
+<strong>解法</strong>：<strong><code>if (_MainTex_TexelSize.y &lt; 0)</code> 时，把 <code>uv.w</code>（也就是 <code>_Bloom</code> 的那个 v）翻转一下。</strong><br>
+📌 <strong><code>_MainTex_TexelSize.y &lt; 0</code> 这个判断本身很"黑"</strong> —— <strong>它其实是 Unity 的一个"约定"</strong>：<strong>当渲染纹理被"翻转"时，Unity 会把 <code>_TexelSize.y</code> 设成负值来"告诉你"。</strong>（<strong>这就是为什么书里说"详见 5.6.1 节"</strong>）<br>
+🎯 <strong>为什么只翻 <code>uv.w</code>（<code>_Bloom</code> 的 v），不翻 <code>uv.y</code>（<code>_MainTex</code> 的 v）？</strong> 因为<strong><code>_MainTex</code> 就是"屏幕"，它永远是"对的"</strong>；<strong>而 <code>_Bloom</code> 是我们"自己渲出来的 RT"，它才可能被翻。</strong><br>
+⚠️ <strong>如果你跳过了这段</strong> → <strong>在 Windows 上"光晕上下颠倒"，在 Mac 上正常</strong> → <strong>你会以为"代码在我这儿是对的"</strong>，<strong>一打包就出问题。</strong> <strong>这就是"平台差异"最恶心的地方。</strong></p>
+<p>（6）接着，我们定义了 Bloom 效果需要的 4 个 Pass：</p>
+</blockquote>
+<pre><code class="language-hlsl">ZTest Always Cull Off ZWrite Off
+
+Pass {
+    CGPROGRAM
+    #pragma vertex vertExtractBright
+    #pragma fragment fragExtractBright
+    ENDCG
+}
+
+UsePass "Unity Shaders Book/Chapter 12/Gaussian Blur/GAUSSIAN_BLUR_VERTICAL"
+
+UsePass "Unity Shaders Book/Chapter 12/Gaussian Blur/GAUSSIAN_BLUR_HORIZONTAL"
+
+Pass {
+    CGPROGRAM
+    #pragma vertex vertBloom
+    #pragma fragment fragBloom
+    ENDCG
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>第二个和第三个 Pass 我们直接使用了 12.4 节高斯模糊中定义的两个 Pass</strong>，这是通过 <strong>UsePass 语义指明它们的 Pass 名来实现的。</strong><br>
+<strong>需要注意的是，由于 Unity 内部会把所有 Pass 的 Name 转换成大写字母表示，因此在使用 UsePass 命令时我们必须使用大写形式的名字。</strong></p>
+</blockquote>
+<p>📌 <strong><code>UsePass</code> 这两行，是整个第 12 章"最省事"的地方——也是上一段那个"具名 Pass"的兑现</strong>：</p>
+<blockquote>
+<p><strong>第 53 段我们说"两个 <code>NAME</code> 是为了被别人 <code>UsePass</code> 借走"，</strong>现在真的被借走了<strong>。</strong><br>
+<strong>Bloom 的 Shader 里，一行"高斯模糊"的代码都没写</strong> —— <strong>它只写了"提取亮部"和"混合"两个 Pass，中间那两个"直接借"。</strong><br>
+📌 <strong>这就是"代码复用"的威力</strong>：<strong>以后你想做"Glow / God Rays / 景深"，都能"借"这两个 Pass</strong>，<strong>不用再写一遍高斯模糊。</strong><br>
+🎯 <strong>而"Pass 名必须大写"这条</strong> —— <strong>书里又强调了一次</strong>（<strong>Unity 内部会把 Name 转大写，所以 <code>UsePass</code> 里也必须写大写</strong>）。<strong>这个坑我上一段提过，这里被验证了。</strong></p>
+<p>（7）最后，我们关闭了该 Shader 的 Fallback：</p>
+</blockquote>
+<pre><code class="language-hlsl">Fallback Off
+</code></pre>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🔥 <strong>Bloom 是"模拟真实摄像机/眼睛在强光下的反应"</strong>（<strong>光溢出、发雾</strong>）——<strong>不是美术滤镜，所以它能让画面"更真实、更有电影感"</strong>；⚠️<strong>但滥用会让画面"糊成一团、灰蒙蒙"，很多手游的"塑料味"就是 Bloom 开太狠。</strong></li>
+<li>🎯 <strong>三步曲是所有泛光类效果的通用骨架</strong>：<strong>① 提取亮部 → ② 高斯模糊（让光溢出去）→ ③ 叠加回原图</strong>；<strong>换参数换混合就能变出 Glow、God Rays、体积光、柔光滤镜</strong>——<strong>学会 Bloom 等于学会一整类光效。</strong></li>
+<li>🔥 <strong>阈值范围 <code>[0, 4]</code> 是"给 HDR 留的口子"</strong>：<strong>LDR 颜色夹在 0~1（白墙和太阳都是 1，分不出谁更亮）</strong>；<strong>HDR 允许超过 1（太阳 8、白墙 1）</strong>，<strong>所以"设阈值 2"就能"只让太阳发光"</strong>——<strong>这就是 Bloom 和 HDR 天生一对的原因。</strong></li>
+<li>🔥 <strong>第一步 Blit"一箭双雕"</strong>：<strong><code>src</code> 全尺寸 → <code>buffer0</code> 小尺寸，硬件自动做双线性降采样</strong>，<strong>同时 Pass 0 在提取亮部</strong>——<strong>省了一整个 Pass。</strong></li>
+<li>⚠️ <strong>Pass 索引是 <code>UsePass</code> 的"插入位置"决定的</strong>：<code>Pass{提取}</code>=0、<code>UsePass 竖直</code>=1、<code>UsePass 水平</code>=2、<code>Pass{混合}</code>=3；<strong>挪一个位置索引就全乱，画面会变成"提取→混合→模糊"的怪流程</strong>——<strong>"Pass 顺序"在多 Pass 后处理里是契约，脚本靠数字找 Pass，数字就是书写顺序。</strong></li>
+<li>📌 <strong><code>_Bloom</code> 默认值是 <code>"black"</code> 选得讲究</strong>：<strong>最后一步是 <code>原图 + _Bloom</code>，加黑（0）等于没加、画面不崩</strong>；<strong>写 <code>"white"</code> 就过曝成白板</strong>——<strong>"默认值要选中性值"：加法用黑、乘法用白。</strong></li>
+<li>🔥🔥 <strong><code>c * clamp(luminance(c) - threshold, 0, 1)</code> 是"软阈值"</strong>：<strong>减法是"超出量"（自带强弱信息）</strong>，<strong>clamp 是"低于阈值的全归 0"</strong>，<strong>乘以 <code>c</code> 是"保留原色"（红的亮部发红光）</strong>——<strong>硬切会让光晕边界一条硬线，软阈值才自然。</strong></li>
+<li>🎯 <strong><code>c * val</code> 是"乘法遮罩"</strong>：<strong><code>val</code> 是"哪些地方该亮"，<code>c</code> 是"亮成什么颜色"</strong>；<strong>而且"亮部越亮、光晕越强"，符合"越亮越晃眼"的直觉。</strong></li>
+<li>🔥 <strong>三个 Rec.709 权重第四次出现</strong>（<strong>12.2 调色 → 12.3 边缘检测 → 12.5 亮部提取</strong>）——<strong>同一组系数，三处复用</strong>。</li>
+<li>🔥🔥 <strong><code>return tex2D(原图) + tex2D(光晕)</code> 那个 <code>+</code> 号就是 Bloom 的灵魂</strong>：<strong><code>lerp</code> 是"混合"（总量不变，只是糊一点）</strong>，<strong><code>+</code> 是"累加"（0.8+0.5=1.3 → 截断成纯白 → "亮到发白"）</strong>——<strong>"加法"在图形学里永远意味着"变亮/发光"</strong>（<strong>同第 30 段"线性减淡 <code>Blend One One</code>"</strong>）。</li>
+<li>⚠️ <strong>不要手动 <code>min(...,1)</code> 钳制</strong>——<strong>"自动截断成白"正是想要的发光感</strong>，钳到 0.9 反而不发光。</li>
+<li>⚠️🔥 <strong><code>#if UNITY_UV_STARTS_AT_TOP</code> + <code>_MainTex_TexelSize.y &lt; 0</code> 那段平台处理</strong>：<strong>D3D 系平台的渲染纹理 y 轴方向与 OpenGL 系相反</strong> → <strong>不翻会导致"光晕上下颠倒"，而且在某些平台上"看起来完全正常"</strong> → <strong>"在我这儿是对的，一打包就出问题"</strong>。</li>
+<li><strong>只翻 <code>uv.w</code>（<code>_Bloom</code>）不翻 <code>uv.y</code>（<code>_MainTex</code>）</strong>：<strong><code>_MainTex</code> 就是屏幕、永远是对的；<code>_Bloom</code> 是自己渲的 RT，才可能被翻。</strong> <strong>而 <code>_TexelSize.y &lt; 0</code> 是 Unity 的"约定信号"（表示这个 RT 被翻转了）。</strong></li>
+<li>🎯 <strong><code>UsePass</code> 是"Shader 级复用"的兑现</strong>：<strong>Bloom 里一行高斯模糊代码都没写，中间两个 Pass 直接借</strong>；<strong>以后做 Glow/God Rays/景深都能借</strong>；<strong>⚠️ Pass 名必须大写（Unity 内部会转大写）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_53.html" rel="noopener noreferrer">上一篇：高斯模糊 Shader：共享代码与五次采样</a>　·　<a href="posts-draft_unity_shader_55.html" rel="noopener noreferrer">下一篇：运动模糊与屏幕后处理回顾</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_55.html">‹ <!-- -->Unity Shader 入门精要 · 55｜运动模糊与屏幕后处理回顾</a><a href="posts-draft_unity_shader_53.html">Unity Shader 入门精要 · 53｜高斯模糊 Shader：共享代码与五次采样<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

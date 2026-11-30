@@ -1,0 +1,371 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 43｜程序纹理与贴图的三种来源 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_43"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 43｜程序纹理与贴图的三种来源</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 43 段 · 原书第 10 章《高级纹理》</p>
+<h2>10.3 程序纹理：用代码"画"出来的贴图</h2>
+<blockquote>
+<p><strong>程序纹理（Procedural Texture）指的是那些由计算机生成的图像</strong>，我们通常使用一些特定的算法来创建个性化图案或非常真实的自然元素，例如木头、石子等。<br>
+<strong>使用程序纹理的好处在于我们可以使用各种参数来控制纹理的外观，而这些属性不仅仅是那些颜色属性，甚至可以是完全不同类型的图案属性</strong>，这使得我们可以得到更加丰富的动画和视觉效果。<br>
+在本节中，<strong>我们首先会尝试用算法来实现一个非常简单的程序材质。然后，我们会介绍 Unity 里一类专门使用程序纹理的材质——程序材质。</strong></p>
+</blockquote>
+<p>🔥 <strong>"程序纹理"这个概念的杀伤力，要先说清楚</strong>：</p>
+<blockquote>
+<p><strong>普通贴图是"一张图"</strong>——<strong>它有多少细节，就在那张图上；放大到很近，就是马赛克。</strong><br>
+<strong>程序纹理是"一个函数"</strong>——<strong>它没有"分辨率上限"</strong>，<strong>你走多近它就能算多细</strong>（<strong>只要算法里带细节</strong>）。<br>
+📌 <strong>所以它的优势是"无限细节 + 可调参 + 体积极小"</strong>（<strong>一段代码 vs 一张几十 MB 的贴图</strong>）。<br>
+⚠️ <strong>代价是"算"</strong>：<strong>每个像素都要跑公式</strong>，<strong>而且 CPU 生成一次可能就要几百毫秒</strong>——<strong>这也是为什么它在实时渲染里常常"烘焙一次、之后当普通贴图用"。</strong></p>
+</blockquote>
+<h3>10.3.1 在 Unity 中实现简单的程序纹理</h3>
+<blockquote>
+<p>在这一节里，我们<strong>会使用一个算法来生成一个波点纹理</strong>，如图 10.15 所示。<strong>我们可以在脚本中调整一些参数，如背景颜色、波点颜色等，以控制最终生成的纹理外观。</strong></p>
+<p>为此，我们需要进行如下准备工作。<br>
+（1）新建场景 <strong>Scene_10_3_1</strong>，去掉天空盒子。<br>
+（2）新建材质 <strong>ProceduralTextureMat</strong>。<br>
+（3）<strong>我们使用第 7 章的一个 Unity Shader——Chapter7-SingleTexture，把它赋给第 2 步中创建的材质。</strong><br>
+（4）新建一个立方体，并把第 2 步中的材质赋给它。<br>
+（5）<strong>我们并没有为 ProceduralTextureMat 材质赋予任何纹理，这是因为，我们想要用脚本来创建程序纹理。</strong> 为此，我们再创建一个脚本 <strong>ProceduralTextureGeneration.cs</strong>，并把它拖曳到第 4 步创建的立方体。</p>
+</blockquote>
+<p>📌 <strong>第（5）步"故意不给纹理"，是这个例子的关键设计</strong>：</p>
+<blockquote>
+<p><strong>因为纹理是"运行时/编辑时算出来的"</strong>，<strong>你手动拖一张进去，反而会被脚本覆盖掉。</strong><br>
+<strong>所以正确的心智模型是</strong>：<strong>材质只提供"插槽"（<code>_MainTex</code>），脚本负责"往插槽里塞东西"。</strong><br>
+🎯 <strong>这也是"程序纹理"在工程里的标准用法</strong>：<strong>材质和 Shader 完全不用改</strong>（<strong>还是第 7 章那个单张纹理的 Shader</strong>），<strong>只是"图"的来源从"美术导出"变成了"代码生成"。</strong></p>
+</blockquote>
+<h4>（1）让脚本在编辑器里也能跑</h4>
+<blockquote>
+<p>（1）为了让该脚本能够在编辑器模式下运行，我们首先在类的开头添加如下代码：</p>
+</blockquote>
+<pre><code class="language-csharp">[ExecuteInEditMode]
+public class ProceduralTextureGeneration : MonoBehaviour {
+</code></pre>
+<p>🔥 <strong><code>[ExecuteInEditMode]</code> 这一行是"编辑器工具脚本"的开关</strong>：</p>
+<blockquote>
+<p><strong>默认情况下，<code>MonoBehaviour</code> 只在"运行模式"下执行</strong>——<strong>你在编辑器里改参数，<code>Start</code>/<code>Update</code> 不会跑</strong>，<strong>所以你看不到效果。</strong><br>
+<strong>加上这个特性后，脚本在"编辑模式下也会执行"</strong> → <strong>你拖动滑条，画面立刻变。</strong><br>
+📌 <strong>这就是"所见即所得"的调参体验的来源。</strong><br>
+⚠️ <strong>但要注意</strong>：<strong>加了它，<code>Update</code> 在编辑器里也会每帧跑</strong>——<strong>如果你在里面写了重活（比如每帧生成一张 512×512 的纹理），编辑器会卡到你想砸键盘。</strong> <strong>所以这类脚本通常只在"参数变化时"才重新生成。</strong></p>
+</blockquote>
+<h4>（2）~(4) 材质与参数</h4>
+<blockquote>
+<p>（2）声明一个材质，这个材质将使用该脚本中生成的程序纹理：</p>
+</blockquote>
+<pre><code class="language-csharp">public Material material = null;
+</code></pre>
+<blockquote>
+<p>（3）然后，声明该程序纹理使用的各种参数：</p>
+</blockquote>
+<pre><code class="language-csharp">#region Material properties
+[SerializeField, SetProperty("textureWidth")]
+private int m_textureWidth = 512;
+public int textureWidth {
+    get { return m_textureWidth; }
+    set {
+        m_textureWidth = value;
+        _UpdateMaterial();
+    }
+}
+
+[SerializeField, SetProperty("backgroundColor")]
+private Color m_backgroundColor = Color.white;
+public Color backgroundColor {
+    get { return m_backgroundColor; }
+    set {
+        m_backgroundColor = value;
+        _UpdateMaterial();
+    }
+}
+
+[SerializeField, SetProperty("circleColor")]
+private Color m_circleColor = Color.yellow;
+public Color circleColor {
+    get { return m_circleColor; }
+    set {
+        m_circleColor = value;
+        _UpdateMaterial();
+    }
+}
+
+[SerializeField, SetProperty("blurFactor")]
+private float m_blurFactor = 2.0f;
+public float blurFactor {
+    get { return m_blurFactor; }
+    set {
+        m_blurFactor = value;
+        _UpdateMaterial();
+    }
+}
+#endregion
+</code></pre>
+<blockquote>
+<p><strong><code>#region</code> 和 <code>#endregion</code> 仅仅是为了组织代码，并没有其他作用。</strong><br>
+<strong>由于我们生成的纹理是由若干圆点构成的，因此在上面代码中，我们声明了 4 个纹理属性：纹理的大小，数值通常是 2 的整数幂；纹理的背景颜色；圆点的颜色；模糊因子，这个参数是用来模糊圆形边界的。</strong><br>
+<strong>注意到，对于每个属性我们使用了 get/set 的方法，为了在面板上修改属性时仍可以执行 set 函数，我们使用了一个开源插件 SetProperty。这使得当我们修改了材质属性时，可以执行 _UpdateMaterial 函数来使用新的属性重新生成程序纹理。</strong></p>
+</blockquote>
+<p>🔥 <strong>"为什么要用 set 属性 + 插件"这件事，其实是 Unity 的一个老坑，值得讲清楚</strong>：</p>
+<blockquote>
+<p><strong>你直接写 <code>public int textureWidth = 512;</code></strong> → <strong>Inspector 面板改它时，是"直接写字段"</strong>，<strong>不经过任何 setter</strong> → <strong>你的"重新生成"代码永远不会被调用。</strong><br>
+<strong>写成 <code>private 字段 + public 属性</code></strong> → <strong>但 Unity 的默认序列化只认"字段"</strong> → <strong>面板上根本显示不出来。</strong><br>
+📌 <strong>所以标准解法是"两件套"</strong>：<strong><code>[SerializeField]</code> 让私有字段显示在面板上</strong> + <strong><code>SetProperty("xxx")</code> 插件让"面板改字段"时去调用对应的属性 setter</strong>。<br>
+🎯 <strong>一句话</strong>：<strong>这套写法是"我想在面板上调参，又想每次调完自动重新生成"的必备脚手架。</strong><br>
+⚠️ <strong>而且注意那个插件是"开源、第三方"的</strong>——<strong>原书用的是它，你自己做项目时要么引入它，要么改用 <code>OnValidate()</code></strong>（<strong>Unity 自带的"字段被修改后回调"，能省掉这个插件</strong>）。</p>
+</blockquote>
+<p>📌 <strong>"纹理大小数值通常是 2 的整数幂"——这个约定不是迷信</strong>：</p>
+<blockquote>
+<p><strong>因为 mipmap、压缩格式（DXT/ETC）、部分 GPU 的纹理缓存，都是按 2 的幂优化的。</strong><br>
+<strong>非 2 的幂（NPOT）纹理在很多平台上会被"补白到最近的 2 的幂"</strong> → <strong>多占内存、还可能出现采样问题。</strong></p>
+<p>（4）为了保存生成的程序纹理，我们声明一个 Texture2D 类型的纹理变量：</p>
+</blockquote>
+<pre><code class="language-csharp">private Texture2D m_generatedTexture = null;
+</code></pre>
+<h4>（5）Start：把材质找出来</h4>
+<pre><code class="language-csharp">void Start () {
+    if (material == null) {
+        Renderer renderer = gameObject.GetComponent&lt;Renderer&gt;();
+        if (renderer == null) {
+            Debug.LogWarning("Cannot find a renderer.");
+            return;
+        }
+
+        material = renderer.sharedMaterial;
+    }
+
+    _UpdateMaterial();
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码里，<strong>我们首先检查了 material 变量是否为空，如果为空，就尝试从使用该脚本所在的物体上得到相应的材质。</strong> 完成后，调用 <code>_UpdateMaterial</code> 函数来为其生成程序纹理。</p>
+</blockquote>
+<p>⚠️ <strong><code>GetComponent&lt;Renderer&gt;().sharedMaterial</code> 这里用的是 <code>sharedMaterial</code> 而不是 <code>material</code>，这个选择有讲究</strong>：</p>
+<blockquote>
+<p><strong><code>renderer.material</code> 会"偷偷复制一份材质实例"</strong>（<strong>这样你改它不会影响别的物体</strong>）——<strong>方便，但会"制造内存垃圾"，而且每次访问都可能复制。</strong><br>
+<strong><code>renderer.sharedMaterial</code> 是"直接拿那个共享材质本身"</strong>——<strong>改它会影响所有用这个材质的物体。</strong><br>
+📌 <strong>在"编辑器工具/预览"这类场景里，用 <code>sharedMaterial</code> 是合理的</strong>（<strong>你就是要"改那个材质"</strong>）。<br>
+⚠️ <strong>但在"运行时给每个物体不同外观"的需求里，就必须用 <code>.material</code></strong>（<strong>否则一个物体改了，全场一起变</strong>）。<br>
+🎯 <strong>这个坑在 Unity 里极其常见</strong>——<strong>"我只改了一个物体的颜色，怎么全都变了？"</strong> 答案就是"你改的是 <code>sharedMaterial</code>"。</p>
+</blockquote>
+<h4>（6）更新材质</h4>
+<pre><code class="language-csharp">private void _UpdateMaterial() {
+    if (material != null) {
+        m_generatedTexture = _GenerateProceduralTexture();
+        material.SetTexture("_MainTex", m_generatedTexture);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>它确保 material 不为空，然后调用 _GenerateProceduralTexture 函数来生成一张程序纹理，并赋给 m_generatedTexture 变量。完成后，利用 Material.SetTexture 函数把生成的纹理赋给材质。</strong><br>
+<strong>材质 material 中需要有一个名为 _MainTex 的纹理属性。</strong></p>
+</blockquote>
+<p>📌 <strong>"材质里需要有名为 <code>_MainTex</code> 的属性"——这句是"契约"</strong>：</p>
+<blockquote>
+<p><strong><code>SetTexture("_MainTex", ...)</code> 是按"名字"去找属性的</strong>——<strong>Shader 里没有 <code>_MainTex</code>，它就"什么也没设置"，而且不报错。</strong><br>
+📌 <strong>所以"脚本没生效"的第一排查项是</strong>：<strong>Shader 的 Properties 里到底叫什么名字</strong>（<strong><code>_MainTex</code>？<code>_BaseMap</code>？还是别的？</strong>）。<br>
+🎯 <strong>这也解释了为什么准备步骤（3）要用第 7 章那个 <code>Chapter7-SingleTexture</code></strong>——<strong>因为它的纹理属性正好叫 <code>_MainTex</code>，和脚本对得上。</strong></p>
+</blockquote>
+<h4>（7）真正"画"的函数</h4>
+<pre><code class="language-csharp">private Texture2D _GenerateProceduralTexture () {
+    Texture2D proceduralTexture = new Texture2D(textureWidth, textureWidth);
+
+    // 定义圆与圆之间的间距
+    float circleInterval = textureWidth / 4.0f;
+    // 定义圆的半径
+    float radius = textureWidth / 10.0f;
+    // 定义模糊系数
+    float edgeBlur = 1.0f / blurFactor;
+
+    for (int w = 0; w &lt; textureWidth; w++) {
+        for (int h = 0; h &lt; textureWidth; h++) {
+            // 使用背景颜色进行初始化
+            Color pixel = backgroundColor;
+
+            // 依次画9个圆
+            for (int i = 0; i &lt; 3; i++) {
+                for (int j = 0; j &lt; 3; j++) {
+                    // 计算当前所绘制的圆的圆心位置
+                    Vector2 circleCenter = new Vector2(circleInterval * (i + 1), circleInterval * (j + 1));
+
+                    // 计算当前像素与圆心的距离
+                    float dist = Vector2.Distance(new Vector2(w, h), circleCenter) - radius;
+
+                    // 模糊圆的边界
+                    Color color = _MixColor(circleColor, new Color(pixel.r, pixel.g, pixel.b, 0.0f), Mathf.SmoothStep(0f, 1.0f, dist * edgeBlur));
+
+                    // 与之前得到的颜色进行混合
+                    pixel = _MixColor(pixel, color, color.a);
+                }
+            }
+
+            proceduralTexture.SetPixel(w, h, pixel);
+        }
+    }
+
+    proceduralTexture.Apply();
+
+    return proceduralTexture;
+}
+</code></pre>
+<blockquote>
+<p>代码首先初始化一张二维纹理，并且提前计算了一些生成纹理时需要的变量。然后，使用了一个两层的嵌套循环遍历纹理中的每个像素，并在纹理上依次绘制 9 个圆形。最后，调用 <strong>Texture2D.Apply</strong> 函数来强制把像素值写入纹理中，并返回该程序纹理。</p>
+</blockquote>
+<p>🔥 <strong>这个函数的核心思想，用一句话概括</strong>：<strong>"对每个像素，问一句'你在圆里吗？'，然后上色。"</strong></p>
+<p>📌 <strong>那三行"预计算"是重中之重，值得逐行看</strong>：</p>
+<blockquote>
+<p><strong><code>circleInterval = textureWidth / 4.0f</code></strong> —— <strong>圆与圆的间距 = 宽度的 1/4</strong>。<strong>为什么是 1/4 而不是 1/3？</strong> 因为<strong>圆心在 <code>interval * (i+1)</code>，即 1/4、2/4、3/4 的位置</strong>，<strong>这样"最左和最右的圆心"距离边缘正好也是 1/4</strong> → <strong>九个圆整体居中、且四周留边均匀。</strong> 📌 <strong>如果写成 1/3，圆心会顶到 0 和 1 的边界上，边缘的圆就被切掉一半。</strong><br>
+<strong><code>radius = textureWidth / 10.0f</code></strong> —— <strong>半径 = 宽度的 1/10</strong>。<strong>九个圆、间距 1/4，半径 1/10 正好"不相撞、又不显小"。</strong><br>
+<strong><code>edgeBlur = 1.0f / blurFactor</code></strong> —— <strong>把"模糊因子"取个倒数</strong>。<strong>因为后面要乘到距离上</strong>：<strong><code>blurFactor</code> 越大 → <code>edgeBlur</code> 越小 → 距离被压得越小 → 渐变区间越"窄"</strong>。<strong>等等，这不就"越模糊因子越大反而不模糊了"？</strong> —— <strong>书里参数名叫 "blurFactor"（模糊因子），但从数学上看，<code>blurFactor</code> 越大边缘越锐利</strong>。<strong>这是个"命名与效果相反"的小坑</strong>，<strong>你调它的时候记住：数值大 = 边缘硬。</strong></p>
+</blockquote>
+<p>⚠️ <strong>然后是那个"三步混色"，它是这段代码最绕的地方，我拆开讲</strong>：</p>
+<p><strong>第一步：<code>dist</code> 是"带符号的距离"</strong></p>
+<blockquote>
+<p><strong><code>dist = 距离(像素, 圆心) - radius</code></strong> —— <strong>注意它减了半径！</strong><br>
+<strong>所以 <code>dist</code> 的含义变成了"离圆的边界还有多远"</strong>：<br>
+<strong><code>dist &lt; 0</code></strong> → <strong>在圆内部</strong>；<strong><code>dist = 0</code></strong> → <strong>正好在边界上</strong>；<strong><code>dist &gt; 0</code></strong> → <strong>在圆外。</strong></p>
+</blockquote>
+<p><strong>第二步：<code>SmoothStep</code> 把"距离"变成"混合系数"</strong></p>
+<blockquote>
+<p><strong><code>Mathf.SmoothStep(0, 1, dist * edgeBlur)</code></strong> —— <strong>把"带符号距离（乘上系数）"映射成 0~1 的平滑值。</strong><br>
+<strong>在圆内部（<code>dist</code> 是负数）</strong> → <strong>结果趋近 0</strong>；<strong>在圆外</strong> → <strong>趋近 1</strong>。<br>
+📌 <strong>所以这个值本质是"这个像素属于背景的程度"</strong>（<strong>1 = 纯背景，0 = 纯圆点</strong>）。</p>
+</blockquote>
+<p><strong>第三步：两次 <code>_MixColor</code>，画出一个"带柔边的圆"</strong></p>
+<blockquote>
+<p><strong><code>_MixColor(circleColor, 背景色(alpha=0), t)</code></strong> —— <strong>把"圆点色"和"透明背景色"按 <code>t</code> 混合</strong> → <strong>得到一个"alpha 表示'这是圆点'的颜色"</strong>（<strong><code>color.a</code> 就是"圆点的浓度"</strong>）。<br>
+<strong><code>_MixColor(pixel, color, color.a)</code></strong> —— <strong>再把这个"圆点色"按它的 alpha 叠到当前像素上。</strong><br>
+📌 <strong>所以第二个 <code>_MixColor</code> 就是"正常的 alpha 混合"</strong>（<strong>第 8 章学的那个 <code>src*a + dst*(1-a)</code></strong>）。<br>
+🎯 <strong>为什么要绕这么一圈？</strong> 因为<strong>九个圆可能"互相重叠"</strong>（<strong>边缘处两个圆挨得近</strong>）——<strong>如果直接"把圆点色赋给像素"，后画的圆会"硬盖住"先画的圆，出现硬边。</strong><br>
+<strong>而用"alpha 叠加"，重叠处会"渐变融合"</strong>，<strong>看起来才像"一层层印上去"的。</strong></p>
+</blockquote>
+<p>📌 <strong><code>_MixColor</code> 这个函数书里没贴出来</strong>（<strong>在脚本的其他位置</strong>），<strong>但它的作用就是"按 t 混合两个颜色"</strong>：</p>
+<blockquote>
+<p><strong>本质上等价于 <code>Color.Lerp(a, b, t)</code></strong>——<strong><code>t=0</code> 取 <code>a</code>，<code>t=1</code> 取 <code>b</code>，中间线性插值。</strong><br>
+⚠️ <strong>所以你看这段代码时，看到 <code>_MixColor</code> 就当成 <code>Lerp</code> 来读</strong>，<strong>立刻就能看懂了。</strong></p>
+</blockquote>
+<p>⚠️ <strong><code>Apply()</code> 那一行不能省，而且原因很具体</strong>：</p>
+<blockquote>
+<p><strong><code>SetPixel</code> 只是把颜色写进"CPU 侧的一个数组"</strong>——<strong>GPU 那边什么都不知道。</strong><br>
+<strong><code>Apply()</code> 才是"把这块数据上传到显卡，生成真正的纹理"。</strong><br>
+📌 <strong>忘了 <code>Apply()</code>，结果就是"代码跑了、纹理是黑的"</strong>——<strong>这是 Unity 里"程序生成纹理"的第一号 Bug。</strong><br>
+🎯 <strong>而且 <code>Apply()</code> 本身很贵</strong>（<strong>整张纹理上传</strong>），<strong>所以它必须放在"循环外面、只调一次"</strong>——<strong>书里正是这么做的。</strong></p>
+</blockquote>
+<p>🔥 <strong>最后必须说一句"这段代码的性能画像"，因为它决定了"这东西能用在哪儿"</strong>：</p>
+<blockquote>
+<p><strong>512 × 512 = 262,144 个像素</strong>，<strong>每个像素还要再跑"9 个圆 × 2 次混色"</strong> → <strong>大约 470 万次距离计算 + 900 万次颜色混合</strong>。<br>
+<strong>这是纯 CPU 的 C# 循环，在编辑器里跑一次大概要几百毫秒到一两秒。</strong><br>
+📌 <strong>所以它只能"生成一次、之后当普通贴图用"</strong>——<strong>绝不能每帧生成。</strong><br>
+🎯 <strong>想要"每帧变"的程序纹理，得把算法写进 <strong>Shader</strong>（</strong>在 GPU 上并行算<strong>）</strong>——<strong>那就是第 15 章"使用噪声"要干的事</strong>（<strong>用噪声函数在片元着色器里算出纹理，而不是用 C# 循环</strong>）。<strong>这就是"CPU 生成"和"GPU 生成"的分水岭。</strong></p>
+<p>保存脚本后返回场景，调整相应的参数后可以得到类似图 10.15 中的效果。我们可以调整脚本面板中的材质参数来得到不同的程序纹理，如图 10.16 所示。<br>
+至此，我们已经学会如何通过脚本来创建一个程序纹理，再赋给相应的材质了。</p>
+</blockquote>
+<hr>
+<h2>10.3.2 Unity 的程序材质（Substance）</h2>
+<blockquote>
+<p>在 Unity 中，有一类专门使用程序纹理的材质，叫做<strong>程序材质（Procedural Materials）</strong>。<br>
+<strong>这类材质和我们之前使用的那些材质在本质上是一样的，不同的是，它们使用的纹理不是普通的纹理，而是程序纹理。</strong><br>
+<strong>需要注意的是，程序材质和它使用的程序纹理并不是在 Unity 中创建的，而是使用了一个名为 Substance Designer 的软件在 Unity 外部生成的。</strong></p>
+<p><strong>Substance Designer 是一个非常出色的纹理生成工具，很多 3A 的游戏项目都使用了由它生成的材质。</strong><br>
+我们可以从 Unity 的资源商店或网络中获取到很多免费或付费的 Substance 材质。<strong>这些材质都是以 <code>.sbsar</code> 为后缀的</strong>，我们可以直接把这类材质像其他资源一样拖入 Unity 项目中。</p>
+<p><strong>当把这些文件导入 Unity 后，Unity 就会生成一个程序纹理资源（Procedural Material Asset）。</strong><br>
+<strong>程序纹理资源可以包含一个或多个程序材质</strong>，例如图 10.18 中就包含了两个程序纹理——Cereals 和 Cereals_1，<strong>每个程序纹理使用了不同的纹理参数，因此 Unity 为它们生成了不同的程序纹理</strong>，例如 Cereals_Diffuse 和 Cereals_1_Diffuse 等。</p>
+<p>通过单击程序材质，我们可以在程序纹理的面板上看到该材质使用的 Unity Shader 及其属性、生成程序纹理使用的纹理属性、材质预览等信息。<br>
+<strong>程序材质的使用和普通材质是一样的，我们只需把它们拖曳到相应的模型上即可。</strong></p>
+<p><strong>程序纹理的强大之处很大原因在于它的多变性，我们可以通过调整程序纹理的属性来控制纹理的外观，甚至可以生成看似完全不同的纹理。</strong> 图 10.19 给出了调整 Cereals 程序材质的不同纹理属性得到的不同材质效果。<br>
+<strong>可以看出，程序材质的自由度很高，而且可以和 Shader 配合得到非常出色的视觉效果，它是一种非常强大的材质类型。</strong></p>
+</blockquote>
+<p>📌 <strong><code>.sbsar</code> 这个东西，一句话就能理解</strong>：</p>
+<blockquote>
+<p><strong>它不是一个"图片"，是一个"配方"</strong>——<strong>里面存的是"用节点搭出来的生成流程"</strong>（<strong>噪声 → 混合 → 遮罩 → 输出</strong>）。<br>
+<strong>导入 Unity 后，你可以"改配方里的参数"，Unity 现场给你重新生成整套贴图</strong>（<strong>Diffuse / Normal / Height / Occlusion…… 一次全变</strong>）。<br>
+📌 <strong>所以"程序材质"和"普通材质"最大的区别是</strong>：<strong>普通材质换的是"贴图"，程序材质换的是"参数"，贴图是跟着重算的。</strong><br>
+🎯 <strong>顺带一句时代背景</strong>：<strong>Substance 这套东西在 Unity 后来的版本里经历了"内置 → 需要插件 → 官方替代方案（如 Shader Graph + 材质变体）"的变迁</strong>，<strong>所以书里这段更像是"2016 年的行业现状记录"</strong>，<strong>读的时候理解"思路（参数化生成贴图）"比记"具体工作流"更有价值。</strong></p>
+</blockquote>
+<hr>
+<h2>第 10 章到此结束（第三次没有本章小结）</h2>
+<p>📌 <strong>记录事实</strong>：<strong>第 10 章到 10.3.2 结束，也没有"本章小结"。</strong> 翻过 p229 之后，下一页直接是<strong>「第 11 章 让画面动起来」</strong>的章首页。</p>
+<p>⚠️ <strong>这已经是连续第三本"没有章节小结"了</strong>（<strong>第 8 章、第 9 章、第 10 章</strong>）。<strong>规律很明显</strong>：<strong>从中级篇开始，作者把"总结"的活儿留给了读者。</strong></p>
+<h2>第 10 章全景回望：三种"贴图的来源"</h2>
+<p>🔥 <strong>这一章表面上讲了三种"高级纹理"，但如果只记一件事，请记这个视角</strong>：</p>
+<blockquote>
+<p><strong>它其实在回答一个问题：</strong> <strong>"贴图，还能从哪儿来？"</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>章节</th>
+<th>贴图从哪来</th>
+<th>代表效果</th>
+<th>本质</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>10.1 立方体纹理</strong></td>
+<td><strong>"预先拍好/画好"</strong></td>
+<td><strong>天空盒、反射、折射、菲涅耳</strong></td>
+<td><strong>美术资源</strong>（<strong>六张图 / Cubemap</strong>）</td>
+</tr>
+<tr>
+<td><strong>10.2 渲染纹理</strong></td>
+<td><strong>"实时渲染出来"</strong></td>
+<td><strong>镜子、玻璃</strong></td>
+<td><strong>让 GPU 现画一张，再当贴图用</strong></td>
+</tr>
+<tr>
+<td><strong>10.3 程序纹理</strong></td>
+<td><strong>"用代码算出来"</strong></td>
+<td><strong>波点纹理、Substance</strong></td>
+<td><strong>算法/参数，不是像素</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>这个视角非常有用，因为它是"整个图形学"的一条主线</strong>：</p>
+<blockquote>
+<p><strong>你以后遇到的几乎所有"高级效果"，都是在玩"贴图从哪来"这一件事</strong>：<br>
+<strong>阴影</strong> → <strong>从光源渲染出来的深度图</strong>（<strong>第 9 章</strong>）。<br>
+<strong>反射探针 / 屏幕空间反射</strong> → <strong>从某个位置烘/抓出来的环境图</strong>。<br>
+<strong>后处理</strong>（<strong>第 12 章</strong>）→ <strong>把屏幕当贴图，再加工</strong>。<br>
+<strong>噪声</strong>（<strong>第 15 章</strong>）→ <strong>用公式算出"看似随机"的纹理</strong>。<br>
+📌 <strong>所以你以后看任何一个新效果，先问一句</strong>：<strong>"它用的那张贴图，是谁、在什么时候、用什么方式产生的？"</strong> —— <strong>问出这句话，你就抓住了它的命门。</strong></p>
+</blockquote>
+<p>📌 <strong>这一章我个人觉得最该画横线的四个"坑"</strong>：</p>
+<blockquote>
+<p><strong>① GrabPass 必须排在 <code>Transparent</code> 队列</strong>——<strong>不是为了混合，是为了"抓对时机"</strong>（<strong>否则抓到"墙还没画"的空屏</strong>）。<br>
+<strong>② <code>Queue</code> 和 <code>RenderType</code> 管的是两件不同的事</strong>——<strong>一个是"时间"，一个是"身份"</strong>（<strong>玻璃那个"矛盾"组合就是最好的例子</strong>）。<br>
+<strong>③ 用 Cubemap 做反射，尽量用凸面体</strong>——<strong>凹面体会"自己照自己"，一眼假</strong>。<br>
+<strong>④ 程序生成纹理后必须 <code>Apply()</code></strong>——<strong><code>SetPixel</code> 只写 CPU，<code>Apply</code> 才上传 GPU</strong>（<strong>忘了就是"纹理全黑"</strong>）。</p>
+</blockquote>
+<hr>
+<h2>第 11 章要开始了（预告）</h2>
+<blockquote>
+<p>（第 11 章章首）<strong>没有动画的画面往往让人觉得很有趣。在本章中，我们将会学习如何向 Unity Shader 中引入时间变量，以实现各种动画效果。</strong><br>
+<strong>在 11.1 节中，我们首先会介绍 Unity Shader 内置的时间变量，在随后的章节中我们会使用这些时间变量来实现动画。</strong><br>
+<strong>11.2 节会介绍两种常见的纹理动画，即序列帧动画和背景循环滚动动画。</strong><br>
+<strong>在 11.3 节，我们会学习使用顶点动画来实现流动的河流、广告牌等动画效果，并在最后给出一些在实现顶点动画时的注意事项。</strong></p>
+</blockquote>
+<p>🔥 <strong>第 11 章是"第一次让画面动起来"，它引入的东西很简单，但影响巨大</strong>：</p>
+<blockquote>
+<p><strong>它只需要一个变量：时间（<code>_Time</code>）。</strong><br>
+<strong>然后所有"静态的"技巧都会活过来</strong>：<strong>流水、火焰、飘旗、广告牌转向摄像机、海浪、传送带……</strong><br>
+📌 <strong>而从这一刻起，你的 Shader 就从"给一个物体上色"，变成了"演一段动画"。</strong><br>
+🎯 <strong>顺便预告一个"看起来很神、其实特别简单"的技巧</strong>：<strong>"广告牌（Billboard）"</strong>——<strong>让草/粒子/血条永远正面朝向摄像机</strong>，<strong>实现只需要"在顶点着色器里用摄像机的右向量和上向量重建顶点位置"</strong>。<strong>第 11.3 节会讲。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>程序纹理 = "由计算机生成的图像"</strong>——<strong>它不是一张图，是一个函数</strong>；<strong>优势是"无限细节 + 可调参 + 体积极小"，代价是"要算"。</strong></li>
+<li><strong><code>[ExecuteInEditMode]</code></strong> 让脚本"在编辑器里也执行"，<strong>才能做到"拖动滑条、画面立刻变"</strong>；<strong>但 <code>Update</code> 也会每帧跑，别在里面写重活。</strong></li>
+<li>🔥 <strong>"私有字段 + <code>[SerializeField]</code> + <code>SetProperty</code> 插件 + 属性 setter"这套脚手架</strong>，解决的是<strong>"想在面板调参、又想调完自动重算"</strong>的老坑（<strong><code>OnValidate()</code> 是省掉插件的现代替代</strong>）。</li>
+<li><strong>纹理尺寸用 2 的整数幂</strong>：<strong>mipmap、压缩格式、GPU 缓存都按 2 的幂优化</strong>；<strong>NPOT 在不少平台上会被补白，浪费内存还可能出采样问题。</strong></li>
+<li>⚠️ <strong><code>sharedMaterial</code> vs <code>material</code></strong>：<strong>前者"改共享材质"（会影响所有用它的物体），后者会"复制一份实例"</strong>——<strong>"我只改一个物体怎么全变了"就是踩了 <code>sharedMaterial</code>。</strong></li>
+<li>📌 <strong><code>SetTexture("_MainTex", ...)</code> 是按名字找属性的</strong>——<strong>Shader 里没这个名字就"悄悄什么都不做"</strong>，<strong>所以"脚本没生效"先查属性名。</strong></li>
+<li>🔥 <strong><code>circleInterval = 宽/4</code> 的巧妙</strong>：<strong>圆心在 1/4、2/4、3/4</strong>，<strong>左右留边都是 1/4</strong>，<strong>九个圆整体居中且边缘不被切</strong>（<strong>写成 1/3 圆心就顶到边界上了</strong>）。</li>
+<li>⚠️ <strong><code>blurFactor</code> 越大，边缘反而越锐利</strong>（<strong>因为 <code>edgeBlur = 1/blurFactor</code></strong>）——<strong>命名与效果相反的小坑</strong>。</li>
+<li><strong>画圆的"两步混色"</strong>：<strong><code>dist = 距离 - radius</code> 变成"带符号的距离"</strong> → <strong><code>SmoothStep</code> 变成"这是背景的程度"</strong> → <strong>第一次混色得到"圆点色的 alpha"</strong> → <strong>第二次混色是正常的 alpha 叠加。</strong></li>
+<li>🎯 <strong>为什么要"alpha 叠加"而不是"直接赋值"</strong>：<strong>九个圆会重叠，直接赋值会"硬盖住"出现硬边</strong>；<strong>alpha 叠加才能"渐变融合"。</strong></li>
+<li>📌 <strong><code>_MixColor</code> 就是 <code>Color.Lerp</code></strong>（<strong>书里没贴出来</strong>），<strong>当成 Lerp 读，代码立刻就好懂了。</strong></li>
+<li>⚠️🔥 <strong><code>Apply()</code> 不能省</strong>：<strong><code>SetPixel</code> 只写 CPU 侧数组，<code>Apply()</code> 才上传显存</strong>——<strong>忘了就是"纹理全黑"，这是程序生成纹理的头号 Bug</strong>；<strong>而且它很贵，只能调一次、放循环外。</strong></li>
+<li>🔥 <strong>性能画像</strong>：<strong>512×512 = 26 万像素 × 9 个圆 ≈ 470 万次距离 + 900 万次混色</strong>，<strong>纯 C# CPU 循环，几百毫秒到一两秒</strong>——<strong>只能"生成一次、之后当普通贴图用"</strong>；<strong>想每帧变，得把算法搬进 Shader（GPU 并行），那就是第 15 章"噪声"。</strong></li>
+<li><strong>Substance（<code>.sbsar</code>）= "配方"不是"图片"</strong>：<strong>里面是节点搭的生成流程，导入后改参数就重算整套贴图</strong>；<strong>书里这段是 2016 年的行业现状，理解"参数化生成"的思路比记工作流更有价值。</strong></li>
+<li>📌 <strong>第 10 章第三次没有本章小结</strong>（<strong>第 8、9、10 章连续</strong>）——<strong>中级篇起，总结留给了读者。</strong></li>
+<li>🎯🔥 <strong>第 10 章最该记住的视角：三种"贴图的来源"</strong> —— <strong>10.1 预先拍好/画好（美术资源）</strong>、<strong>10.2 实时渲染出来（RTT/GrabPass）</strong>、<strong>10.3 用代码算出来（算法）</strong>。</li>
+<li><strong>这个视角是图形学的主线</strong>：<strong>阴影 = 从光源渲出来</strong>、<strong>反射探针 = 从某点烘出来</strong>、<strong>后处理 = 把屏幕当贴图</strong>、<strong>噪声 = 用公式算</strong>——<strong>以后看任何新效果，先问"它用的那张贴图是谁、在什么时候、用什么方式产生的"。</strong></li>
+<li><strong>第 10 章四个最该画横线的坑</strong>：<strong>GrabPass 要排 <code>Transparent</code>（抓对时机）</strong>、<strong><code>Queue</code> 是时间 / <code>RenderType</code> 是身份</strong>、<strong>Cubemap 反射别用凹面体</strong>、<strong>程序纹理别忘了 <code>Apply()</code></strong>。</li>
+<li><strong>第 11 章预告</strong>：<strong>引入 <code>_Time</code>，让一切活过来</strong>——<strong>序列帧动画、背景滚动、顶点动画（流水/飘旗/广告牌）</strong>；<strong>广告牌只需要"用摄像机的右、上向量重建顶点位置"，看起来神，其实很简单。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_42.html" rel="noopener noreferrer">上一篇：用 GrabPass 实现玻璃</a>　·　<a href="posts-draft_unity_shader_44.html" rel="noopener noreferrer">下一篇：时间变量与序列帧动画</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_44.html">‹ <!-- -->Unity Shader 入门精要 · 44｜时间变量与序列帧动画</a><a href="posts-draft_unity_shader_42.html">Unity Shader 入门精要 · 42｜用 GrabPass 实现玻璃<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

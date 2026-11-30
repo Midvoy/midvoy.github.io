@@ -1,0 +1,420 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 18｜调试 Shader、处理平台差异与组织代码 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_18"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 18｜调试 Shader、处理平台差异与组织代码</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 18 段 · 原书第 5 章《开始 Unity Shader 学习之旅》</p>
+<h2>5.4.3 如何定义复杂的变量类型</h2>
+<blockquote>
+<p>上面提到的语义<strong>绝大部分用于描述标量和矢量类型的变量</strong>，例如 fixed2、float、float4、fixed4 等。下面的代码给出了一个使用语义来修饰不同类型变量的例子：</p>
+</blockquote>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    fixed3 color0 : COLOR0;
+    fixed4 color1 : COLOR1;
+    half value0 : TEXCOORD0;
+    float2 value1 : TEXCOORD1;
+};
+</code></pre>
+<blockquote>
+<p>关于何时使用哪种变量类型，我们会在 5.7.1 节给出一些建议。<strong>但需要注意的是，一个语义可以使用的寄存器只能处理 4 个浮点值（float）。</strong><br>
+<strong>因此，如果我们想要定义矩阵类型，如 float3×4、float4×4 等变量就需要使用更多的空间。一种方法是，把这些变量拆分成多个变量，例如对于 float4×4 的矩阵类型，我们可以拆分成 4 个 float4 类型的变量，每个变量存储了矩阵中的一行数据。</strong></p>
+</blockquote>
+<p>（也就是说：<strong>语义的"通道"一次只装得下 4 个 float</strong>，多出来的就得占多个语义插槽。）</p>
+<hr>
+<h2>5.5 程序员的烦恼：Debug</h2>
+<p>这一节开头有个笑话，我必须抄下来：</p>
+<blockquote>
+<p>有这样一个笑话，据说只有程序员才能看懂：<br>
+<strong>&gt; 问：程序员最讨厌康熙的哪个儿子？</strong><br>
+<strong>&gt; 答：胤禩。因为他是八阿哥（谐音：bug）。</strong></p>
+<p><strong>调试（debug），大概是所有程序员的噩梦。而不幸的是，对一个 Shader 进行调试更是噩梦中的噩梦。</strong> 这也是造成 Shader 难写的原因之一——<strong>如果发现得到的效果不对，我们可能要花非常多的时间来找到问题所处</strong>。<br>
+<strong>造成这种现状的原因就是在 Shader 中可选择的调试方法非常有限，甚至连简单的输出都不行。</strong></p>
+<p>本节旨在给出 Unity 中对 Unity Shader 的调试方法，<strong>这主要包含了两种方法</strong>。</p>
+</blockquote>
+<h3>5.5.1 使用假彩色图像</h3>
+<blockquote>
+<p><strong>假彩色图像（false-color image）指的是用假彩色技术生成的一种图像。</strong> 与假彩色图像对应的是照片这种真彩色图像（true-color image）。<strong>一张假彩色图像可以用于可视化一些数据，那么如何用它来对 Shader 进行调试呢？</strong></p>
+<p><strong>主要思想是，我们可以把需要调试的变量映射到 [0,1] 之间，把它们作为颜色输出到屏幕上，然后通过屏幕上显示的像素颜色来判断这个值是否正确。</strong><br>
+读者心里可能已经在咆哮："<strong>什么？！这方法也太原始了吧！</strong>" <strong>没错，这种方法得到的调试信息很模糊，能够得到的信息很有限，但在很长一段时间内，这种方法确是唯一的可选方法。</strong></p>
+</blockquote>
+<p>⚠️ <strong>两个实操要点（不知道会调半天）：</strong></p>
+<blockquote>
+<p>需要注意的是，<strong>由于颜色的分量范围在 [0,1]，因此我们需要小心处理需要调试的变量的范围</strong>。如果我们已知它的值域范围，可以先把它映射到 [0,1] 之间再进行输出。<br>
+<strong>如果你不知道一个变量的范围（这往往说明你对这个 Shader 中的运算并不了解），我们就只能不停地实验。</strong><br>
+<strong>一个提示是，颜色分量中任何大于 1 的数值将会被设置为 1，而任何小于 0 的数值会被设置为 0。因此，我们可以尝试使用不同的映射，直到发现颜色发生了变化（这意味着得到了 0~1 的值）。</strong></p>
+<p>如果我们要调试的数据是一个一维数据，那么可以选择一个单独的颜色分量（如 R 分量）进行输出，而把其他颜色分量置为 0。<strong>如果是多维数据，可以选择对它的每一个分量单独调试，或者选择多个颜色分量进行输出。</strong></p>
+</blockquote>
+<p><strong>书里给的完整实例（这份代码可以说是"Shader 调试万能模板"）：</strong></p>
+<blockquote>
+<p>作为实例，下面我们会使用假彩色图像的方式来可视化一些模型数据，如<strong>法线、切线、纹理坐标、顶点颜色，以及它们之间的运算结果等</strong>。我们使用的代码如下：</p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 5/False Color" {
+    SubShader {
+        Pass {
+            CGPROGRAM
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            #include "UnityCG.cginc"
+
+            struct v2f {
+                float4 pos : SV_POSITION;
+                fixed4 color : COLOR0;
+            };
+
+            v2f vert(appdata_full v) {
+                v2f o;
+                o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+                // 可视化法线方向
+                o.color = fixed4(v.normal * 0.5 + fixed3(0.5, 0.5, 0.5), 1.0);
+
+                // 可视化切线方向
+                o.color = fixed4(v.tangent * 0.5 + fixed3(0.5, 0.5, 0.5), 1.0);
+
+                // 可视化副切线方向
+                fixed3 binormal = cross(v.normal, v.tangent.xyz) * v.tangent.w;
+                o.color = fixed4(binormal * 0.5 + fixed3(0.5, 0.5, 0.5), 1.0);
+
+                // 可视化第一组纹理坐标
+                o.color = fixed4(v.texcoord.xy, 0.0, 1.0);
+
+                // 可视化第二组纹理坐标
+                //o.color = fixed4(v.texcoord1.xy, 0.0, 1.0);
+
+                // 可视化第一组纹理坐标的小数部分
+                o.color = frac(v.texcoord);
+                if (any(saturate(v.texcoord) - v.texcoord)) {
+                    o.color.b = 0.5;
+                }
+                o.color.a = 1.0;
+
+                // 可视化第二组纹理坐标的小数部分
+                //o.color = frac(v.texcoord1);
+                //if (any(saturate(v.texcoord1) - v.texcoord1)) {
+                //    o.color.b = 0.5;
+                //}
+                //o.color.a = 1.0;
+
+                // 可视化顶点颜色
+                //o.color = v.color;
+
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target {
+                return i.color;
+            }
+
+            ENDCG
+        }
+    }
+}
+</code></pre>
+<blockquote>
+<p>在上面的代码中，<strong>我们使用了 Unity 内置的一个结构体——appdata_full</strong>。我们在 5.3 节讲过该结构体的构成。我们可以在 UnityCG.cginc 里找到它的定义：</p>
+</blockquote>
+<pre><code class="language-hlsl">struct appdata_full {
+    float4 vertex : POSITION;
+    float4 tangent : TANGENT;
+    float3 normal : NORMAL;
+    float4 texcoord : TEXCOORD0;
+    float4 texcoord1 : TEXCOORD1;
+    float4 texcoord2 : TEXCOORD2;
+    float4 texcoord3 : TEXCOORD3;
+#if defined(SHADER_API_XBOX360)
+    half4 texcoord4 : TEXCOORD4;
+    half4 texcoord5 : TEXCOORD5;
+#endif
+    fixed4 color : COLOR;
+};
+</code></pre>
+<blockquote>
+<p>可以看出，<strong>appdata_full 几乎包含了所有的模型数据。</strong></p>
+<p>我们把计算得到的假彩色存储到了顶点着色器的输出结构体——v2f 中的 color 变量里，并且在片元着色器中输出了这个颜色。<strong>读者可以对其中的代码添加或取消注释，观察不同运算和数据得到的效果。</strong></p>
+</blockquote>
+<p><strong>怎么"读"颜色？作者给了一个小脚本：</strong></p>
+<blockquote>
+<p>为了可以得到某点的颜色值，<strong>我们可以使用类似颜色拾取器的脚本得到屏幕上某点的 RGBA 值，从而推断出该点的调试信息。</strong><br>
+在本书的附带工程中，读者可以找到这样一个简单的实例脚本：<strong>Assets -&gt; Scripts -&gt; Chapter5 -&gt; ColorPicker.cs</strong>。把该脚本拖曳到一个摄像机上，单击运行后，可以用鼠标单击屏幕，以得到该点的颜色值。</p>
+</blockquote>
+<p>（<strong>说人话</strong>：这个思路你以后每天都会用——<strong>怀疑法线错了？把法线当颜色画出来；怀疑 UV 错了？把 UV 当颜色画出来</strong>。颜色是 Shader 唯一能"说话"的渠道。）</p>
+<h3>5.5.2 利用神器：Visual Studio</h3>
+<blockquote>
+<p><strong>本节是 Windows 用户的福音，Mac 用户的噩耗。</strong> Visual Studio 作为 Windows 系统下的开发利器，<strong>在 Visual Studio 2012 版本中也提供了对 Unity Shader 的调试功能——Graphics Debugger。</strong></p>
+<p>通过 Graphics Debugger，<strong>我们不仅可以查看每个像素的最终颜色、位置等信息，还可以对顶点着色器和片元着色器进行单步调试。</strong> 具体的安装和使用方法可以参见 Unity 官网文档中使用 Visual Studio 对 DirectX 11 的 Shader 进行调试一文。</p>
+<p>当然，本方法也有一些限制。例如，<strong>我们需要保证 Unity 运行在 DirectX 11 平台上，而且 Graphics Debugger 本身存在一些 bug。但这无法阻止我们对它的喜爱之情！而 Mac 用户可能就只能无奈地眼馋了。</strong></p>
+</blockquote>
+<h3>5.5.3 最新利器：帧调试器</h3>
+<blockquote>
+<p>尽管 Mac 用户无法体验 Visual Studio 的强大功能，但幸运的是，<strong>Unity 5 除了带来全新的 UI 系统外，还给我们带来了一个新的针对渲染的调试器——帧调试器（Frame Debugger）。</strong><br>
+<strong>与其他调试工具的复杂性相比，Unity 原生的帧调试器非常简单快捷。我们可以使用它来看到游戏图像的某一帧是如何一步步渲染出来的。</strong></p>
+<p>要使用帧调试器，我们首先需要在 <strong>Window -&gt; Frame Debugger</strong> 中打开帧调试器窗口。</p>
+<p><strong>帧调试器可以用于查看渲染该帧时进行的各种渲染事件（event），这些事件包含了 Draw Call 序列，也包括了类似清空帧缓存等操作。</strong><br>
+帧调试器窗口大致可分为 3 个部分：<br>
+- <strong>最上面的区域可以开启/关闭（单击 Enable 按钮）帧调试功能</strong>，当开启了帧调试时，<strong>通过移动窗口最上方的滑动条（或单击前进和后退按钮），我们可以重放这些渲染事件</strong>；<br>
+- <strong>左侧的区域显示了所有事件的树状图</strong>，在这个树状图中，<strong>每个叶子节点就是一个事件</strong>，而每个父节点的右侧显示了该节点下的事件数目。<strong>我们可以从事件的名字了解这个事件的操作，例如以 Draw 开头的事件通常就是一个 Draw Call</strong>；<br>
+- <strong>当单击了某个事件时，在右侧的窗口中就会显示出该事件的细节</strong>，例如几何图形的细节以及使用了哪个 Shader 等。</p>
+<p>同时在 Game 视图中我们也可以看到它的效果。<strong>如果该事件是一个 Draw Call 并且对应了场景中的一个 GameObject，那么这个 GameObject 也会在 Hierarchy 视图中被高亮显示出来。</strong></p>
+<p><strong>如果被选中的 Draw Call 是对一个渲染纹理（RenderTexture）的渲染操作，那么这个渲染纹理就会显示在 Game 视图中。</strong><br>
+而且，此时右侧面板上方的工具栏中也会出现更多的选项，<strong>例如在 Game 视图中单独显示 R、G、B 和 A 通道。</strong></p>
+</blockquote>
+<p>⚠️ <strong>它的局限（这点要知道，否则会误判）：</strong></p>
+<blockquote>
+<p><strong>Unity 5 提供的帧调试器实际上并没有实现一个真正的帧拾取（frame capture）的功能，而是仅仅使用停止渲染的方法来查看渲染事件的结果。</strong><br>
+例如，<strong>如果我们想要查看第 4 个 Draw Call 的结果，那么帧调试器就会在第 4 个 Draw Call 调用完毕后停止渲染。这种方法虽然简单，但得到的信息也很有限。</strong><br>
+如果读者想要获取更多的信息，还是需要使用外部工具，例如 5.5.2 节中的 Visual Studio 插件，或者 <strong>Intel GPA、RenderDoc、NVIDIA Nsight、AMD GPU PerfStudio</strong> 等工具。</p>
+</blockquote>
+<p>📌 <strong>我的建议</strong>：<strong>Frame Debugger 是你日常最该用的工具</strong>（免费、跨平台、够用）。<strong>"某个物体没画出来 / 颜色不对 / 顺序不对"这类问题，先用它看 Draw Call 序列，比盯代码快十倍。</strong></p>
+<hr>
+<h2>5.6 小心：渲染平台的差异</h2>
+<blockquote>
+<p><strong>Unity 的优点之一是其强大的跨平台性——写一份代码可以运行在很多平台上。绝大多数情况下，Unity 为我们隐藏了这些细节，但有些时候我们需要自己处理它们。</strong> 本节给出了一些常见的因为平台不同而造成的差异。</p>
+</blockquote>
+<h3>5.6.1 渲染纹理的坐标差异</h3>
+<blockquote>
+<p>在 2.3.4 节和 4.2.2 节中，我们都提到过 <strong>OpenGL 和 DirectX 的屏幕空间坐标的差异</strong>。<strong>在水平方向上，两者的数值变化方向是相同的，但在竖直方向上，两者是相反的。</strong><br>
+<strong>在 OpenGL（OpenGL ES 也是）中，(0,0) 点对应了屏幕的左下角，而在 DirectX（Metal 也是）中，(0,0) 点对应了左上角。</strong></p>
+<p>需要注意的是，<strong>我们不仅可以把渲染结果输出到屏幕上，还可以输出到不同的渲染目标（Render Target）中。这时，我们需要使用渲染纹理（Render Texture）来保存这些渲染结果。</strong></p>
+<p><strong>大多数情况下，这样的差异并不会对我们造成任何影响。但当我们使用渲染到纹理技术，把屏幕图像渲染到一张渲染纹理中时，如果不采取任何措施的话，就会出现纹理翻转的情况。</strong><br>
+<strong>幸运的是，Unity 在背后为我们处理了这种翻转问题</strong>——当在 DirectX 平台上使用渲染到纹理技术时，<strong>Unity 会为我们翻转屏幕图像纹理，以便在不同平台上达到一致性。</strong></p>
+</blockquote>
+<p>⚠️ <strong>但有一个例外（这就是那个著名的 <code>UNITY_UV_STARTS_AT_TOP</code>）：</strong></p>
+<blockquote>
+<p>在一种特殊情况下 Unity 不会为我们进行这个翻转操作，<strong>这种情况就是我们开启了抗锯齿（在 Edit -&gt; Project Settings -&gt; Quality -&gt; Anti Aliasing 中开启）并在此时使用了渲染到纹理技术。</strong><br>
+在这种情况下，<strong>Unity 首先渲染得到屏幕图像，再由硬件进行抗锯齿处理后，得到一张渲染纹理来供我们进行后续处理。此时，在 DirectX 平台下，我们得到的输入屏幕图像并不会被 Unity 翻转</strong>，也就是说，此时对屏幕图像的采样坐标是需要符合 DirectX 平台规定的。</p>
+<p>如果我们的屏幕特效只需要处理一张渲染图像，我们仍然不需要在意纹理的翻转问题，<strong>这是因为在我们调用 Graphics.Blit 函数时，Unity 已经为我们对屏幕图像的采样坐标进行了处理</strong>，我们只需要按正常的采样过程处理屏幕图像即可。</p>
+<p><strong>但为如果我们需要同时处理多张渲染图像（前提是开启了抗锯齿），例如需要同时处理屏幕图像和法线纹理，这些图像在竖直方向的朝向就可能是不同的</strong>（只有在 DirectX 这样的平台上才有这样的问题）。<br>
+<strong>这种时候，我们就需要自己在顶点着色器中翻转某些渲染纹理（例如深度纹理或其他由脚本传递过来的纹理）的纵坐标，使之都符合 DirectX 平台的规则。</strong> 例如：</p>
+</blockquote>
+<pre><code class="language-hlsl">#if UNITY_UV_STARTS_AT_TOP
+if (_MainTex_TexelSize.y &lt; 0)
+    uv.y = 1-uv.y;
+#endif
+</code></pre>
+<blockquote>
+<p>其中，<strong>UNITY_UV_STARTS_AT_TOP 用于判断当前平台是否是 DirectX 类型的平台</strong>，而<strong>当在这样的平台下开启了抗锯齿后，主纹理的纹素大小在竖直方向上会变成负值</strong>，以方便我们对主纹理进行正确的采样。<br>
+因此，<strong>我们可以通过判断 _MainTex_TexelSize.y 是否小于 0 来检验是否开启了抗锯齿</strong>。如果是，我们就需要对除主纹理外的其他纹理的采样坐标进行竖直方向上的翻转。</p>
+<p>我们会在第 13 章中再次看到上面的代码。</p>
+</blockquote>
+<p><strong>作者还举了后面几章的具体例子（这段能帮你理解"为什么要差异化处理"）：</strong></p>
+<blockquote>
+<p>在第 12 章中，我们将学习一些基本的屏幕后处理效果。<strong>这些效果大多使用了单张屏幕图像进行处理，因此我们不需要考虑平台差异性的问题，因为 Unity 已经在背后为我们处理过了。</strong><br>
+<strong>但在 12.5 节中，我们需要在一个 Pass 中同时处理屏幕图像和提取得到的亮部图像来实现 Bloom 效果。由于需要同时处理多张纹理，因此在 DirectX 这样的平台下如果开启了抗锯齿，主纹理和亮部纹理在竖直方向上的朝向就是不同的，我们就需要对亮部纹理的采样坐标进行翻转。</strong></p>
+<p>在第 13 章中，我们需要同时处理屏幕图像和深度/法线纹理来实现一些特殊的屏幕效果，<strong>在这些处理过程中，我们也需要进行一些平台差异化处理。</strong><br>
+<strong>在 15.3 节中，尽管我们在一个 Pass 中同时处理了屏幕图像、深度纹理和一张噪声纹理，但我们只对深度纹理的采样坐标进行了平台差异化处理，而没有对噪声纹理进行处理。</strong><br>
+<strong>这是因为，类似噪声纹理的装饰性纹理，它们在竖直方向上的朝向并不是很重要，即便翻转了效果往往也是正确的，因此我们可以不对这些纹理进行平台差异化处理。</strong></p>
+</blockquote>
+<p>（<strong>判断标准很简单：这张纹理"翻过来"会不会被发现？会（画面/深度）就处理，不会（噪声）就放过。</strong>）</p>
+<h3>5.6.2 Shader 的语法差异</h3>
+<blockquote>
+<p>读者在 Windows 平台下编译某些在 Mac 平台下工作良好的 Shader 时，<strong>可能会看到类似下面的报错信息</strong>：</p>
+</blockquote>
+<pre><code>incorrect number of arguments to numeric-type constructor (compiling for d3d11)
+</code></pre>
+<blockquote>
+<p>或者</p>
+</blockquote>
+<pre><code>output parameter 'o' not completely initialized (compiling for d3d11)
+</code></pre>
+<blockquote>
+<p><strong>上面的报错都是因为 DirectX 9/11 对 Shader 的语义更加严格造成的。</strong><br>
+例如，造成第一个报错信息的原因是，Shader 中可能存在下面这样的代码：</p>
+</blockquote>
+<pre><code class="language-hlsl">// v 是 float4 类型，但在它的构造器中我们仅提供了一个参数
+float4 v = float4(0.0);
+</code></pre>
+<blockquote>
+<p><strong>在 OpenGL 平台上，上面的代码是合法的，它将得到一个 4 个分量都是 0.0 的 float4 类型的变量。但在 DirectX 11 平台上，我们必须提供和变量类型相匹配的参数数目。</strong> 也就是说，我们应该写成：</p>
+</blockquote>
+<pre><code class="language-hlsl">float4 v = float4(0.0, 0.0, 0.0, 0.0);
+</code></pre>
+<blockquote>
+<p>而对于第二个报错信息，<strong>往往是出现在表面着色器中</strong>。表面着色器的顶点函数（注意，不是顶点着色器）有一个使用了 out 修饰符的参数。<br>
+<strong>如果出现这样的报错信息，可能是因为我们在顶点函数中没有对这个参数的所有成员变量都进行初始化。</strong> 我们应该使用类似下面的代码来对这些参数进行初始化：</p>
+</blockquote>
+<pre><code class="language-hlsl">void vert (inout appdata_full v, out Input o) {
+    // 使用 Unity 内置的 UNITY_INITIALIZE_OUTPUT 宏对输出结构体 o 进行初始化
+    UNITY_INITIALIZE_OUTPUT(Input, o);
+    // ...
+}
+</code></pre>
+<p><strong>还有一个：顶点着色器里不能采样纹理（这条很多人踩过）</strong></p>
+<blockquote>
+<p>除了上述两点语法不同外，<strong>DirectX 9/11 也不支持在顶点着色器中使用 tex2D 函数</strong>。tex2D 是一个对纹理进行采样的函数，我们在后面的章节中将会具体讲到。<br>
+<strong>之所以 DirectX 9/11 不支持顶点阶段中的 tex2D 运算，是因为在顶点着色器阶段 Shader 无法得到 UV 偏导，而 tex2D 函数需要这样的偏导信息</strong>（这和纹理采样时使用的数学运算有关）。<br>
+<strong>如果我们的确需要在顶点着色器中访问纹理，需要使用 tex2Dlod 函数来替代</strong>，如：</p>
+</blockquote>
+<pre><code class="language-hlsl">tex2Dlod(tex, float4(uv, 0, 0));
+</code></pre>
+<blockquote>
+<p><strong>而且我们还需要添加 #pragma target 3.0，因为 tex2Dlod 是 Shader Model 3.0 中的特性。</strong></p>
+</blockquote>
+<h3>5.6.3 Shader 的语义差异</h3>
+<blockquote>
+<p>我们在 5.4 节讲到了 Shader 中的语义是什么，<strong>其中我们讲到了一些语义在某些平台下是等价的，例如 SV_POSITION 和 POSITION。但在另一些平台上，这些语义是不等价的。</strong><br>
+<strong>为了让 Shader 能够在所有平台上正常工作，我们应该尽可能使用下面的语义来描述 Shader 的输入输出变量。</strong></p>
+<ul>
+<li><strong>使用 SV_POSITION 来描述顶点着色器输出的顶点位置。</strong> 一些 Shader 使用了 POSITION 语义，<strong>但这些 Shader 无法在索尼 PS4 平台上或使用了细分着色器的情况下正常工作。</strong></li>
+<li><strong>使用 SV_Target 来描述片元着色器的输出颜色。</strong> 一些 Shader 使用了 COLOR 或者 COLOR0 语义，<strong>同样的，这些 Shader 无法在索尼 PS4 上正常工作。</strong></li>
+</ul>
+</blockquote>
+<h3>5.6.4 其他平台差异</h3>
+<blockquote>
+<p>本书只给出了一些最常见的平台差异造成的问题，还有一些差异不再列举。<br>
+<strong>如果读者发现一些 Shader 在平台 A 下工作良好，而在平台 B 下出现了问题，可以去 Unity 官方文档中寻找更多的资料。</strong></p>
+</blockquote>
+<hr>
+<h2>5.7 Shader 整洁之道</h2>
+<blockquote>
+<p>在本章的最后，<strong>我们给出一些关于如何规范 Shader 代码的建议。当然，这些建议并不是绝对正确的，读者可以根据实际情况做出权衡。</strong><br>
+<strong>写出规范的代码不仅是让代码变得漂亮易懂而已，更重要的是，养成这些习惯有助于我们写出高效的代码。</strong></p>
+</blockquote>
+<h3>5.7.1 float、half 还是 fixed</h3>
+<blockquote>
+<p>在本书中，我们使用 CG/HLSL 来编写 Unity Shader 中的代码。<strong>而在 CG/HLSL 中，有 3 种精度的数值类型：float、half 和 fixed。这些精度将决定计算结果的数值范围。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>精度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>float</strong></td>
+<td><strong>最高精度的浮点值。通常使用 32 位来存储</strong></td>
+</tr>
+<tr>
+<td><strong>half</strong></td>
+<td><strong>中等精度的浮点值。通常使用 16 位来存储，精度范围是 -60000 ~ +60000</strong></td>
+</tr>
+<tr>
+<td><strong>fixed</strong></td>
+<td><strong>最低精度的浮点值。通常使用 11 位来存储，精度范围是 -2.0 ~ +2.0</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>上面的精度范围并不是绝对正确的，<strong>尤其是在不同平台和 GPU 上，它们实际的精度可能和上面给出的范围不一致。</strong> 通常来讲：<br>
+- <strong>大多数现代的桌面 GPU 会把所有计算都按最高的浮点精度进行计算</strong>，也就是说，<strong>float、half、fixed 在这些平台上实际是等价的</strong>。这意味着，<strong>我们在 PC 上很难看出因为 half 和 fixed 精度而带来的不同</strong>。<br>
+- <strong>但在移动平台的 GPU 上，它们的确会有不同的精度范围，而且不同精度的浮点值的运算速度也会有所差异。因此，我们应该确保在真正的移动平台上验证我们的 Shader。</strong><br>
+- <strong>fixed 精度实际上只在一些较旧的移动平台上有用</strong>，在大多数现代的 GPU 上，<strong>它们内部把 fixed 和 half 当成同等精度来对待。</strong></p>
+</blockquote>
+<p><strong>作者的基本建议（这条很实用）：</strong></p>
+<blockquote>
+<p>尽管有上面的不同，<strong>但一个基本建议是，尽可能使用精度较低的类型，因为这可以优化 Shader 的性能，这一点在移动平台上尤其重要。</strong><br>
+<strong>从它们大体的值域范围来看，我们可以使用 fixed 类型来存储颜色和单位矢量，如果要存储更大范围的数据可以选择 half 类型，最差情况下再选择使用 float。</strong><br>
+<strong>如果我们的目标平台是移动平台，一定要确保在真实的手机上测试我们的 Shader，这一点非常重要。</strong></p>
+</blockquote>
+<p>📌 记住这个"分配法则"：<br>
+- <strong>颜色、单位矢量（法线、方向）→ <code>fixed</code></strong><br>
+- <strong>还需要更大范围（UV、坐标、中间结果）→ <code>half</code></strong><br>
+- <strong>实在不行 → <code>float</code></strong></p>
+<h3>5.7.2 规范语法</h3>
+<blockquote>
+<p>在 5.6.2 节，我们提到 DirectX 平台对 Shader 的语义有更加严格的要求。<strong>这意味着，如果我们要发布到 DirectX 平台上就需要使用更严格的语法。例如，使用和变量类型相匹配的参数数目来对变量进行初始化。</strong></p>
+</blockquote>
+<h3>5.7.3 避免不必要的计算</h3>
+<blockquote>
+<p><strong>如果我们毫无节制地在 Shader（尤其是片元着色器）中进行了大量计算，那么我们可能很快就会收到 Unity 的错误提示：</strong></p>
+</blockquote>
+<pre><code>temporary register limit of 8 exceeded
+</code></pre>
+<blockquote>
+<p>或</p>
+</blockquote>
+<pre><code>Arithmetic instruction limit of 64 exceeded; 65 arithmetic instructions needed to compile program
+</code></pre>
+<blockquote>
+<p>出现这些错误信息<strong>大多是因为我们在 Shader 中进行了过多的运算，使得需要的临时寄存器数目或指令数目超过了当前可支持的数目。</strong><br>
+<strong>读者需要知道，不同的 Shader Target、不同的着色器阶段，我们可使用的临时寄存器和指令数目都是不同的。</strong></p>
+<p>通常，<strong>我们可以通过指定更高级别的 Shader Target 来消除这些错误。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>指令</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>#pragma target 2.0</strong></td>
+<td>默认的 Shader Target 等级。相当于 Direct3D 9 上的 Shader Model 2.0</td>
+</tr>
+<tr>
+<td><strong>#pragma target 3.0</strong></td>
+<td>相当于 Direct3D 9 上的 Shader Model 3.0</td>
+</tr>
+<tr>
+<td><strong>#pragma target 4.0</strong></td>
+<td>相当于 Direct3D 10 上的 Shader Model 4.0。<strong>目前只在 DirectX 11 和 XboxOne/PS4 平台上提供了支持</strong></td>
+</tr>
+<tr>
+<td><strong>#pragma target 5.0</strong></td>
+<td>相当于 Direct3D 11 上的 Shader Model 5.0。<strong>目前只在 DirectX 11 和 XboxOne/PS4 平台上提供了支持</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>需要注意的是，<strong>所有类似 OpenGL 的平台（包括移动平台）被当成是支持到 Shader Model 3.0 的。而 WP8/WinRT 平台则只支持到 Shader Model 2.0。</strong></p>
+</blockquote>
+<p><strong>什么是 Shader Model？</strong></p>
+<blockquote>
+<p>读者：<strong>什么是 Shader Model 呢？</strong><br>
+我们：<strong>Shader Model 是由微软提出的一套规范，通俗地理解就是它们决定了 Shader 中各个特性（feature）的能力（capability）。这些特性和能力体现在 Shader 能使用的运算指令数目、寄存器个数等各个方面。Shader Model 等级越高，Shader 的能力就越大。</strong></p>
+<p><strong>虽然更高级的 Shader Target 可以让我们使用更多的临时寄存器和运算指令，但一个更好的方法是尽可能减少 Shader 中的运算，或者通过预计算的方式来提供更多的数据。</strong></p>
+</blockquote>
+<p>（"提高 target"是治标，"少算"才是治本——这又回到第 2 章的瓶颈思想。）</p>
+<h3>5.7.4 慎用分支和循环语句</h3>
+<blockquote>
+<p>在我们学习第一门语言的课上，类似分支、循环语句这样的流程控制语句是最基本的语法之一。<strong>但在编写 Shader 的时候，我们要对它们格外小心。</strong></p>
+<p><strong>在最早，GPU 是不支持在顶点着色器和片元着色器中使用流程控制语句的。随着 GPU 的发展，我们现在已经可以使用 if-else、for 和 while 这样流程控制指令了。但是，它们在 GPU 上的实现和在 CPU 上有很大的不同。</strong><br>
+深究这些指令的底层实现不在本书的讨论范围内… <strong>大体来说，GPU 使用了不同于 CPU 的技术来实现分支语句，在最坏的情况下，我们花在一个分支语句的时间相当于运行了所有分支语句的时间。</strong><br>
+<strong>因此，我们不鼓励在 Shader 中使用流程控制语句，因为它们会降低 GPU 的并行处理操作</strong>（尽管在现代的 GPU 上已经有了改进）。</p>
+</blockquote>
+<p>🔥 <strong>"最坏情况等于跑了所有分支" —— 这句话你要理解透</strong>：<br>
+CPU 是"几个人分头走不同的路"，GPU 是"几千人排成一队走同一条路"。<strong>如果有人走岔了，整队都得两条路都走一遍</strong>（这叫分支发散）。所以 Shader 里的 if，不是"省事"，是"可能双倍代价"。</p>
+<blockquote>
+<p><strong>如果我们在 Shader 中使用了大量的流程控制语句，那么这个 Shader 的性能可能会成倍下降。</strong><br>
+<strong>一个解决方法是，我们应该尽量把计算向流水线上端移动，例如把放在片元着色器中的计算放到顶点着色器中，或者直接在 CPU 中进行预计算，再把结果传递给 Shader。</strong></p>
+<p>当然，有时我们不可避免地要使用分支语句来进行运算，那么一些建议是：</p>
+<ul>
+<li><strong>分支判断语句中使用的条件变量最好是常数</strong>，即在 Shader 运行过程中不会发生变化；</li>
+<li><strong>每个分支中包含的操作指令数尽可能少</strong>；</li>
+<li><strong>分支的嵌套层数尽可能少。</strong></li>
+</ul>
+</blockquote>
+<h3>5.7.5 不要除以 0</h3>
+<blockquote>
+<p>虽然在用类似 C# 等高级语言进行编程的时候，我们会谨记不要除以 0 这个基本常识（就算你没这么做，编辑器可能也会报错），<strong>但有时在编写 Shader 的时候我们会忽略这个问题。</strong> 例如，我们在 Shader 里写下如下代码：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    return fixed4(0.0/0.0, 0.0/0.0, 0.0/0.0, 1.0);
+}
+</code></pre>
+<blockquote>
+<p><strong>这样代码的结果往往是不可预测的。</strong> 在某些渲染平台上，上面的代码不会造成 Shader 的崩溃，<strong>但即使不会崩溃得到的结果也是不确定的，有些会得到白色（由无限大截取到 1.0），有些会得到黑色，但在另一些平台上，我们的 Shader 可能就会直接崩溃。</strong><br>
+<strong>因此，即便在开发游戏的平台上，我们看到的结果可能是符合预期的，但在目标平台上可能就会出现问题。</strong></p>
+<p><strong>一个解决方法是，对那些除数可能为 0 的情况，强制截取到非 0 范围。</strong> 在一些资料中，读者可能也会看到使用 if 语句来判断除数是否为 0 的例子。</p>
+</blockquote>
+<p>（实战写法一般是 <code>max(分母, 0.0001)</code> 或者 <code>saturate</code> 兜一下——<strong>宁可有 0.0001 的误差，也不要让 Shader 在别人手机上崩。</strong>）</p>
+<hr>
+<h2>5.8 扩展阅读</h2>
+<blockquote>
+<p>读者可以在《GPU 精粹 2》中的 <strong>GPU 流程控制</strong>一章中更加深入地了解为什么流程控制语句在 GPU 上会影响性能。<br>
+在 5.7.3 节我们提到了 Shader 中临时寄存器数目和运算指令都有限制，实际上 <strong>Shader Model 对顶点着色器和片元着色器中使用的指令数、临时寄存器、常量寄存器、输入/输出寄存器、纹理等数目都进行了规定</strong>。读者可以在 Wiki 的相关资料和 HLSL 的手册中找到更多的内容。</p>
+</blockquote>
+<p>（书里列了：Mark Harris &amp; Ian Buck 的 "GPU Flow-Control Idioms"（《GPU 精粹 2》中译本）、Wiki 的 High-Level Shading Language 条目、MSDN 的 Shader Models vs Shader Profiles。）</p>
+<p><strong>第 5 章到此结束 ✅</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>一个语义只能装 4 个 float</strong>；矩阵（float4×4）要拆成 4 个 float4 才能塞进多个语义通道。</li>
+<li>🔥 <strong>Shader 调试的核心手段是"假彩色"</strong>：把要看的变量映射到 [0,1] 当颜色画出来。<strong>大于 1 会被截成 1，小于 0 会被截成 0</strong>，所以要先把值域压进去（法线用 <code>*0.5+0.5</code>，UV 用小数的 <code>frac</code>）。</li>
+<li><strong>三个调试工具</strong>：假彩色（最土但万能）、VS Graphics Debugger（Windows 单步，需 DX11）、<strong>Frame Debugger（Unity 原生，看 Draw Call 序列，日常主力）</strong>。</li>
+<li><strong>平台差异三大类</strong>：<strong>渲染纹理竖直翻转</strong>（<code>UNITY_UV_STARTS_AT_TOP</code> + <code>_MainTex_TexelSize.y &lt; 0</code>）、<strong>语法更严</strong>（<code>float4(0.0)</code> 必须写全 4 个分量；顶点阶段不能用 <code>tex2D</code>，要 <code>tex2Dlod</code> + <code>#pragma target 3.0</code>）、<strong>语义更严</strong>（PS4 必须 <code>SV_POSITION</code> / <code>SV_Target</code>）。</li>
+<li><strong>精度分配法则</strong>：<strong>颜色与单位矢量用 <code>fixed</code>，范围大的用 <code>half</code>，实在不行用 <code>float</code></strong>；桌面 GPU 上三者几乎等价，<strong>但移动端必须在真机上验证</strong>。</li>
+<li><strong>三条"整洁之道"</strong>：<strong>少算</strong>（比提高 target 更治本）、<strong>慎用分支循环</strong>（最坏情况要跑所有分支，会拖垮并行）、<strong>永不除以 0</strong>（结果不可预测，甚至直接崩）。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_17.html" rel="noopener noreferrer">上一篇：Shader 属性、内置文件与语义</a>　·　<a href="posts-draft_unity_shader_19.html" rel="noopener noreferrer">下一篇：光与材质：标准光照模型</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_19.html">‹ <!-- -->Unity Shader 入门精要 · 19｜光与材质：标准光照模型</a><a href="posts-draft_unity_shader_17.html">Unity Shader 入门精要 · 17｜Shader 属性、内置文件与语义<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

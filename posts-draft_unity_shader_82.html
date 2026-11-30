@@ -1,0 +1,341 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 82｜环境光、全局光照与三种烘焙模式 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_82"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 82｜环境光、全局光照与三种烘焙模式</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 82 段 · 原书第 18 章《基于物理的渲染》</p>
+<p>上一段停在"设置光照环境"。这一段把"环境光照"和"直接光照"都讲完。</p>
+<hr>
+<h2>一、"关掉所有灯还有光"：答案是反射</h2>
+<p><strong>书里给了一个"反直觉"的实验（书页 353）：</strong></p>
+<blockquote>
+<p>在使用了 <code>Standard Shader</code> 的前提下，<strong>如果我们关闭场景中所有的光源，并把环境光照的强度设为 0，场景中的物体仍然可以接受一些光照</strong>，如图 18.12 中的<strong>左图</strong>所示。</p>
+<p>那么，<strong>这些光照是从哪里来的呢？答案就是反射。</strong> <strong>默认的反射源（<code>Reflection Source</code> 选项）是场景使用的 <code>Skybox</code>。</strong></p>
+</blockquote>
+<p><strong>图 18.12</strong>（书页 353）并排两张：</p>
+<ul>
+<li><strong>左</strong>：<strong>"关掉所有光源 + 环境光强度 0"，物体仍然"亮着"</strong>（能看到"砖墙的纹理"）；</li>
+<li><strong>右</strong>：<strong>"再把反射源设为空"，物体"全黑"</strong>（只剩"轮廓"）。</li>
+</ul>
+<blockquote>
+<p>🎯🔥 <strong>"关掉所有灯还有光" —— 这是 PBR 里最反直觉、也最能"检验理解"的一个现象。</strong></p>
+<p><strong>为什么？</strong> 因为 <strong><code>Standard</code> 的 <code>fragForwardBase</code> 里，<code>UNITY_BRDF_GI</code> 会采样"反射探针 / <code>Skybox</code> 的 <code>Cubemap</code>"</strong> → <strong>即使"没有光源"，物体也会"反射天空"</strong> → <strong>所以"有光"。</strong></p>
+<p><strong>这不是 bug，是"物理"</strong> —— <strong>真实世界里，"阴天没有太阳"，但"外面的天空"依然照亮一切</strong>（那就是"环境光/反射"）。</p>
+<p>📌 <strong>实用调试技巧（两条）：</strong><br>
+- <strong>"场景死黑" → 先看"反射源"有没有设</strong>（<code>Reflection Source</code> 是不是 <code>Custom</code> + 空）；<br>
+- <strong>"场景不该亮却亮" → 也看"反射源"</strong>（是不是"默认 Skybox"在偷偷照亮）。</p>
+<p>🎯 <strong>而"关掉反射"这个操作，是"测试纯直接光"的标准手法：</strong><br>
+<strong><code>Reflection Source = Custom</code> + 空 <code>Cubemap</code></strong> —— <strong>"保留天空背景，但去掉反射"</strong>（图 18.12 右）。<br>
+<strong>另一种"直接把 <code>Skybox</code> 设为空"</strong> —— <strong>"背景和反射都没了"</strong>（更彻底，但"看不出场景"）。</p>
+<p><strong>书里说"我们通常是不会这样做的"</strong> —— 因为<strong>"没有反射 = 死黑"</strong>（除了"纯技术测试"）。<strong>真实感需要"环境光"。</strong></p>
+</blockquote>
+<hr>
+<h2>二、"没有光源也会跑 <code>Base Pass</code>"：一个实现细节</h2>
+<p><strong>书里紧接着给了一个"实现层"的细节，非常珍贵：</strong></p>
+<blockquote>
+<p>但为了得到更加逼真的渲染结果，我们通常是不会这样做的。<strong>在渲染实现上，即便场景中没有任何光源，Unity 在内部仍然会调用 <code>ForwardBase Pass</code>（假设使用的是前向渲染路径的话），并使用反射的光照信息来填充光源信息，再进行基于物理的渲染计算。</strong> <strong>读者可以通过帧调试器（<code>Frame Debugger</code>）来查看渲染过程。</strong></p>
+<p>🎯🔥 <strong>"用反射的光照信息来填充光源信息" —— 这句话点破了一个"内部机制"：</strong></p>
+<p><strong><code>ForwardBase Pass</code> 里那个 <code>_LightColor0</code>，其实被"环境光"填了。</strong><br>
+<strong>所以"没有光源"，<code>Base Pass</code> 依然会跑</strong>（因为"环境光"也是一个"光源"）。</p>
+<p>📌 <strong>这解释了一个"常见困惑"：</strong> <strong>"我场景里没灯，为什么 <code>Frame Debugger</code> 里还有 <code>ForwardBase</code>？"</strong> —— <strong>因为有"环境光/反射"。</strong></p>
+<p><strong>而"用 <code>Frame Debugger</code> 看"</strong> —— <strong>你能看到 <code>Base Pass</code> 里"<code>_LightColor0</code> 是环境色（灰蓝）"</strong> → <strong>这是"调试 PBR"的入口。</strong></p>
+<p>🎯 <strong>实用：</strong> <strong>"如果场景'过亮/过暗'，<code>Frame Debugger</code> 里看 <code>Base Pass</code> 的 <code>_LightColor0</code>"</strong> —— <strong>如果它是"灰蓝"（环境色）而不是"暖黄"（灯光色），说明"你以为的'主光'没生效"。</strong></p>
+<p><strong>这条能省很多"猜"的时间。</strong></p>
+</blockquote>
+<hr>
+<h2>三、<code>Ambient Source</code> 的三个选项：从贵到便宜</h2>
+<blockquote>
+<p>我们还可以设置场景使用的<strong>环境光照</strong>，这些环境光照<strong>可以对场景中所有的物体表面产生影响。</strong> 在图 18.11 所示的设置面板中，我们可以<strong>选择环境光照的来源（<code>Ambient Source</code> 选项）</strong>，是来自于<strong>场景使用的 <code>Skybox</code></strong>，还是<strong>使用渐变值</strong>，亦或是<strong>某个固定的颜色</strong>。我们还可以<strong>设置环境光照的强度（<code>Ambient Intensity</code> 参数）</strong>，如果<strong>想要场景中的所有物体不接受任何环境光照，可以把该值设为 0。</strong></p>
+</blockquote>
+<p><strong>图 18.11</strong>（书页 353）是 <code>Window → Lighting → Scene</code> 标签页的截图，我列出关键项：</p>
+<pre><code>Environment Lighting
+  Skybox:        SunsetSkyboxHDR
+  Sun:           None (Light)
+  Ambient Source: Skybox      ← 三选一
+  Ambient Intensity: 1
+  Ambient GI:    Realtime
+  Reflection Source: Skybox
+  Resolution:    128
+  Reflection Intensity: 1
+  Reflection Bounces: 1
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>Ambient Source</code></th>
+<th>环境光从哪来</th>
+<th>成本</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Skybox</code></strong></td>
+<td><strong>从天空盒采样</strong>（生成 <code>Cubemap</code>）</td>
+<td><strong>最贵</strong>（要生成 + 采样 <code>Cubemap</code>）</td>
+<td><strong>写实场景</strong>（最真实）</td>
+</tr>
+<tr>
+<td><strong><code>Gradient</code></strong>（渐变）</td>
+<td><strong>天/地平线/地面 三个颜色</strong></td>
+<td><strong>便宜</strong>（只要三个颜色）</td>
+<td><strong>风格化 / 移动端</strong></td>
+</tr>
+<tr>
+<td><strong><code>Color</code></strong>（固定色）</td>
+<td><strong>一个纯色</strong></td>
+<td><strong>最便宜</strong></td>
+<td><strong>室内 / 黑暗场景</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯 <strong>"为什么要有 <code>Gradient</code>？" —— 因为"天空盒的 <code>Cubemap</code> 有分辨率/内存开销"</strong>（下面 <code>Resolution</code> 那个），<strong>而"渐变"只要"三个颜色"。</strong></p>
+<p><strong>所以"移动端/低配"用渐变</strong>（"省内存"），<strong>"写实"用 <code>Skybox</code></strong>（"真实"）。</p>
+<p><strong>而"<code>Color</code> 适合室内"</strong> —— 因为<strong>"室内看不到天空"</strong>，<strong>用纯色"模拟墙的反弹"</strong> 就够了。</p>
+<p>📌 <strong>"<code>Ambient Intensity = 0</code> 会怎样？"</strong> —— <strong>"关掉环境光"</strong>，<strong>但"反射"还在</strong>（就是图 18.12 左那个"还有光"的状态）。<br>
+<strong>"要'全黑'，得'环境光 0 + 反射源空'"</strong>（两个都要关）。</p>
+</blockquote>
+<hr>
+<h2>四、<code>Resolution</code>：反射的"性能旋钮"</h2>
+<blockquote>
+<p>当<strong>默认反射源是 <code>Skybox</code></strong> 时，<strong>Unity 会由场景使用的 <code>Skybox</code> 生成一个 <code>Cubemap</code></strong>，我们<strong>可以通过 <code>Resolution</code> 选项来控制它每个面的分辨率。</strong></p>
+</blockquote>
+<p><strong><code>Resolution</code> 默认 128</strong>（书里图 18.11 显示的）。</p>
+<table>
+<thead>
+<tr>
+<th><code>Resolution</code></th>
+<th>反射质量</th>
+<th>内存 / 带宽</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>16</strong></td>
+<td><strong>糊</strong>（只有"大色块"）</td>
+<td><strong>极省</strong></td>
+</tr>
+<tr>
+<td><strong>128</strong>（默认）</td>
+<td><strong>能看到"云/建筑的轮廓"</strong></td>
+<td><strong>中等</strong></td>
+</tr>
+<tr>
+<td><strong>1024+</strong></td>
+<td><strong>清晰</strong>（能看清"窗框"）</td>
+<td><strong>很贵</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong>"为什么反射可以'糊'？" —— 因为"粗糙的表面，反射本来就糊"</strong>（第 78 段那个"微表面法线分散"）。</p>
+<p><strong>所以"低分辨率的 <code>Cubemap</code> + 高粗糙度"正好"匹配"</strong> —— <strong>你看不出"糊"。</strong><br>
+<strong>而"光滑的金属"需要"高分辨率"</strong>（要看清"倒影的细节"）。</p>
+<p>📌 <strong>实用：</strong> <strong>"如果'金属反射糊'，先看 <code>Resolution</code> 是不是太低"</strong>（128 对"光滑金属"确实不够）。<br>
+<strong>而"如果'整个场景都很糊'"</strong> —— <strong>可能是"反射强度（<code>Reflection Intensity</code>）"或者"后处理"的问题。</strong></p>
+<p>🎯 <strong>而"<code>Reflection Bounces</code>（反射反弹次数）"</strong> —— <strong>"1 次"就是"直接反射天空"</strong>（看不到"物体之间互相反射"）；<strong>"2 次"能看到"两面镜子对着照"的效果</strong> —— <strong>但"贵"</strong>（要"迭代算"）。<br>
+<strong>默认 1</strong>（够用）。</p>
+</blockquote>
+<hr>
+<h2>五、GI 的"物理"：红墙照球（color bleeding）</h2>
+<blockquote>
+<p>除了 <code>Standard Shader</code> 外，<strong>Unity 还引入了一个重要的流水线——实时全局光照（<code>Global Illumination</code>，<code>GI</code>）流水线。</strong> <strong>使用 <code>GI</code>，场景中的物体不仅可以受直接光照的影响，还可以接受间接光照的影响。</strong></p>
+<p><strong>直接光照指的是那些直接把光照射到物体表面的光源</strong>，在本书之前的章节中，<strong>我们使用的都是直接光照来渲染场景中的物体。</strong> 但在现实生活中，<strong>物体还会受到间接光照的影响。</strong></p>
+<p><strong>例如，想象一个红色墙壁旁边放置了一个球体，尽管墙壁本身不发光，但球体靠近墙的一面仍会有少许的红色，这是由于红色墙壁把一些间接光照投射到了球体上。</strong></p>
+<p>🎯🔥 <strong>"红色墙壁旁边放个球，球靠近墙的一面会有少许红色" —— 这就是 <code>color bleeding</code>（颜色渗透），是 <code>GI</code> 最直观的"证据"。</strong></p>
+<p><strong>为什么？</strong> 因为<strong>"红色的墙"反弹"红光"</strong> → <strong>"球"接收到"红光"</strong> → <strong>"球的暗面偏红"。</strong></p>
+<p><strong>而"没有 <code>GI</code>" 会怎样？</strong> <strong>"球的暗面纯黑"</strong>（只有直接光，"墙后面"没光）→ <strong>"像贴纸"。</strong></p>
+<p>📌 <strong>所以"<code>GI</code> 的价值不是'更亮'，是'阴影里有颜色/细节'"</strong> —— <strong>这句话是本节的核心。</strong></p>
+<p>🎯 <strong>而"<code>GI</code> 的物理"就是"光线在物体之间多次反弹"：</strong></p>
+<blockquote>
+<p>"当一条光线从光源被发射出来后，它会与场景中的一些物体相交，<strong>第一个和光线相交的物体受到的光照即为直接光照。</strong> 当得到直接光照在该物体上的光照结果后，<strong>该物体还会继续反射该光线，从而对其他物体产生间接光照。</strong> 此后与该光线相交的物体，就会受到间接光照的影响，<strong>同时它们也会继续反射。当经过多次反射后，该光线最后完全消失。</strong>"</p>
+</blockquote>
+<p><strong>"多次反射后完全消失"</strong> —— 这是"能量衰减"（每次反弹"吸收一部分"）。<br>
+<strong>而"反弹几次"就是"<code>GI</code> 的'级数'"</strong>（Unity 的"<code>Realtime Resolution</code>"、"<code>Baked Resolution</code>"控制"精度"）。</p>
+<p>📌 <strong>而"<code>GI</code> 怎么算？" —— 两种：</strong><br>
+- <strong>烘焙（<code>Baked GI</code>）</strong>：<strong>预计算</strong>（"跑几小时"，但"运行时免费"）；<br>
+- <strong>实时（<code>Realtime GI</code>）</strong>：<strong>运行时算</strong>（"贵"，但"动态物体也能反弹"）。</p>
+<p><strong>Unity 5 的 <code>Enlighten</code> 是"实时 <code>GI</code>"</strong>（<code>Realtime GI</code> 那个勾），<strong><code>Progressive Lightmapper</code> 是"烘焙"</strong>（后来取代了 <code>Enlighten</code>）。</p>
+<p><strong>而"为什么'实时 GI'很少用？"</strong> —— <strong>因为"贵"</strong>（要"跑多级反弹"）→ <strong>"移动端基本不用"。</strong> <strong>所以"烘焙 <code>lightmap</code>"是"主流"。</strong>（第 16 章 16.6.3 那个"静态烘焙 + 动态实时"的"混合光照"就是"折中"。）</p>
+</blockquote>
+<hr>
+<h2>六、"死黑是'非 PBR'的标志"</h2>
+<p><strong>把上面两句连起来，我提炼一条"判据"：</strong></p>
+<blockquote>
+<p>🎯🔥 <strong>"阴影里是'纯黑'还是'有细节'" —— 这是"PBR 与'非 PBR'"的"肉眼判据"。</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>阴影</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>非 PBR（<code>Phong</code> + 无 <code>GI</code>）</strong></td>
+<td><strong>纯黑</strong>（<code>ambient = 0</code> 时）</td>
+<td><strong>只算直接光</strong></td>
+</tr>
+<tr>
+<td><strong>PBR（<code>Standard</code> + <code>GI</code>）</strong></td>
+<td><strong>有颜色、有细节</strong></td>
+<td><strong>间接光"填"进阴影</strong></td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>这就是为什么"老游戏的阴影'死黑'、新游戏的阴影'通透'"</strong> —— <strong>不是"美术品味"，是"<code>GI</code>"。</strong></p>
+<p><strong>而"<code>GI</code> 让阴影'通透'"的"物理"</strong> —— <strong>"墙反弹的光，从侧面'漏'进阴影里"。</strong></p>
+<p>🎯 <strong>实用：</strong> <strong>"如果你的场景'阴影死黑'，试试'调高 <code>Bounce Intensity</code>'或'加一个 <code>Light Probe</code>'"</strong> —— <strong>这是"最快提升真实感"的一招。</strong></p>
+<p><strong>而"过度的 <code>GI</code>"</strong> —— <strong>"阴影'发灰'（对比度低）"</strong> → <strong>"看起来'脏'"</strong>。<strong>所以 <code>Bounce Intensity</code> 要"适度"。</strong></p>
+</blockquote>
+<hr>
+<h2>七、平行光要和 <code>Skybox</code> 的太阳一致</h2>
+<p><strong>18.3.2 开头是"直接光照"，第一条就是"最容易被忽略"的"真实感细节"：</strong></p>
+<blockquote>
+<p>下面，我们首先设置场景使用的直接光照——一个平行光。<strong>在 <code>PBR</code>（<code>Physically Based Rendering</code>）中，想要让渲染效果更加真实可信，我们需要保证平行光的方向和 <code>Skybox</code> 中的太阳或其他光源的位置一致</strong>，使得<strong>物体产生的光照信息可以与 <code>Skybox</code> 互相吻合。</strong></p>
+<p>有时，我们可能会<strong>使用一张耀斑纹理（<code>Flare Texture</code>）来模拟太阳等光源</strong>，此时<strong>我们同样需要确保平行光的方向与耀斑纹理的位置一致。</strong></p>
+<p>与之类似的还有<strong>平行光的颜色，我们应该尽量让平行光的颜色和场景环境相匹配。</strong> 例如，在图 18.10 的左图中，场景的光照环境为<strong>日落时分</strong>，因此<strong>平行光的颜色为浅黄色</strong>，如图 18.13 所示，而在图 18.10 的右图中，场景的光照环境<strong>更接近傍晚</strong>，此时<strong>平行光的颜色为淡蓝色。</strong> 我们还在 <code>Skybox</code> 的材质面板上<strong>调整天空的旋转角度及曝光度</strong>，来调整场景的背景。</p>
+</blockquote>
+<p><strong>图 18.13</strong>（书页 354）是 <code>Directional Light</code> 的 Inspector 截图（<code>Baking: Realtime</code>、<code>Color</code>、<code>Intensity 1.5</code>、<code>Bounce Intensity 8</code> 等）。</p>
+<blockquote>
+<p>🎯🔥 <strong>"平行光要和 <code>Skybox</code> 的太阳一致" —— 这是"PBR 的'细节真实'"里最容易被忽略、但"效果最明显"的一条。</strong></p>
+<p><strong>为什么？</strong> 因为<strong>"<code>Skybox</code> 的太阳"是"视觉上的光源"</strong>（你能"看到"它），<strong>而"平行光"是"真正的光源"</strong>（它"照亮"物体）。</p>
+<p><strong>如果"两者不一致"</strong> → <strong>"物体的高光在'左边'，但'太阳'在'右边'"</strong> → <strong>"眼睛立刻发现不对"</strong>（虽然你说不清"哪儿不对"）。</p>
+<p>📌 <strong>"说不清哪儿不对"是最可怕的</strong> —— 因为<strong>"你会觉得'材质没调好'"，然后"疯狂调材质"</strong>，<strong>其实"问题在光"。</strong></p>
+<p>🎯 <strong>实用：</strong> <strong>"做 PBR 场景，第一件事是'把平行光的旋转角度，调到和天空盒的太阳一致'"</strong> —— <strong>这比"调材质"重要十倍。</strong><br>
+<strong>而"耀斑（<code>Flare</code>）"</strong> —— <strong>"一张贴图模拟太阳"（第 39 段那个'假光'）</strong> —— <strong>"同样要对齐"。</strong></p>
+<p><strong>"颜色也要匹配"</strong> —— <strong>"日落 = 浅黄、傍晚 = 淡蓝"</strong> —— <strong>这是"艺术指导"（美术定色调）。</strong><br>
+<strong>而"<code>Skybox</code> 的 <code>Rotation</code>（旋转）和 <code>Exposure</code>（曝光）"</strong> —— <strong>是"调背景"的两个旋钮</strong>（"太阳在左还是在右"、"天空是亮还是暗"）。</p>
+</blockquote>
+<hr>
+<h2>八、Baking 的三种模式（最实用的一张表）</h2>
+<blockquote>
+<p>在平行光面板的<strong>烘焙选项（即 <code>Baking</code>）</strong>中，<strong>我们选择了 <code>RealTime</code> 模式</strong>，这意味着，<strong>场景中受平行光影响的所有物体都会进行实时的光照计算</strong>，<strong>当光源或场景中其他物体的位置、旋转角度等发生变化时，场景中的光照结果也会随之变化。</strong></p>
+<p>然而，<strong>实时光照往往需要较大的性能消耗</strong>，对于<strong>移动平台这样资源比较短缺的平台</strong>，我们可以<strong>选择 <code>Baked</code> 模式</strong>，此时，<strong>Unity 会把该光源的光照效果烘焙到一张光照纹理（<code>lightmap</code>）中</strong>，这样<strong>我们就不用实时为物体计算复杂的光照，而只需要通过纹理采样来得到光照结果。</strong></p>
+<p><strong>选择烘焙模式的缺点在于，如果场景中的物体发生了移动，但是它的阴影等光照效果并不会发生变化。</strong></p>
+<p>烘焙选项中的 <strong><code>Mix</code> 模式则允许我们混合使用实时模式和烘焙模式</strong>，它<strong>会把场景中的静态物体（即那些被标识为 <code>Static</code> 的物体）的光照烘焙到光照纹理中，但仍然会对动态物体产生实时光照。</strong></p>
+</blockquote>
+<p><strong>这张表我要重点列（它是 Unity 光照的"核心"）：</strong></p>
+<table>
+<thead>
+<tr>
+<th><code>Baking</code> 模式</th>
+<th>静态物体</th>
+<th>动态物体</th>
+<th>性能</th>
+<th>能否变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Realtime</code></strong></td>
+<td><strong>实时算</strong></td>
+<td><strong>实时算</strong></td>
+<td><strong>最贵</strong></td>
+<td><strong>✅ 完全动态</strong>（昼夜、开关灯）</td>
+</tr>
+<tr>
+<td><strong><code>Baked</code></strong></td>
+<td><strong>烘焙（<code>lightmap</code>）</strong></td>
+<td><strong>❌ 不照亮</strong>（！）</td>
+<td><strong>最便宜</strong></td>
+<td><strong>❌ 不能动</strong></td>
+</tr>
+<tr>
+<td><strong><code>Mix</code></strong></td>
+<td><strong>烘焙</strong></td>
+<td><strong>✅ 实时</strong></td>
+<td><strong>中等</strong></td>
+<td><strong>✅ 静态烘焙 + 动态实时</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>🎯🔥 <strong><code>Baked</code> 的"坑"，书里说得很准：</strong></p>
+<blockquote>
+<p><strong>"如果场景中的物体发生了移动，但是它的阴影等光照效果并不会发生变化。"</strong></p>
+</blockquote>
+<p><strong>翻译：</strong> <strong>"<code>Baked</code> 光源只'烤'静态物体"</strong> → <strong>"移动的物体'不被照亮'"</strong>（或者说"它带着'烘焙时的阴影'一起移动"）→ <strong>"穿帮"。</strong></p>
+<p><strong>这是"最常见的'烘焙坑'"：</strong> <strong>"我的角色走到灯下'还是暗的'"</strong> → <strong>因为灯是 <code>Baked</code>。</strong></p>
+<p>🎯 <strong>而 <code>Mix</code> 就是"解药"</strong> —— <strong>"静态物体用烘焙（省），动态物体用实时（对）"。</strong><br>
+<strong><code>Mix</code> 的"代价"</strong> —— <strong>"同一个光源要'算两套'（烘焙 + 实时）"</strong> → <strong>"贵一点，但值得"。</strong></p>
+<p>📌 <strong>实用判据（一句话）：</strong><br>
+| 场景 | 用 |<br>
+|---|---|<br>
+| <strong>完全不动的（建筑/地形/室内）</strong> | <strong><code>Baked</code></strong>（最省） |<br>
+| <strong>有角色/可破坏物的</strong> | <strong><code>Mix</code></strong>（静态烘焙、动态实时） |<br>
+| <strong>完全动态的（昼夜循环、开关灯）</strong> | <strong><code>Realtime</code></strong>（最贵） |</p>
+<p><strong>而"<code>Baked</code> 为什么'动态物体不照亮'？"</strong> —— 因为<strong>"<code>lightmap</code> 是'贴在静态物体表面'的贴图"</strong>，<strong>动态物体"没有那张图"</strong> → <strong>它只能"接受直接光"</strong> → <strong>而 <code>Baked</code> 光源"没有直接光"</strong>（全在 <code>lightmap</code> 里）→ <strong>"完全黑"。</strong></p>
+<p>🎯 <strong>所以"<code>Baked</code> 场景里'角色全黑'" 不是 bug，是"设计"</strong> —— <strong>解法是"加 <code>Light Probe</code>"</strong>（第 16 章 16.6.3 那个"光照探针"）—— <strong>让"动态物体"也能"拿到'间接光'的近似"。</strong></p>
+</blockquote>
+<hr>
+<h2>九、<code>Bounce Intensity</code>：图 18.14 那个"阴影细节"</h2>
+<blockquote>
+<p>这些<strong>间接光照的强度是由 <code>GI</code> 系统计算得到的默认亮度值。</strong> 图 18.13 所示的<strong>光源面板中的 <code>Bounce Intensity</code> 参数可以让我们调节这些间接光照的强度。</strong> <strong>当我们把它设为 0 时，意味着一条光线仅会和一个物体相交，不再被继续反射</strong>，也就是说，<strong>场景中的物体只会受到直接光照的影响。</strong></p>
+<p><strong>图 18.14 显示了 <code>Bounce Intensity</code> 分别为 0 和 8 时，场景的渲染结果，注意其中阴影部分的细节。</strong></p>
+</blockquote>
+<p><strong>图 18.14</strong>（书页 354）并排两张"维京村庄"的局部放大：</p>
+<ul>
+<li><strong>左（<code>0</code>）</strong>：<strong>阴影里"死黑"</strong>（"木屋的阴影"是"纯黑的一块"）→ <strong>"看不出'砖/木头的纹理'"</strong>；</li>
+<li><strong>右（<code>8</code>）</strong>：<strong>阴影里"有光"</strong>（"木屋的阴影"里"能看清纹理"）→ <strong>"通透"。</strong></li>
+</ul>
+<blockquote>
+<p>🎯🔥 <strong>"注意其中阴影部分的细节" —— 这是全书"最实用"的一句"看图指导"。</strong></p>
+<p><strong>因为"<code>GI</code> 的效果"90% 体现在"阴影里"</strong> —— <strong>亮部"有没有 <code>GI</code> 都一样"</strong>（直接光占主导），<strong>而"暗部"是"<code>GI</code> 的舞台"。</strong></p>
+<p><strong>所以"评估一个场景的 <code>GI</code> 好不好"，看"阴影里有没有细节"。</strong></p>
+<p>📌 <strong>"为什么 8 这么高？"</strong> —— 因为<strong>"多次反弹要累加"</strong>（每次反弹"强度 × 8"），<strong>所以"8"是"夸张的"</strong>（为了"看清楚差别"）。<br>
+<strong>实际项目里"1~2"就够了</strong>（再高就"发灰"）。</p>
+<p>🎯 <strong>"<code>Bounce Intensity = 0</code> = 关掉 <code>GI</code>"</strong> —— <strong>"只算直接光"</strong> —— <strong>这是"非 PBR"的"老做法"。</strong><br>
+<strong>而"<code>Bounce Boost</code>（场景级）" vs "<code>Bounce Intensity</code>（光源级）"</strong> —— <strong>两个粒度：</strong><br>
+- <strong><code>Bounce Intensity</code></strong>：<strong>单个光源</strong>的"反弹强度"；<br>
+- <strong><code>Bounce Boost</code></strong>：<strong>整个场景</strong>的"反弹强度"（<code>General GI</code> 参数块）。</p>
+<p><strong>"为什么要两个？"</strong> —— 因为<strong>"有时候你要'整体压暗'（场景级），有时候要'某盏灯特别强'（光源级）"。</strong><br>
+📌 <strong>"调 <code>GI</code> 的顺序"：先调 <code>Bounce Boost</code>（整体），再调 <code>Bounce Intensity</code>（个别灯）。</strong> <strong>反了会"顾此失彼"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>🎯🔥 <strong>"关掉所有灯还有光"—— 答案是反射</strong>（<code>Standard</code> 的 <code>UNITY_BRDF_GI</code> 采样 <code>Skybox</code> 的 <code>Cubemap</code>）。<strong>这不是 bug，是物理</strong>（阴天没有太阳，但天空依然照亮一切）。</li>
+<li>📌 <strong>两条调试技巧</strong>：<strong>"场景死黑" → 先看"反射源"有没有设</strong>；<strong>"不该亮却亮" → 也看"反射源"</strong>（默认 <code>Skybox</code> 在偷偷照亮）。</li>
+<li>🎯 <strong>"关掉反射"的标准手法</strong>：<strong><code>Reflection Source = Custom</code> + 空 <code>Cubemap</code></strong>（保留天空、去掉反射）；<strong>或"<code>Skybox</code> 设为空"</strong>（背景和反射都没了）。</li>
+<li>🎯🔥 <strong>"没有光源也会跑 <code>Base Pass</code>"—— 因为"用反射的光照信息填充了光源信息"</strong>（<code>_LightColor0</code> 被"环境色"填了）。</li>
+<li>📌 <strong>这解释了一个常见困惑</strong>："我场景没灯，为什么 <code>Frame Debugger</code> 里还有 <code>ForwardBase</code>？"——<strong>因为有环境光/反射。</strong></li>
+<li>🎯 <strong>实用：</strong> <strong>"场景过亮/过暗，<code>Frame Debugger</code> 里看 <code>Base Pass</code> 的 <code>_LightColor0</code>"</strong> —— <strong>如果它是"灰蓝"（环境色）而不是"暖黄"（灯光色），说明"你以为的主光没生效"。</strong> <strong>能省很多"猜"的时间。</strong></li>
+<li>📌 <strong><code>Ambient Source</code> 三选一（从贵到便宜）</strong>：<strong><code>Skybox</code>（最真实、最贵）</strong> / <strong><code>Gradient</code>（天/地平线/地面三色，便宜，适合风格化/移动端）</strong> / <strong><code>Color</code>（纯色，最便宜，适合室内/黑暗）。</strong></li>
+<li>🎯 <strong>"为什么要 <code>Gradient</code>？"—— 因为"天空盒的 <code>Cubemap</code> 有分辨率/内存开销"，而"渐变"只要三个颜色。</strong> <strong><code>Color</code> 适合室内是因为"室内看不到天空"。</strong></li>
+<li>📌 <strong>"<code>Ambient Intensity = 0</code> 只是'关环境光'，反射还在"</strong> —— <strong>要"全黑"得"环境光 0 + 反射源空"（两个都要关）。</strong></li>
+<li>🎯 <strong><code>Resolution</code>（反射 <code>Cubemap</code> 分辨率）是"性能 vs 质量"的旋钮</strong>：<strong>16（糊、极省）</strong> / <strong>128（默认，能看到云/建筑轮廓）</strong> / <strong>1024+（清晰、很贵）。</strong></li>
+<li>🔥 <strong>"为什么反射可以糊？—— 因为粗糙的表面反射本来就糊"</strong>（第 78 段"微表面法线分散"）→ <strong>"低分辨率 <code>Cubemap</code> + 高粗糙度"正好匹配。</strong> <strong>而"光滑金属"需要"高分辨率"。</strong></li>
+<li>📌 <strong>实用："金属反射糊，先看 <code>Resolution</code> 是不是太低"</strong>（128 对光滑金属确实不够）。</li>
+<li>🎯 <strong><code>Reflection Bounces</code>（反射反弹次数）默认 1</strong> —— <strong>"1 次"是"直接反射天空"</strong>（看不到"镜子对照"）；<strong>"2 次"能看到"两面镜子对着照"</strong>，但"贵"。</li>
+<li>🎯🔥 <strong><code>color bleeding</code>（红墙照球，球暗面偏红）是 <code>GI</code> 最直观的"证据"。</strong></li>
+<li>🎯 <strong>"<code>GI</code> 的价值不是'更亮'，是'阴影里有颜色/细节'"</strong> —— <strong>这句话是本节的核心。</strong></li>
+<li>📌 <strong><code>GI</code> 的物理是"光线多次反弹"</strong>（第一个相交 = 直接光，之后 = 间接光，多次后"完全消失" = 能量衰减）。<strong>"反弹几次"就是"<code>GI</code> 的级数"。</strong></li>
+<li>🎯 <strong><code>GI</code> 的两种实现</strong>：<strong>烘焙（<code>Baked GI</code>，预计算，运行时免费）</strong> / <strong>实时（<code>Realtime GI</code>，运行时算，动态物体也能反弹，但贵）。</strong></li>
+<li>📌 <strong>"为什么'实时 GI'很少用？"—— 因为贵</strong>（要跑多级反弹）→ <strong>移动端基本不用</strong> → <strong>所以"烘焙 <code>lightmap</code>"是主流</strong>（第 16 章那个"静态烘焙 + 动态实时"的混合光照就是折中）。</li>
+<li>🎯🔥 <strong>提炼一条"肉眼判据"："阴影里是纯黑还是有细节" = "PBR 与非 PBR"的分水岭。</strong><br>
+    | | 阴影 | 原因 |<br>
+    |---|---|---|<br>
+    | <strong>非 PBR（<code>Phong</code> + 无 <code>GI</code>）</strong> | <strong>纯黑</strong> | <strong>只算直接光</strong> |<br>
+    | <strong>PBR（<code>Standard</code> + <code>GI</code>）</strong> | <strong>有颜色、有细节</strong> | <strong>间接光填进阴影</strong> |</li>
+<li>📌 <strong>"老游戏阴影死黑、新游戏阴影通透"不是"美术品味"，是"<code>GI</code>"。</strong></li>
+<li>🎯 <strong>实用："场景阴影死黑，试试调高 <code>Bounce Intensity</code> 或加 <code>Light Probe</code>"</strong> —— <strong>最快提升真实感的一招。</strong> ⚠️ <strong>"过度 <code>GI</code>"会让"阴影发灰（对比度低）、看起来脏"，所以"适度"。</strong></li>
+<li>🎯🔥 <strong>"平行光要和 <code>Skybox</code> 的太阳一致" —— PBR 最容易被忽略、效果最明显的一条。</strong></li>
+<li>📌 <strong>为什么？</strong> <strong>"<code>Skybox</code> 的太阳是'视觉光源'（能看到），平行光是'真正光源'（它照亮物体）"</strong> —— <strong>不一致 → "高光在左、太阳在右" → "眼睛立刻发现不对"。</strong></li>
+<li>🎯 <strong>"说不清哪儿不对"最可怕</strong> —— <strong>因为你会觉得"材质没调好"，然后"疯狂调材质"，其实"问题在光"。</strong></li>
+<li>📌 <strong>实用："做 PBR 场景第一件事，是把平行光的旋转角度调到和天空盒的太阳一致"</strong> —— <strong>比调材质重要十倍。</strong> <strong>而"<code>Flare</code> 耀斑"（假太阳）"同样要对齐"。</strong></li>
+<li>🎯 <strong>"颜色也要匹配"（日落 = 浅黄、傍晚 = 淡蓝）是"艺术指导"</strong>；<strong>而"<code>Skybox</code> 的 <code>Rotation</code> + <code>Exposure</code>"是"调背景的两个旋钮"。</strong></li>
+<li>🎯🔥 <strong><code>Baking</code> 的三种模式，是 Unity 光照的核心：</strong><br>
+    | 模式 | 静态 | 动态 | 性能 | 能否变化 |<br>
+    |---|---|---|---|---|<br>
+    | <strong><code>Realtime</code></strong> | 实时 | 实时 | <strong>最贵</strong> | ✅ 完全动态 |<br>
+    | <strong><code>Baked</code></strong> | 烘焙 | <strong>❌ 不照亮</strong> | <strong>最便宜</strong> | ❌ 不能动 |<br>
+    | <strong><code>Mix</code></strong> | 烘焙 | ✅ 实时 | 中等 | ✅ 静态烘焙 + 动态实时 |</li>
+<li>⚠️🔥 <strong><code>Baked</code> 的坑（书里说得准）</strong>：<strong>"移动的物体，阴影等光照效果不会变化"</strong> → <strong>"我的角色走到灯下还是暗的"</strong> → <strong>因为灯是 <code>Baked</code>。</strong></li>
+<li>🎯 <strong>为什么"<code>Baked</code> 场景里'角色全黑'"不是 bug</strong> —— <strong><code>lightmap</code> 是"贴在静态物体表面"的贴图，动态物体"没有那张图"</strong>，而 <code>Baked</code> 光源"没有直接光"（全在 <code>lightmap</code> 里）→ <strong>完全黑。</strong> <strong>解法：加 <code>Light Probe</code></strong>（让动态物体"拿到间接光的近似"）。</li>
+<li>📌 <strong>实用判据</strong>：<strong>完全不动的 → <code>Baked</code></strong>；<strong>有角色/可破坏物的 → <code>Mix</code></strong>；<strong>完全动态的（昼夜循环）→ <code>Realtime</code>。</strong></li>
+<li>🎯🔥 <strong>"注意其中阴影部分的细节" —— 全书最实用的一句"看图指导"，因为 <code>GI</code> 的效果 90% 体现在"阴影里"</strong>（亮部有没有 <code>GI</code> 都一样，暗部才是 <code>GI</code> 的舞台）。</li>
+<li>📌 <strong>"为什么 8 这么高？—— 因为'多次反弹要累加'，8 是夸张的（为了看清差别），实际 1~2 就够"</strong>（再高就发灰）。</li>
+<li>🎯 <strong><code>Bounce Intensity</code>（光源级）vs <code>Bounce Boost</code>（场景级）两个粒度</strong>：<strong>"有时候要整体压暗、有时候要某盏灯特别强"。</strong></li>
+<li>📌 <strong>"调 <code>GI</code> 的顺序"：先 <code>Bounce Boost</code>（整体），再 <code>Bounce Intensity</code>（个别灯）</strong> —— <strong>反了会顾此失彼。</strong></li>
+<li><strong>下一段（18.3.3 探针 + 18.3.4 线性空间与 HDR + 18.4 扩展阅读 + 第 18 章回望）预告</strong>：<strong><code>Reflection Probe</code>（反射探针，怎么摆、<code>Bake</code> 什么、<code>Blend Distance</code>）、<code>Light Probe Group</code>（光照探针，三角化插值）、<code>Light Probe Proxy Volume</code>（LPPV，大物体的探针）</strong>；<strong>以及 <code>sRGB ↔ Linear</code> 的完整数学、<code>ACES</code>/<code>Neutral</code> 色调映射曲线、<code>HDR</code> 的"眼适应"。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_81.html" rel="noopener noreferrer">上一篇：Standard Shader 的渲染模式与场景照明</a>　·　<a href="posts-draft_unity_shader_83.html" rel="noopener noreferrer">下一篇：反射探针、材质调整与线性空间</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_83.html">‹ <!-- -->Unity Shader 入门精要 · 83｜反射探针、材质调整与线性空间</a><a href="posts-draft_unity_shader_81.html">Unity Shader 入门精要 · 81｜Standard Shader 的渲染模式与场景照明<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

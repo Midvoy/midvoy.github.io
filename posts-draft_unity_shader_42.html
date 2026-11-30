@@ -1,0 +1,319 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 42｜用 GrabPass 实现玻璃 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_42"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 42｜用 GrabPass 实现玻璃</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 42 段 · 原书第 10 章《高级纹理》</p>
+<h2>10.2.2（续）属性与标签</h2>
+<blockquote>
+<p>完成准备工作后，打开 Chapter10-GlassRefraction，对它进行如下关键修改。<br>
+（1）首先，我们需要声明该 Shader 使用的各个属性：</p>
+</blockquote>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Main Tex", 2D) = "white" {}
+    _BumpMap ("Normal Map", 2D) = "bump" {}
+    _Cubemap ("Environment Cubemap", Cube) = "_Skybox" {}
+    _Distortion ("Distortion", Range(0, 100)) = 10
+    _RefractAmount ("Refract Amount", Range(0.0, 1.0)) = 1.0
+}
+</code></pre>
+<blockquote>
+<p>其中，<strong>_MainTex 是该玻璃的材质纹理，默认为白色纹理；_BumpMap 是玻璃的法线纹理；_Cubemap 是用于模拟反射的环境纹理；_Distortion 则用于控制模拟折射时图像的扭曲程度；_RefractAmount 用于控制折射程度，当 _RefractAmount 值为 0 时，该玻璃只包含反射效果，当 _RefractAmount 值为 1 时，该玻璃只包含折射效果。</strong></p>
+</blockquote>
+<p>📌 <strong>注意 <code>_Distortion</code> 的范围是 <code>Range(0, 100)</code>——"0 到 100"这个数字看着很奇怪</strong>（<strong>后面会解释：它其实不是"0 到 100 个屏幕单位"，而是"还要乘上 texel size"</strong>，<strong>所以 10 大约相当于"10 个像素的偏移"</strong>）。<strong>这里先记住这个伏笔。</strong></p>
+<blockquote>
+<p>（2）定义相应的渲染队列，并使用 GrabPass 来获取屏幕图像：</p>
+</blockquote>
+<pre><code class="language-hlsl">SubShader {
+    // We must be transparent, so other objects are drawn before this one.
+    Tags { "Queue"="Transparent" "RenderType"="Opaque" }
+
+    // This pass grabs the screen behind the object into a texture.
+    // We can access the result in the next pass as _RefractionTex
+    GrabPass { "_RefractionTex" }
+</code></pre>
+<blockquote>
+<p>我们首先在 SubShader 的标签中将渲染队列设置成 <strong>Transparent</strong>，尽管在后面的 <strong>RenderType</strong> 被设置为了 <strong>Opaque</strong>。<br>
+<strong>这两者看似矛盾，但实际上服务于不同的需求。</strong> 我们在之前说过，<strong>把 Queue 设置成 Transparent 可以确保该物体渲染时，其他所有不透明物体都已经被渲染到屏幕上了，否则就可能无法正确得到"透过玻璃看到的图像"。</strong><br>
+<strong>而设置 RenderType 则是为了在使用着色器替换（Shader Replacement）时，该物体可以在需要时被正确渲染。这通常发生在我们需要得到摄像机的深度和法线纹理时，这将会在第 13 章中学到。</strong></p>
+</blockquote>
+<p>🔥 <strong>"Queue=Transparent 但 RenderType=Opaque"——这个"看似矛盾"的组合，是全节最值得记住的一处设计</strong>：</p>
+<blockquote>
+<p><strong>这两个标签根本不管同一件事</strong>：<br>
+<strong><code>Queue</code> 管"什么时候画"</strong>（<strong>排序</strong>）——<strong>你要"看到背后的东西"，就必须排在所有不透明物体之后。</strong><br>
+<strong><code>RenderType</code> 管"你算什么种类"</strong>（<strong>分类</strong>）——<strong>着色器替换时，引擎要"挑一类物体用某个简化 Shader 画一遍"</strong>（<strong>比如第 13 章要"把不透明物体的深度和法线画下来"</strong>），<strong>这时玻璃要"伪装成不透明物体"被选中，才能参与深度/法线纹理的构建。</strong><br>
+📌 <strong>所以一个说"我排队要排后面"，另一个说"我本质上是不透明物体"</strong>——<strong>两句话都对，只是回答了两个不同的问题。</strong><br>
+🎯 <strong>记住这个模式</strong>：<strong><code>Queue</code> 是"时间"，<code>RenderType</code> 是"身份"</strong>。<strong>混用它们，是理解 Unity 标签体系最常见的障碍。</strong></p>
+<p>随后，我们通过关键词 <strong>GrabPass</strong> 定义了一个抓取屏幕图像的 Pass。<strong>在这个 Pass 中我们定义了一个字符串，该字符串内部的名称决定了抓取得到的屏幕图像将会被存入哪个纹理中。</strong><br>
+<strong>实际上，我们可以省略声明该字符串，但直接声明纹理名称的方法往往可以得到更高的性能</strong>，具体原因可以参见本节最后的部分。</p>
+</blockquote>
+<h2>10.2.2（续）变量声明</h2>
+<blockquote>
+<p>（3）定义渲染玻璃所需的 Pass。为了在 Shader 中访问各个属性，我们首先需要定义它们对应的变量：</p>
+</blockquote>
+<pre><code class="language-hlsl">sampler2D _MainTex;
+float4 _MainTex_ST;
+sampler2D _BumpMap;
+float4 _BumpMap_ST;
+samplerCUBE _Cubemap;
+float _Distortion;
+fixed _RefractAmount;
+sampler2D _RefractionTex;
+float4 _RefractionTex_TexelSize;
+</code></pre>
+<blockquote>
+<p><strong>需要注意的是，我们还定义了 _RefractionTex 和 _RefractionTex_TexelSize 变量，这对应了在使用 GrabPass 时指定的纹理名称。</strong><br>
+<strong>_RefractionTex_TexelSize 可以让我们得到该纹理的纹素大小，例如一个大小为 256×512 的纹理，它的纹素大小为 (1/256, 1/512)。我们需要在对屏幕图像的采样坐标进行偏移时使用该变量。</strong></p>
+</blockquote>
+<p>🔥 <strong><code>_Xxx_TexelSize</code> 是 Unity 给每张纹理"白送"的一个内置变量，知道它的人不多，但它是"做偏移类效果"的关键</strong>：</p>
+<blockquote>
+<p><strong>它的值固定是 <code>(1/宽, 1/高, 宽, 高)</code></strong>——<strong>只要你声明了 <code>sampler2D _Xxx</code>，Unity 就自动填好 <code>_Xxx_TexelSize</code>。</strong><br>
+<strong>所以 <code>offset * _RefractionTex_TexelSize.xy</code> 的含义是</strong>：<strong>"我要偏移 offset 个像素"</strong>——<strong>因为乘以 <code>1/宽</code>，就相当于把"像素数"换算成"0~1 的 UV 单位"。</strong><br>
+📌 <strong>这就是 <code>_Distortion</code> 可以写成 <code>Range(0, 100)</code> 的原因</strong>：<strong>它表示"最多挪 100 个像素"</strong>，<strong>是个很直观的量</strong>；<strong>如果直接用 UV 偏移（0.1 之类），你根本不知道那是几个像素。</strong><br>
+⚠️ <strong>而且它还是"自适应"的</strong>：<strong>换一个分辨率更高/更低的屏幕，<code>TexelSize</code> 会自动变</strong>，<strong>所以"挪 10 个像素"在 4K 屏上依然是"10 个像素"</strong>（<strong>虽然视觉上更细微</strong>）——<strong>比硬编码 UV 偏移量稳健得多。</strong></p>
+</blockquote>
+<h2>10.2.2（续）顶点着色器：把两个矩阵塞进三个 float4</h2>
+<blockquote>
+<p>（4）我们首先需要定义顶点着色器：</p>
+</blockquote>
+<pre><code class="language-hlsl">v2f vert (a2v v) {
+    v2f o;
+
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.scrPos = ComputeGrabScreenPos(o.pos);
+
+    o.uv.xy = TRANSFORM_TEX(v.texcoord, _MainTex);
+    o.uv.zw = TRANSFORM_TEX(v.texcoord, _BumpMap);
+
+    float3 worldPos = mul(_Object2World, v.vertex).xyz;
+    fixed3 worldNormal = UnityObjectToWorldNormal(v.normal);
+    fixed3 worldTangent = UnityObjectToWorldDir(v.tangent.xyz);
+    fixed3 worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w;
+
+    o.TtoW0 = float4(worldTangent.x, worldBinormal.x, worldNormal.x, worldPos.x);
+    o.TtoW1 = float4(worldTangent.y, worldBinormal.y, worldNormal.y, worldPos.y);
+    o.TtoW2 = float4(worldTangent.z, worldBinormal.z, worldNormal.z, worldPos.z);
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>在进行必要的顶点坐标变换后，<strong>我们通过调用内置的 ComputeGrabScreenPos 函数来得到对应被抓取的屏幕图像的采样坐标。读者可以在 UnityCG.cginc 文件中找到它的声明，它的主要代码和 ComputeScreenPos 基本类似，最大的不同是针对平台差异造成的采样坐标问题（详见 5.6.1 节）进行了处理。</strong><br>
+<strong>接着，我们计算了 _MainTex 和 _BumpMap 的采样坐标，并把它们分别存储在一个 float4 类型变量的 xy 和 zw 分量中。</strong><br>
+<strong>由于我们需要在片元着色器中把法线方向从切线空间（由法线纹理采样得到）变换到世界空间下，以便对 Cubemap 进行采样，因此我们需要在这里计算该顶点对应的从切线空间到世界空间的变换矩阵，并把该矩阵的每一行分别存储在 TtoW0、TtoW1 和 TtoW2 的 xyz 分量中。</strong><br>
+<strong>这里面使用的数学方法就是，得到切线空间下的 3 个坐标轴（xyz 轴分别对应了副切线、切线和法线的方向）在世界空间下的表示，再把它们依次按列组成一个变换矩阵即可。TtoW0 等值的 w 轴同样被利用起来，用于存储世界空间下的顶点坐标。</strong></p>
+</blockquote>
+<p>🔥 <strong>这三行 <code>o.TtoW0/1/2</code> 是全章最"炫技"的写法，我把它拆成两层来讲</strong>：</p>
+<p><strong>第一层：为什么"矩阵要拆成三行存"？</strong></p>
+<blockquote>
+<p><strong>因为要"从顶点着色器传到片元着色器"，就得走"插值寄存器"</strong>（<strong>第 35 段 <code>SHADOW_COORDS</code> 那里已经见过这套"寄存器预算"的思维了</strong>）。<br>
+<strong>一个 <code>float3x3</code> 矩阵占 3 个 <code>float3</code></strong>，<strong>而每个 <code>float4</code> 寄存器有 4 个分量</strong>——<strong>正好空出 1 个分量（w）没用！</strong><br>
+<strong>于是作者把"世界坐标的 x/y/z"分别塞进这三个 w 里</strong> → <strong>一个 <code>float3x3</code> + 一个 <code>float3</code> 世界坐标，只花了 3 个寄存器。</strong><br>
+📌 <strong>如果分开存，就要 3 + 1 = 4 个寄存器。省一个看似不多，但在"插值寄存器额度"紧张的时候（手机尤其），这就是实打实的优化。</strong></p>
+</blockquote>
+<p><strong>第二层：为什么是"逐行存"、"依次按列组成"?</strong></p>
+<blockquote>
+<p><strong>这里有个特别容易绕晕的细节</strong>：<strong><code>o.TtoW0 = (tangent.x, binormal.x, normal.x, worldPos.x)</code></strong> —— <strong>它存的是"三个基向量的 x 分量"，不是"切线的 xyz"。</strong><br>
+<strong>也就是说，<code>TtoW0/1/2</code> 分别对应"变换矩阵的第 1/2/3 行"，而每一行 = 三个基向量在该方向上的分量。</strong><br>
+📌 <strong>所以片元里那句 <code>dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)</code> 才是"矩阵 × 向量"的正统写法</strong>：<br>
+<strong>"新向量的第 i 个分量 = 矩阵第 i 行 与 向量 的点积"</strong>——<strong>这就是线性代数里 <code>M·v</code> 的定义。</strong><br>
+🎯 <strong>你如果把它当成"存了三个向量"，就会觉得"为什么要点积三次"，一绕就晕；当成"矩阵三行"，就一眼看懂了。</strong></p>
+</blockquote>
+<p>📌 <strong>还有个细节：<code>cross(worldNormal, worldTangent) * v.tangent.w</code></strong>：</p>
+<blockquote>
+<p><strong><code>cross(N, T)</code> 算出的是"副切线（binormal）"</strong>，<strong>但它的方向可能"朝里"或"朝外"</strong>——<strong>取决于 UV 的展开方式（镜像 UV 会导致手性翻转）。</strong><br>
+<strong><code>v.tangent.w</code> 就是那个"手性标记"</strong>（<strong>±1</strong>），<strong>乘上去就能"把副切线摆正"。</strong><br>
+📌 <strong>这是"切线空间"的标准套路</strong>（<strong>第 23 段讲法线贴图时提过原理，这里看到代码</strong>）。<strong>忘了乘 <code>tangent.w</code>，模型上会出现"一半法线是对的、另一半是反的"的诡异现象。</strong></p>
+</blockquote>
+<h2>10.2.2（续）片元着色器：折射、反射、混合</h2>
+<blockquote>
+<p>（5）然后，定义片元着色器：</p>
+</blockquote>
+<pre><code class="language-hlsl">fixed4 frag (v2f i) : SV_Target {
+    float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+    fixed3 worldViewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+
+    // Get the normal in tangent space
+    fixed3 bump = UnpackNormal(tex2D(_BumpMap, i.uv.zw));
+
+    // Compute the offset in tangent space
+    float2 offset = bump.xy * _Distortion * _RefractionTex_TexelSize.xy;
+    i.scrPos.xy = offset * i.scrPos.z + i.scrPos.xy;
+    fixed3 refrCol = tex2D(_RefractionTex, i.scrPos.xy / i.scrPos.w).rgb;
+
+    // Convert the normal to world space
+    bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+    fixed3 reflDir = reflect(-worldViewDir, bump);
+    fixed4 texColor = tex2D(_MainTex, i.uv.xy);
+    fixed3 reflCol = texCUBE(_Cubemap, reflDir).rgb * texColor.rgb;
+
+    fixed3 finalColor = reflCol * (1 - _RefractAmount) + refrCol * _RefractAmount;
+
+    return fixed4(finalColor, 1);
+}
+</code></pre>
+<blockquote>
+<p>我们首先通过 <strong>TtoW0 等变量的 w 分量得到世界坐标</strong>，并用该值得到该片元对应的视角方向。<br>
+随后，<strong>我们对法线纹理进行采样，得到切线空间下的法线方向。我们使用该值和 _Distortion 属性以及 _RefractionTex_TexelSize 来对屏幕图像的采样坐标进行偏移，模拟折射效果。</strong><br>
+<strong>_Distortion 值越大，偏移量越大，玻璃背后的物体看起来变形程度越大。在这里，我们选择使用切线空间下的法线方向来进行偏移，是因为该空间下的法线可以反映顶点局部空间下的法线方向。</strong></p>
+<p>随后，<strong>我们对 scrPos 透视除法得到真正的屏幕坐标</strong>（原理可参见 4.9.3 节），<strong>再使用该坐标对抓取的屏幕图像 _RefractionTex 进行采样，得到模拟的折射颜色。</strong></p>
+<p>之后，<strong>我们把法线方向从切线空间变换到了世界空间下（使用变换矩阵的每一行，即 TtoW0、TtoW1 和 TtoW2，分别和法线方向点乘，构成新的法线方向），并据此得到视角方向相对于法线方向的反射方向。</strong><br>
+<strong>随后，使用反射方向对 Cubemap 进行采样，并把结果和主纹理颜色相乘后得到反射颜色。</strong></p>
+<p>最后，<strong>我们使用 _RefractAmount 属性对反射和折射颜色进行混合，作为最终的输出颜色。</strong></p>
+</blockquote>
+<p>🔥 <strong>"折射"那三行，是整个效果的核心，我把它拆成"三步"</strong>：</p>
+<p><strong>第一步：算出"往哪个方向歪、歪多少"</strong></p>
+<pre><code class="language-hlsl">float2 offset = bump.xy * _Distortion * _RefractionTex_TexelSize.xy;
+</code></pre>
+<blockquote>
+<p><strong><code>bump.xy</code> 是"切线空间法线的水平分量"</strong>（<strong>想象玻璃表面每个点"该往左歪还是往右歪"</strong>）。<br>
+<strong><code>* _Distortion</code> 是"歪多少"</strong>（<strong>滑条值</strong>）。<br>
+<strong><code>* TexelSize.xy</code> 是"把像素数换成 UV 单位"</strong>。<br>
+📌 <strong>为什么用 <code>bump.xy</code> 而不是完整的法线？</strong> 因为<strong>我们只需要"屏幕上的二维偏移"</strong>，<strong><code>xy</code> 正好是"平面内的倾斜"，<code>z</code> 是"朝向你/背离你"，对屏幕偏移没用。</strong></p>
+</blockquote>
+<p><strong>第二步：把偏移加到屏幕坐标上</strong></p>
+<pre><code class="language-hlsl">i.scrPos.xy = offset * i.scrPos.z + i.scrPos.xy;
+</code></pre>
+<p>⚠️ <strong>为什么这里要乘 <code>i.scrPos.z</code>？</strong> 这个细节书里没解释，我讲清楚：</p>
+<blockquote>
+<p><strong>因为下一步要做"透视除法"：<code>scrPos.xy / scrPos.w</code>。</strong><br>
+<strong>如果你直接加 <code>offset</code>，那么除法之后实际生效的偏移会变成 <code>offset / w</code></strong> —— <strong><code>w</code> 越大（越远），偏移越小</strong> → <strong>远处的玻璃"折射几乎不动"，近处的"扭得厉害"</strong>。<br>
+<strong>乘上 <code>z</code>（在投影后 <code>z</code> 与 <code>w</code> 同量级）</strong>，<strong>相当于"先把除法会削掉的那部分补回来"</strong>，<strong>让最终偏移量大致等于你设定的 <code>offset</code>，不随距离剧烈变化。</strong><br>
+📌 <strong>这是个"经验修正"</strong>：<strong>严格说 <code>z</code> 和 <code>w</code> 并不完全相等</strong>，<strong>所以它不是数学上精确的，但视觉上"远近的扭曲幅度比较一致"</strong> —— <strong>够用了。</strong></p>
+</blockquote>
+<p><strong>第三步：透视除法 + 采样</strong></p>
+<pre><code class="language-hlsl">fixed3 refrCol = tex2D(_RefractionTex, i.scrPos.xy / i.scrPos.w).rgb;
+</code></pre>
+<blockquote>
+<p><strong><code>ComputeGrabScreenPos</code> 给的是"齐次屏幕坐标"</strong>，<strong>必须除以 <code>w</code> 才是真正的 <code>[0,1]</code> UV</strong>（<strong>这就是第 4 章那个"齐次坐标 → 透视除法"的实战</strong>）。<br>
+📌 <strong>忘了除 <code>w</code>，画面会"完全错位"</strong>——<strong>因为 <code>xy</code> 还是"乘过 w 的大数"。</strong></p>
+</blockquote>
+<p>🔥 <strong>最后那行混合，值得单独看一眼</strong>：</p>
+<pre><code class="language-hlsl">fixed3 finalColor = reflCol * (1 - _RefractAmount) + refrCol * _RefractAmount;
+</code></pre>
+<blockquote>
+<p><strong><code>_RefractAmount = 0</code></strong> → <strong><code>finalColor = reflCol</code></strong> → <strong>纯反射</strong>（<strong>像镜子</strong>）。<br>
+<strong><code>_RefractAmount = 1</code></strong> → <strong><code>finalColor = refrCol</code></strong> → <strong>纯折射</strong>（<strong>完全透明，只是"扭曲"</strong>）。<br>
+📌 <strong>注意这里用的是"两权相加"而不是 <code>lerp</code></strong>——<strong><code>lerp(a,b,t) = a*(1-t) + b*t</code></strong>，<strong>两者数学上完全等价</strong>，<strong>作者这么写只是"更直白"。</strong><br>
+🎯 <strong>而且这个 <code>(1-t) + t</code> 的写法，在"能量守恒"上是对的</strong>：<strong>反射多少 + 折射多少 = 1</strong>（<strong>粗略地说，忽略了被吸收的部分</strong>）。</p>
+<p>完成后，我们把本书资源中的 <strong>Glass_Diffuse.jpg</strong> 和 <strong>Glass_Normal.jpg</strong> 文件赋给材质的 Main Tex 和 Normal Map 属性，把之前创建的 <strong>Glass_Cubemap</strong> 赋给 Environment Cubemap 属性，再调整 <strong>_RefractAmount</strong> 属性即可得到类似图 10.13 中的玻璃效果。</p>
+</blockquote>
+<hr>
+<h2>GrabPass 的两副面孔</h2>
+<blockquote>
+<p>在前面的实现中，<strong>我们在 GrabPass 中使用一个字符串指明了被抓取的屏幕图像将会存储在哪个名称的纹理中。实际上，GrabPass 支持两种形式。</strong></p>
+<ul>
+<li>
+<p><strong>直接使用 <code>GrabPass { }</code>，然后在后续的 Pass 中直接使用 <code>_GrabTexture</code> 来访问屏幕图像。</strong><br>
+<strong>但是，当场景中有多个物体都使用了这样的形式来抓取屏幕时，这种方法的性能消耗比较大，因为对于每一个使用它的物体，Unity 都会为它单独进行一次昂贵的屏幕抓取操作。</strong><br>
+<strong>但这种方法可以让每个物体得到不同的屏幕图像，这取决于它们的渲染队列及渲染它们时当前的屏幕缓冲中的颜色。</strong></p>
+</li>
+<li>
+<p><strong>使用 <code>GrabPass { "TextureName" }</code></strong>，正如本节中的实现，<strong>我们可以在后续的 Pass 中使用 TextureName 来访问屏幕图像。</strong><br>
+<strong>使用这种方法同样可以抓取屏幕，但 Unity 只会在每一帧时为第一个使用名为 TextureName 的纹理的物体执行一次抓取屏幕的操作，而这个纹理同样可以在其他 Pass 中被访问。</strong><br>
+<strong>这种方法更高效，因为不管场景中有多少物体使用了该命令，每一帧中 Unity 都只会执行一次抓取工作，但这也意味着所有物体都会使用同一张屏幕图像。不过，在大多数情况下这已经足够了。</strong></p>
+</li>
+</ul>
+</blockquote>
+<p>🔥 <strong>这两种形式的区别，用一句大白话说</strong>：</p>
+<blockquote>
+<p><strong><code>GrabPass {}</code>（无名）= "每个物体各自拍一张证件照"</strong> → <strong>每个人都不一样，但每个人都要排队拍一次。</strong><br>
+<strong><code>GrabPass { "_RefractionTex" }</code>（有名）= "全场景共用一张合影"</strong> → <strong>只拍一次，所有人共用，但大家看到的是"同一个瞬间"。</strong></p>
+</blockquote>
+<p>📌 <strong>"每个物体得到不同的屏幕图像"这件事，比听起来更有用</strong>：</p>
+<blockquote>
+<p><strong>因为"抓屏"发生在"这个物体被渲染的那一刻"</strong>——<strong>如果两个玻璃杯一前一后，后面的先画、前面的后画，那"前面的杯子"抓到的屏里"已经包含后面的杯子"</strong>。<br>
+<strong>所以无名 GrabPass 能做出"玻璃叠玻璃、层层叠加"的效果</strong>（<strong>每层都抓到"已画好的下层"</strong>）。<br>
+<strong>有名 GrabPass 就不行</strong>——<strong>大家共用第一张，</strong> <strong>你看到的"后面的杯子"其实是"不存在的"</strong>（<strong>因为它抓屏时后面那杯还没画</strong>）。<br>
+🎯 <strong>所以选型是</strong>：<strong>要"层层叠加的真实感" → 无名（贵）；要"性能" → 有名（共用）</strong>。<strong>原书的玻璃用有名，是因为"一层玻璃"够用了。</strong></p>
+<p>另外，我们<strong>可以直接声明纹理名称、不使用字符串</strong>的写法也可以得到更高的性能……</p>
+</blockquote>
+<p>⚠️ <strong>这里我要"补一句实话"</strong>：<strong>原书这句表述比较绕</strong>（<strong>"省略声明该字符串，但直接声明纹理名称的方法往往可以得到更高的性能"</strong>）。</p>
+<blockquote>
+<p><strong>它的意思其实是</strong>：<strong>别写 <code>GrabPass {}</code> 然后自己去读 <code>_GrabTexture</code>，而是写 <code>GrabPass { "_你的名字" }</code>。</strong><br>
+<strong>因为前者是"无名抓取"（每个物体一次），后者是"有名抓取"（每帧一次）</strong>——<strong>这才是"更高性能"的真正原因。</strong><br>
+📌 <strong>换句话说，这条"性能建议"和上面两种形式的区别，说的是同一件事</strong>——<strong>只是前面用"两种形式"讲，这里用"性能"再强调一遍。</strong></p>
+</blockquote>
+<hr>
+<h2>10.2.3 渲染纹理 vs. GrabPass：到底该用哪个</h2>
+<blockquote>
+<p>尽管 GrabPass 和 10.2.1 节中使用的渲染纹理 + 额外摄像机的方式都可以抓取屏幕图像，但它们之间还是有一些不同的。</p>
+<p><strong>GrabPass 的好处在于实现简单</strong>，我们只需要在 Shader 中写几行代码就可以实现抓取屏幕的目的。<br>
+<strong>而要使用渲染纹理的话，我们首先需要创建一个渲染纹理和一个额外的摄像机，再将该摄像机的 Render Target 设置为新建的渲染纹理对象，最后把该渲染纹理传递给相应的 Shader。</strong></p>
+</blockquote>
+<p>📌 <strong>"实现简单"这一条非常真实</strong>：<strong>GrabPass 只要两行（定义一个 Pass + 一个 sampler2D），镜子那套要建 RT、建摄像机、改 Target Texture、拖材质……</strong></p>
+<blockquote>
+<p><strong>但从效率上来讲，使用渲染纹理的效率往往要好于 GrabPass，尤其在移动设备上。</strong><br>
+<strong>使用渲染纹理我们可以自定义渲染纹理的大小</strong>，<strong>尽管这种方法需要把部分场景再次渲染一遍，但我们可以通过调整摄像机的渲染层来减少二次渲染时的场景大小，或使用其他方法来控制摄像机是否需要开启。</strong><br>
+<strong>而使用 GrabPass 获取到的图像分辨率和显示屏幕是一致的，这意味着在一些高分辨率的设备上可能会造成严重的带宽影响。</strong><br>
+<strong>而且在移动设备上，GrabPass 虽然不会重新渲染场景，但它往往需要 CPU 直接读取后备缓冲（back buffer）中的数据，破坏了 CPU 和 GPU 之间的并行性，这是比较耗时的，甚至在一些移动设备上这是不支持的。</strong></p>
+</blockquote>
+<p>🔥 <strong>这段话信息量很大，我做成一张对比表，并把"为什么"补齐</strong>：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>GrabPass</strong></th>
+<th><strong>渲染纹理 + 额外摄像机</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>实现难度</strong></td>
+<td><strong>极简（两行）</strong></td>
+<td><strong>要建 RT、建相机、设 Target、传参</strong></td>
+</tr>
+<tr>
+<td><strong>分辨率</strong></td>
+<td><strong>= 屏幕分辨率（你没法改）</strong></td>
+<td><strong>可自定义</strong>（<strong>镜子那个 256×256</strong>）</td>
+</tr>
+<tr>
+<td><strong>场景要重画吗</strong></td>
+<td><strong>不用</strong>（直接抓现成的）</td>
+<td><strong>要</strong>（<strong>再渲一遍</strong>）</td>
+</tr>
+<tr>
+<td><strong>能省吗</strong></td>
+<td><strong>省不了带宽</strong></td>
+<td><strong>能！用 <code>Culling Mask</code> 只渲需要的层</strong></td>
+</tr>
+<tr>
+<td><strong>移动端</strong></td>
+<td>⚠️ <strong>可能不支持</strong>（<strong>要 CPU 读 back buffer</strong>）</td>
+<td><strong>主流可用</strong></td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>最关键的那条"为什么慢"，值得单独讲透</strong>：</p>
+<blockquote>
+<p><strong><code>GrabPass</code> 要"抓屏幕"，而这个"屏幕"在 GPU 的后备缓冲里</strong>（<strong>一块只有 GPU 最方便访问的内存</strong>）。<br>
+<strong>要把这块内容"交给 Shader 当贴图用"，传统做法得"让 CPU 去读回来，再传回去"</strong> ——<br>
+<strong>这一读一传，就"打断"了 CPU 和 GPU 的流水线</strong>（<strong>本来 GPU 在欢快地画，你非要它停下、把画面交出来</strong>）。<br>
+📌 <strong>这就是"破坏并行性"的意思</strong>——<strong>不是"多算了几步"，是"整个流水线打了个嗝"。</strong><br>
+<strong>在某些移动 GPU 上，这个操作甚至"根本不支持"</strong>（<strong>所以 GrabPass 在手机上经常表现为"不生效"或"性能崩"</strong>）。</p>
+<p>在 Unity 5 中，<strong>Unity 引入了命令缓冲（Command Buffers）来允许我们扩展 Unity 的渲染流水线。</strong><br>
+<strong>使用命令缓冲我们也可以得到类似抓屏的效果，它可以在不透明物体渲染后把当前的图像复制到一个临时的渲染目标纹理中，然后在那里进行一些额外的操作，例如模糊等，最后把图像传递给需要使用它的物体进行处理和显示。</strong><br>
+<strong>除此之外，命令缓冲还允许我们实现很多特殊的效果。</strong></p>
+</blockquote>
+<p>📌 <strong>"命令缓冲"是什么？一句话</strong>：</p>
+<blockquote>
+<p><strong>它是"插进渲染流水线里的一段自定义指令列表"</strong>——<strong>你可以说"在不透明物体画完之后，帮我把屏幕复制一份，做点处理，再继续往下画"。</strong><br>
+🎯 <strong>这就是第 12 章"屏幕后处理"的地基</strong>（<strong><code>OnRenderImage</code> 本质上也是这套思路的封装</strong>）。<strong>所以第 10 章在这里"埋了一个钩子"，第 12 章会来收。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>玻璃的五个属性</strong>：<strong>主纹理 / 法线纹理 / Cubemap / <code>_Distortion</code>（扭曲程度）/ <code>_RefractAmount</code>（0 = 纯反射，1 = 纯折射）。</strong></li>
+<li>🔥 <strong><code>Queue=Transparent</code> + <code>RenderType=Opaque</code> 并不矛盾</strong>：<strong><code>Queue</code> 管"什么时候画"（要排在所有不透明物体之后才能抓到完整背景），<code>RenderType</code> 管"我算什么身份"（着色器替换时要能伪装成不透明物体，第 13 章取深度/法线用）</strong>——<strong>一个是"时间"，一个是"身份"。</strong></li>
+<li>🔥 <strong><code>_RefractionTex_TexelSize</code> 是 Unity 白送的内置变量</strong>（<strong><code>(1/宽, 1/高, 宽, 高)</code></strong>），<strong>乘它就把"像素数"换算成 UV 单位</strong>——<strong>所以 <code>_Distortion</code> 才能写成"0~100 个像素"这种直观的量，而且换分辨率也自适应。</strong></li>
+<li>🔥 <strong><code>TtoW0/1/2</code> 的写法是"寄存器预算"的艺术</strong>：<strong><code>float3x3</code> 矩阵占 3 个 <code>float3</code>，而每个 <code>float4</code> 空着 1 个 w</strong> → <strong>顺手把世界坐标 x/y/z 塞进三个 w 里</strong>，<strong>3 个寄存器存下"矩阵 + 位置"</strong>（分开存要 4 个）。</li>
+<li>⚠️ <strong><code>TtoW0 = (tangent.x, binormal.x, normal.x, worldPos.x)</code> 存的是"矩阵的第 1 行"，不是"切向量"</strong>——<strong>所以片元里 <code>dot(TtoW0.xyz, bump)</code> 才是正统的"矩阵 × 向量"</strong>；<strong>当成"三个向量"去想就会绕晕。</strong></li>
+<li><strong><code>cross(N, T) * v.tangent.w</code></strong>：<strong>副切线要乘"手性标记"，否则镜像 UV 的模型上会出现"一半法线正确、一半反向"。</strong></li>
+<li>🔥 <strong>折射三步</strong>：<strong>① <code>offset = bump.xy * _Distortion * TexelSize</code>（往哪歪、歪多少像素）② <code>scrPos.xy += offset * scrPos.z</code>（先补偿后面的除法）③ <code>scrPos.xy / scrPos.w</code> 再采样（齐次坐标 → 透视除法）。</strong></li>
+<li>⚠️ <strong>为什么 <code>offset</code> 要乘 <code>scrPos.z</code></strong>：<strong>因为下一步要除 <code>w</code>，直接加会让"越远偏移越小"</strong>；<strong>乘 <code>z</code>（与 <code>w</code> 同量级）把被除法削掉的部分补回来，让远近扭曲幅度大致一致</strong>——<strong>经验修正，不是精确数学。</strong></li>
+<li><strong>混合用 <code>reflCol*(1-t) + refrCol*t</code>，和 <code>lerp</code> 完全等价</strong>，<strong>但写法直白，且体现"反射 + 折射 = 1"的能量分配。</strong></li>
+<li>🔥 <strong>GrabPass 两副面孔</strong>：<strong><code>GrabPass {}</code>（无名）= 每个物体各拍一张（能层层叠加，但每个物体都要抓一次，贵）</strong>；<strong><code>GrabPass { "Name" }</code>（有名）= 全场景共用一张（每帧一次，便宜，但"后面的物体"抓不到）。</strong></li>
+<li><strong>"无名"的真正用途</strong>：<strong>抓屏发生在"该物体被渲染的那一刻"</strong>，<strong>所以"玻璃叠玻璃"能层层叠加</strong>；<strong>有名版共用第一张，做不出这种层次。</strong></li>
+<li><strong>性能对比表</strong>：<strong>GrabPass 实现极简、不用重画场景，但分辨率固定 = 屏幕上、高分辨率设备吃带宽、移动端可能不支持</strong>；<strong>渲染纹理要重画场景，但分辨率可调、能用 <code>Culling Mask</code> 省、移动端主流可用。</strong></li>
+<li>🎯 <strong>GrabPass 慢的本质</strong>：<strong>要"把 GPU 后备缓冲交给 Shader 当贴图"，传统上得"CPU 读回来再传回去"，一读一传就打断 CPU/GPU 流水线</strong>（<strong>"不是多算几步，是整个流水线打了个嗝"</strong>），<strong>部分移动 GPU 干脆不支持。</strong></li>
+<li><strong>Unity 5 的"命令缓冲"是这套问题的现代解</strong>：<strong>在流水线里插一段自定义指令（复制屏幕 → 模糊 → 传下去）</strong>——<strong>这也是第 12 章"屏幕后处理"的地基，第 10 章在这里埋了钩子。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_41.html" rel="noopener noreferrer">上一篇：用渲染纹理做镜子，认识 GrabPass</a>　·　<a href="posts-draft_unity_shader_43.html" rel="noopener noreferrer">下一篇：程序纹理与贴图的三种来源</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_43.html">‹ <!-- -->Unity Shader 入门精要 · 43｜程序纹理与贴图的三种来源</a><a href="posts-draft_unity_shader_41.html">Unity Shader 入门精要 · 41｜用渲染纹理做镜子，认识 GrabPass<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

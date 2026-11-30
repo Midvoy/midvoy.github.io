@@ -1,0 +1,438 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 30｜ShaderLab 混合命令与双面渲染 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_30"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 30｜ShaderLab 混合命令与双面渲染</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 30 段 · 原书第 8 章《透明效果》</p>
+<h2>8.6 ShaderLab 的混合命令</h2>
+<blockquote>
+<p>在 8.4 一节中，我们已经看到如何利用 Blend 命令进行混合。实际上，混合还有很多其他用处，不仅仅是用于透明度混合。在本节里，我们将更加详细地了解混合中的细节问题。</p>
+</blockquote>
+<p>🔥 <strong>这句话值得停下来掐一下</strong>：<strong>Blend 不是"半透明专用按钮"</strong>，它是<strong>颜色缓冲的通用写入方式</strong>。半透明只是它最出名的一个用途。后面 8.6.3 那一堆"正片叠底、滤色、变暗、变亮"，全都是 Blend 在干别的活。</p>
+<p><strong>先把三个角色请出来：</strong></p>
+<blockquote>
+<p>首先来看一下混合是如何实现的。当片元着色器产生一个颜色的时候，可以选择与颜色缓存中的颜色进行混合。这样一来，混合就和两个操作数有关：<strong>源颜色（source color）</strong>和<strong>目标颜色（destination color）</strong>。<br>
+源颜色，我们用 <strong>S</strong> 表示，指的是<strong>由片元着色器产生的颜色值</strong>；目标颜色，我们用 <strong>D</strong> 表示，指的是<strong>从颜色缓冲中读取到的颜色值</strong>。对它们进行混合后得到的输出颜色，我们用 <strong>O</strong> 表示，它会<strong>重新写入到颜色缓冲中</strong>。<br>
+需要注意的是，当我们谈及混合中的源颜色、目标颜色和输出颜色时，<strong>它们都包含了 RGBA 四个通道的值，而并非仅仅是 RGB 通道</strong>。</p>
+</blockquote>
+<p><strong>打个比方</strong>（我自己加的，方便记住）：</p>
+<blockquote>
+<p><strong>颜色缓冲就是一张玻璃板</strong>，上面已经画了东西（D）。<br>
+现在我手里拿着一张贴纸（S），我想把它<strong>贴到玻璃板上</strong>。<br>
+<strong>"怎么贴"就是混合</strong>——是直接盖上去（覆盖）、是半透明地盖（透明度混合）、是像水彩一样叠色（正片叠底）、还是比谁更亮（变亮）。<br>
+<strong>贴完玻璃板变成什么样，就是 O。</strong></p>
+</blockquote>
+<p>⚠️ <strong>"包含 RGBA 四个通道"这句是重点</strong>：<strong>很多人只想着 RGB 怎么混，结果 alpha 通道也在一起混</strong>，莫名其妙多出一个"透明度被污染"的怪现象。后面 8.6.1 那句"RGB 和 A 用不同因子"就是专门治这个的。</p>
+<blockquote>
+<p>想要使用混合，我们必须首先开启它。<strong>在 Unity 中，当我们使用 Blend（Blend Off 命令除外）命令时，除了设置混合状态外也开启了混合。</strong>但是，在其他图形 API 中我们是需要手动开启的。例如在 OpenGL 中，我们需要使用 <code>glEnable(GL_BLEND)</code> 来开启混合。<strong>但在 Unity 中，它已经在背后为我们做了这些工作。</strong></p>
+</blockquote>
+<p>🔥 <strong>这句话看着平平无奇，其实是"踩坑索引"</strong>：<br>
+- <strong>Unity 里你写 <code>Blend SrcAlpha OneMinusSrcAlpha</code>，混合就开了</strong>；<br>
+- <strong>你什么都不写，混合就是关的</strong>——片元着色器返回的 alpha 再漂亮也<strong>被直接丢掉</strong>（因为不混合就只写 RGB，alpha 不参与任何决策）；<br>
+- <strong>这就是第 29 段那个坑的最终答案</strong>：<strong>不是 alpha 算错了，是混合压根没开。</strong></p>
+<h3>8.6.1 混合等式和参数</h3>
+<blockquote>
+<p>在 2.3.8 节中我们提到过，<strong>混合是一个逐片元的操作</strong>，而且<strong>它是不可编程的，但却是高度可配置的</strong>。也就是说，我们可以设置混合时使用的运算操作、混合因子等来影响混合。那么，这些配置又是如何实现的呢？</p>
+</blockquote>
+<p><strong>"不可编程但高度可配置"——这八个字是理解 Blend 的钥匙。</strong> 意思是：</p>
+<ul>
+<li><strong>你不能在代码里写 <code>if (x) 这样混 else 那样混</code></strong>（不可编程）；</li>
+<li><strong>但你可以从一堆现成的"旋钮"里挑组合</strong>（高度可配置）；</li>
+<li><strong>所以混合的效果是"调出来的"，不是"算出来的"</strong>。</li>
+</ul>
+<blockquote>
+<p>现在，我们已知两个操作数：源颜色 S 和目标颜色 D，想要得到输出颜色 O 就必须使用一个等式来计算。我们把这个等式称为<strong>混合等式（blend equation）</strong>。<br>
+当进行混合时，我们需要使用两个等式：<strong>一个用于混合 RGB 通道，一个用于混合 A 通道</strong>。当设置混合状态时，我们实际上设置的就是混合等式中的操作和因子。在默认情况下，<strong>混合等式使用的操作都是加操作</strong>（我们也可以使用其他操作），我们只需要再设置一下混合因子即可。<br>
+由于需要两个等式（分别用于混合 RGB 通道和 A 通道），每个等式有两个因子（一个用于和源颜色相乘，一个用于和目标颜色相乘），因此<strong>一共需要 4 个因子</strong>。表 8.3 给出了 ShaderLab 中设置混合因子的命令。</p>
+</blockquote>
+<p><strong>表 8.3 ShaderLab 中设置混合因子的命令</strong></p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Blend SrcFactor DstFactor</strong></td>
+<td>开启混合，并设置混合因子。源颜色（该片元产生的颜色）会乘以 SrcFactor，而目标颜色（已经存在于颜色缓存的颜色）会乘以 DstFactor，然后把两者相加后再存入颜色缓冲中</td>
+</tr>
+<tr>
+<td><strong>Blend SrcFactor DstFactor, SrcFactorA DstFactorA</strong></td>
+<td>和上面几乎一样，只是使用不同的因子来混合透明通道</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>可以发现，<strong>第一个命令只提供了两个因子，这意味着将使用同样的混合因子来混合 RGB 通道和 A 通道</strong>，即此时 <strong>SrcFactorA 将等于 SrcFactor，DstFactorA 将等于 DstFactor</strong>。下面就是使用这些因子进行加法混合时使用的公式：</p>
+</blockquote>
+<pre><code>O_rgb = SrcFactor × S_rgb + DstFactor × D_rgb
+O_a   = SrcFactorA × S_a + DstFactorA × D_a
+</code></pre>
+<p>🔥 <strong>把这两个公式翻译成人话</strong>：</p>
+<blockquote>
+<p><strong>输出 = 我的颜色 × 我的权重 + 玻璃板上原有的颜色 × 它的权重。</strong></p>
+</blockquote>
+<p><strong>记住这个结构，8.6.2 和 8.6.3 全是它的变形。</strong> 半透明就是"我的权重 = 我的 alpha、它的权重 = 1 减我的 alpha"；正片叠底就是"我的权重 = 对方颜色、它的权重 = 0"，如此类推。</p>
+<p><strong>表 8.4 ShaderLab 中的混合因子</strong></p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>One</strong></td>
+<td>因子为 1</td>
+</tr>
+<tr>
+<td><strong>Zero</strong></td>
+<td>因子为 0</td>
+</tr>
+<tr>
+<td><strong>SrcColor</strong></td>
+<td>因子为源颜色值。当用于混合 RGB 的混合等式时，使用 SrcColor 的 RGB 分量作为混合因子；当用于混合 A 的混合等式时，使用 SrcColor 的 A 分量作为混合因子</td>
+</tr>
+<tr>
+<td><strong>SrcAlpha</strong></td>
+<td>因子为源颜色的透明度值（A 通道）</td>
+</tr>
+<tr>
+<td><strong>DstColor</strong></td>
+<td>因子为目标颜色值。当用于混合 RGB 通道的混合等式时，使用 DstColor 的 RGB 分量作为混合因子；当用于混合 A 通道的混合等式时，使用 DstColor 的 A 分量作为混合因子</td>
+</tr>
+<tr>
+<td><strong>DstAlpha</strong></td>
+<td>因子为目标颜色的透明度值（A 通道）</td>
+</tr>
+<tr>
+<td><strong>OneMinusSrcColor</strong></td>
+<td>因子为（1-源颜色）。当用于混合 RGB 的混合等式时，使用结果的 RGB 分量作为混合因子；当用于混合 A 的混合等式时，使用结果的 A 分量作为混合因子</td>
+</tr>
+<tr>
+<td><strong>OneMinusSrcAlpha</strong></td>
+<td>因子为（1-源颜色的透明度值）</td>
+</tr>
+<tr>
+<td><strong>OneMinusDstColor</strong></td>
+<td>因子为（1-目标颜色）。当用于混合 RGB 的混合等式时，使用结果的 RGB 分量作为混合因子；当用于混合 A 的混合等式时，使用结果的 A 分量作为混合因子</td>
+</tr>
+<tr>
+<td><strong>OneMinusDstAlpha</strong></td>
+<td>因子为（1-目标颜色的透明度值）</td>
+</tr>
+</tbody>
+</table>
+<p>📌 <strong>这张表最反直觉的一条是 <code>DstColor</code> 和 <code>OneMinusDstColor</code></strong>：<strong>因子居然可以是"对方的颜色"</strong>。这意味着"我的权重取决于背景有多亮/多暗"——这正是"正片叠底""滤色"能做出 Photoshop 味道的原因。<strong>其他 8 条都是常数或 alpha，只有这两条会看颜色。</strong></p>
+<blockquote>
+<p>使用上面的指令进行设置时，<strong>RGB 通道的混合因子和 A 通道的混合因子都是一样的</strong>，有时我们希望可以使用不同的参数混合 A 通道，这时就可以利用 <code>Blend SrcFactor DstFactor, SrcFactorA DstFactorA</code> 指令。<br>
+例如，如果我们想要在混合后，<strong>输出颜色的透明度值就是源颜色的透明度</strong>，可以使用下面的命令：</p>
+</blockquote>
+<pre><code>Blend SrcAlpha OneMinusSrcAlpha, One Zero
+</code></pre>
+<p>🔥 <strong>这一行是"高级货"，很多人写了半辈子半透明都没用过</strong>：前半段管 RGB（正常半透明），后半段 <code>One Zero</code> 管 A——意思是 <strong>alpha 通道直接取源颜色的 alpha</strong>（×1），<strong>把缓冲里原有的 alpha ×0 丢掉</strong>。</p>
+<p>⚠️ <strong>什么时候需要它</strong>：<strong>后面做"堆叠多个半透明层"或者"半透明物体要被后处理/屏幕抓取读取 alpha"时</strong>。如果只渲染到屏幕，这一行写不写通常看不出区别——<strong>但是你一旦上了后处理，alpha 就突然变成"存在感很强的东西"</strong>。</p>
+<h3>8.6.2 混合操作</h3>
+<blockquote>
+<p>在上面涉及的混合等式中，当把源颜色和目标颜色与它们对应的混合因子相乘后，<strong>我们都是把它们的结果加起来作为输出颜色</strong>的。<strong>那么可不可以选择不使用加法，而使用减法呢？答案是肯定的</strong>，我们可以使用 ShaderLab 的 <strong>BlendOp BlendOperation</strong> 命令，即混合操作命令。表 8.5 给出了 ShaderLab 中支持的混合操作。</p>
+</blockquote>
+<p><strong>表 8.5 ShaderLab 中的混合操作</strong></p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Add</strong></td>
+<td>将混合后的源颜色和目的颜色相加。<strong>默认的混合操作</strong>。使用的混合等式是：<code>O_rgb = SrcFactor × S_rgb + DstFactor × D_rgb</code>；<code>O_a = SrcFactorA × S_a + DstFactorA × D_a</code></td>
+</tr>
+<tr>
+<td><strong>Sub</strong></td>
+<td>用混合后的源颜色<strong>减去</strong>混合后的目的颜色。使用的混合等式是：<code>O_rgb = SrcFactor × S_rgb − DstFactor × D_rgb</code>；<code>O_a = SrcFactorA × S_a − DstFactorA × D_a</code></td>
+</tr>
+<tr>
+<td><strong>RevSub</strong></td>
+<td>用混合后的<strong>目的颜色减去</strong>混合后的源颜色。使用的混合等式是：<code>O_rgb = DstFactor × D_rgb − SrcFactor × S_rgb</code>；<code>O_a = DstFactorA × D_a − SrcFactorA × S_a</code></td>
+</tr>
+<tr>
+<td><strong>Min</strong></td>
+<td>使用源颜色和目的颜色中<strong>较小</strong>的值，<strong>是逐分量比较</strong>的。使用的混合等式是：<code>O_rgba = (min(S_r, D_r), min(S_g, D_g), min(S_b, D_b), min(S_a, D_a))</code></td>
+</tr>
+<tr>
+<td><strong>Max</strong></td>
+<td>使用源颜色和目的颜色中<strong>较大</strong>的值，<strong>是逐分量比较</strong>的。使用的混合等式是：<code>O_rgba = (max(S_r, D_r), max(S_g, D_g), max(S_b, D_b), max(S_a, D_a))</code></td>
+</tr>
+<tr>
+<td>其他逻辑操作</td>
+<td><strong>仅在 DirectX 11.1 中支持</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>混合操作命令通常是与混合因子命令一起工作的。<strong>但需要注意的是，当使用 Min 或 Max 混合操作时，混合因子实际上是不起任何作用的</strong>，它们仅会判断原始的源颜色和目的颜色之间的比较结果。</p>
+</blockquote>
+<p>⚠️ <strong>这个"Min/Max 忽略因子"的细节很阴</strong>：你写了 <code>Blend SrcAlpha OneMinusSrcAlpha</code> 再加 <code>BlendOp Min</code>，以为"是半透明地取较小值"——<strong>错了，它直接拿原始颜色比大小，你的因子被无视了。</strong> 所以 8.6.3 里那两条"变暗/变亮"写的是 <code>Blend One One</code>——<strong>反正因子不起作用，那就顺手写个最无害的 <code>One One</code>。</strong></p>
+<blockquote>
+<p>另一点是，<strong>虽然上面有些混合模式并没有设置混合操作的种类，但是它们默认就是使用加法操作，相当于设置了 BlendOp Add。</strong></p>
+</blockquote>
+<p><strong>"默认 Add"这条要记牢</strong>：<code>Blend</code> 不搭配 <code>BlendOp</code> 就是加法。<strong>所以"减法"必须显式写 <code>BlendOp Sub</code> 或者 <code>BlendOp RevSub</code></strong>，不存在"负因子自动变减"这种事（顶多是靠负数因子搞出类似效果，但那是歪门）。</p>
+<h3>8.6.3 常见的混合类型</h3>
+<blockquote>
+<p>通过混合操作和混合因子命令的组合，<strong>我们可以得到一些类似 Photoshop 混合模式中的混合效果</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">// 正常（Normal），即透明度混合
+Blend SrcAlpha OneMinusSrcAlpha
+
+// 柔和相加（Soft Additive）
+Blend OneMinusDstColor One
+
+// 正片叠底（Multiply），即相乘
+Blend DstColor Zero
+
+// 两倍相乘（2x Multiply）
+Blend DstColor SrcColor
+
+// 变暗（Darken）
+BlendOp Min
+Blend One One
+
+// 变亮（Lighten）
+BlendOp Max
+Blend One One
+
+// 滤色（Screen）
+Blend OneMinusDstColor One
+// 等同于
+Blend One OneMinusSrcColor
+
+// 线性减淡（Linear Dodge）
+Blend One One
+</code></pre>
+<blockquote>
+<p>图 8.12 给出了上面不同设置下得到的结果。我们可以在本书资源中的 <strong>Scene_8_6_3</strong> 场景中找到相关资源。</p>
+</blockquote>
+<p>🔥 <strong>这八条我建议直接当"菜谱"抄下来，然后我们挨个讲它为什么成立</strong>（原书只给代码和效果图，没解释推导，这里补上）：</p>
+<p><strong>① 正常（透明度混合）<code>Blend SrcAlpha OneMinusSrcAlpha</code></strong><br>
+<code>O = 我×α + 背景×(1−α)</code>。老熟人了，第 29 段讲过。</p>
+<p><strong>② 柔和相加 <code>Blend OneMinusDstColor One</code></strong><br>
+<code>O = 我×(1−背景) + 背景×1</code>。<br>
+<strong>效果</strong>：<strong>背景越暗，我越"实"；背景越亮，我越"透明"</strong>。所以亮的地方"透"，暗的地方"糊"——像<strong>投影仪打在墙上</strong>，或者说像"<strong>半透明的彩色玻璃，在黑底上特别显眼、在白底上几乎看不见</strong>"。</p>
+<blockquote>
+<p><strong>用途</strong>：<strong>发光效果、激光、火光叠加在暗背景上</strong>。</p>
+</blockquote>
+<p><strong>③ 正片叠底 <code>Blend DstColor Zero</code></strong><br>
+<code>O = 我×背景 + 背景×0 = 我 × 背景</code>。<br>
+<strong>效果</strong>：<strong>两个颜色相乘 → 只会更暗，永远不会更亮</strong>。这就是 Photoshop 的"正片叠底"。</p>
+<blockquote>
+<p><strong>为什么叫"正片叠底"</strong>：两张幻灯片叠在一起放，光要穿过两层，自然更暗。<br>
+<strong>用途</strong>：<strong>阴影、污渍、暗角、给物体"染上一层脏"</strong>。</p>
+</blockquote>
+<p><strong>④ 两倍相乘 <code>Blend DstColor SrcColor</code></strong><br>
+<code>O = 我×背景 + 背景×我 = 2 × 我 × 背景</code>。<br>
+<strong>就是把③的结果乘 2</strong>——因为③乘两次太暗了，这里"提亮一倍"补偿回来。<strong>效果比③柔和，不会一片死黑。</strong></p>
+<p><strong>⑤ 变暗 <code>BlendOp Min</code> + <code>Blend One One</code></strong><br>
+<code>O = min(我, 背景)</code>，<strong>逐分量</strong>。<br>
+<strong>效果</strong>：<strong>每个通道都只保留更暗的那个</strong>。于是亮的地方被压暗，暗的地方保持——<strong>整体只会变暗，但不会像③那样"全黑一片"</strong>。</p>
+<blockquote>
+<p><strong>用途</strong>："<strong>只让阴影出现</strong>"的效果（比如在地面上盖一层暗色污渍，亮部几乎不受影响）。</p>
+</blockquote>
+<p><strong>⑥ 变亮 <code>BlendOp Max</code> + <code>Blend One One</code></strong><br>
+<code>O = max(我, 背景)</code>，同上但反过来，<strong>只会更亮</strong>。</p>
+<blockquote>
+<p><strong>用途</strong>：<strong>光晕、灯带、高光溢出</strong>——也比"线性减淡"更温和，因为它是"取较大值"而不是"相加"，<strong>不会相加到爆白</strong>。</p>
+</blockquote>
+<p><strong>⑦ 滤色 <code>Blend OneMinusDstColor One</code>（= <code>Blend One OneMinusSrcColor</code>）</strong><br>
+<code>O = 我×(1−背景) + 背景</code>。<br>
+<strong>效果</strong>：<strong>只会更亮，而且白色保持白色</strong>（因为 <code>1−白 = 0</code>，白色区域加不上东西）。这就是 Photoshop 的"滤色"。</p>
+<blockquote>
+<p><strong>和"线性减淡"的区别</strong>：滤色<strong>永远不会过曝成死白</strong>，因为它给每个通道留了"剩余空间"（<code>1−背景</code>）。<strong>所以做光效，滤色比线性减淡更安全。</strong><br>
+🔥 <strong>原书那句"等同于"是个很妙的数学彩蛋</strong>：<code>我×(1−背景) + 背景</code> 展开 = <code>我 + 背景 − 我×背景</code>，而 <code>我×1 + 背景×(1−我)</code> 展开也是同一个式子——<strong>加法满足交换，所以源/目标互换，结果一样</strong>。这就是为什么"滤色"在 Photoshop 里可以随便调图层顺序。</p>
+</blockquote>
+<p><strong>⑧ 线性减淡 <code>Blend One One</code></strong><br>
+<code>O = 我 + 背景</code>。<strong>纯加法</strong>。<br>
+<strong>效果</strong>：<strong>最直接的"叠加变亮"，非常容易爆白</strong>（多个亮片叠一起直接过曝）。</p>
+<blockquote>
+<p><strong>用途</strong>：<strong>粒子、火花、光斑</strong>——因为它们本来就该"越叠越亮"。<br>
+⚠️ <strong>别拿它做"半透明玻璃"</strong>：玻璃需要"背景还能看见"，而加法会把背景冲淡掉。</p>
+</blockquote>
+<p>📌 <strong>把这几条按"亮度方向"排个序，脑子会清爽很多</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>方向</th>
+<th>混合</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>越叠越黑</strong></td>
+<td>正片叠底 <code>DstColor Zero</code> → 两倍相乘 <code>DstColor SrcColor</code> → 变暗 <code>Min</code></td>
+<td>从"最黑"到"最温和"</td>
+</tr>
+<tr>
+<td><strong>原样覆盖</strong></td>
+<td>正常 <code>SrcAlpha OneMinusSrcAlpha</code></td>
+<td>半透明，能看见背景</td>
+</tr>
+<tr>
+<td><strong>越叠越亮</strong></td>
+<td>变亮 <code>Max</code> → 滤色 <code>OneMinusDstColor One</code> → 柔和相加 → 线性减淡 <code>One One</code></td>
+<td>从"最温和"到"最猛"</td>
+</tr>
+</tbody>
+</table>
+<p>🎯 <strong>一句话选型</strong>：<strong>"要让东西变暗/加阴影"→ 正片叠底；"要让东西发光"→ 滤色或加法；"要让东西半透明"→ 正常。</strong> 其他的都是这三类的变体。</p>
+<hr>
+<h2>8.7 双面渲染的透明效果</h2>
+<blockquote>
+<p>在现实生活中，<strong>如果一个物体是透明的，意味着我们不仅可以透过它看到其他物体的样子，也可以看到它的内部的结构</strong>。但在前面实现的透明效果中，<strong>无论是透明度测试还是透明度混合，我们都无法观察到正方体内部及其背面的形状，导致物体看起来就好像只有半个一样</strong>。<br>
+<strong>这是因为，默认情况下渲染引擎剔除了物体背面（相对于摄像机的方向）的渲染图元，而只渲染了物体的正面。</strong> 如果我们想要得到双面渲染的效果，<strong>可以使用 Cull 指令来控制需要剔除哪个面的渲染图元</strong>。在 Unity 中，Cull 指令的语法如下：</p>
+</blockquote>
+<pre><code>Cull Back | Front | Off
+</code></pre>
+<blockquote>
+<p>如果设置为 <strong>Back</strong>，那么那些<strong>背对着摄像机</strong>的渲染图元就<strong>不会</strong>被渲染，<strong>这也是默认情况下的剔除状态</strong>；<br>
+如果设置为 <strong>Front</strong>，那么那些<strong>朝向摄像机</strong>的渲染图元就<strong>不会</strong>被渲染；<br>
+如果设置为 <strong>Off</strong>，就会<strong>关闭剔除功能</strong>，那么<strong>所有的渲染图元都会被渲染</strong>，但由于这时需要渲染的图元数目<strong>会成倍增加</strong>，因此<strong>除非是用于特殊效果，例如这里的双面渲染的透明效果，通常情况下是不会关闭剔除功能的。</strong></p>
+</blockquote>
+<p>🔥 <strong>"看起来就好象只有半个一样"这个描述太形象了</strong>，我用一个更狠的比喻：</p>
+<blockquote>
+<p><strong>你拿着一个玻璃杯（透明），但渲染器只画了"离你近的那半边杯壁"，然后把它糊在一起。</strong><br>
+<strong>所以你看到的不是玻璃杯，是"一张玻璃做的贴纸"。</strong><br>
+<strong>想看真玻璃杯？必须把"离你远的那半边"也画出来。</strong></p>
+</blockquote>
+<p>📌 <strong><code>Cull</code> 的存在基本上是为了省事</strong>：<strong>背面画了也看不见，干脆不画</strong>（不透明物体这样省 50% 的三角形）。<strong>但一旦物体透了，"看不见"就变成"应该看得见"——这时候就轮到 <code>Cull Off</code> 出场。</strong></p>
+<p>⚠️ <strong><code>Cull Off</code> 的代价</strong>：<strong>渲染图元翻倍</strong>。对一个高模来做，就是<strong>顶点/片元处理量直接 ×2</strong>。所以原书特意提醒"除非特殊效果，通常不关"。<strong>手机上一堆 <code>Cull Off</code> 是能明显掉帧的。</strong></p>
+<h3>8.7.1 透明度测试的双面渲染</h3>
+<blockquote>
+<p>我们首先来看一下，如何让使用了透明度测试的物体实现双面渲染的效果。<strong>这非常简单，只需要在 Pass 的渲染设置中使用 Cull 指令来关闭剔除即可。</strong><br>
+为此，我们新建了一个场景，在本章资源中，该场景名为 <strong>Scene_8_7_1</strong>，场景中同样包含了一个正方体，它使用的材质和 Unity Shader 分别名为 <strong>AlphaTestBothSidedMat</strong> 和 <strong>Chapter8-AlphaTestBothSided</strong>。<br>
+Chapter8-AlphaTestBothSided 的代码和 8.3 节中的 Chapter8-AlphaTest <strong>几乎完全一样，只添加了一行代码</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">Pass {
+    Tags { "LightMode"="ForwardBase" }
+
+    // Turn off culling
+    Cull Off
+
+    // 和 8.3 节一样的代码
+}
+</code></pre>
+<blockquote>
+<p>如上所示，<strong>这行代码的作用是关闭剔除功能，使得该物体的所有的渲染图元都会被渲染</strong>。由此，我们可以得到图 8.13 中的效果。<br>
+此时，<strong>我们可以透过正方体的镂空区域看到内部的渲染结果</strong>。</p>
+</blockquote>
+<p>🔥 <strong>为什么"透明度测试"这边这么简单？</strong> 因为<strong>透明度测试没有关深度写入</strong>（第 28 段讲过）：</p>
+<blockquote>
+<p><strong>深度测试还在正常工作</strong>，所以 GPU 会<strong>自动按像素挑出"离摄像机最近的那个面"</strong>。<br>
+正面和背面都被画了，但<strong>深度比较会自己把顺序排对</strong>——<strong>该挡住的挡住，该露出的露出</strong>。<br>
+<strong>所以只需要 <code>Cull Off</code> 一句，什么都不用操心。</strong></p>
+</blockquote>
+<p>🎯 <strong>一句话</strong>：<strong>Alpha Test + Cull Off = 一句话搞定双面渲染</strong>（因为深度缓冲替你排好序了）。</p>
+<h3>8.7.2 透明度混合的双面渲染</h3>
+<blockquote>
+<p>和透明度测试相比，<strong>想要让透明度混合实现双面渲染会更复杂一些，这是因为透明度混合需要关闭深度写入，而这是"一切混乱的开端"。</strong><br>
+我们知道，想要得到正确的透明效果，<strong>渲染顺序是非常重要的——我们想要保证图元是从后往前渲染的</strong>。<br>
+<strong>对于透明度测试来说，由于我们没有关闭深度写入，因此可以利用深度缓冲按逐像素的粒度进行深度排序，从而保证渲染的正确性。</strong><br>
+<strong>然而一旦关闭了深度写入，我们就需要小心地控制渲染顺序来得到正确的深度关系。</strong> 如果我们仍然采用 8.7.1 节中的方法，直接关闭剔除功能，<strong>那么我们就无法保证同一个物体的正面和背面图元的渲染顺序</strong>，就有可能得到错误的半透明效果。</p>
+</blockquote>
+<p>🔥 <strong>"一切混乱的开端"——这句话我在第 29 段原样引用过一次，这里是作者第二次说</strong>。<strong>在整本书里，能让作者用"混乱"来形容的坑不多，<code>ZWrite Off</code> 算一个。</strong></p>
+<p><strong>把逻辑摊开，就这么三步：</strong></p>
+<blockquote>
+<ol>
+<li><strong>半透明必须 <code>ZWrite Off</code></strong>（否则后面的东西被挡住看不见）；</li>
+<li><strong><code>ZWrite Off</code> 之后，深度缓冲不再记录"我这个片元已经画过"</strong>，所以<strong>谁先画谁后画完全由 Pass 顺序和三角形顺序决定</strong>；</li>
+<li><strong>如果 <code>Cull Off</code> 一把关掉剔除，正面和背面就混在同一个 Pass 里画</strong>——<strong>DrawCall 内部三角形的顺序是"由美术/模型决定的"，不是由深度决定的</strong>，于是<strong>有的地方背先画（对），有的地方正先画（错）</strong>。</li>
+</ol>
+</blockquote>
+<p><strong>错的表现</strong>：同一个立方体上，<strong>有的面看着正常，有的面"前面的那块半透明把后面那块盖掉了"</strong>——<strong>斑驳、割裂、像模型贴图接缝错位</strong>。</p>
+<blockquote>
+<p>为此，<strong>我们选择把双面渲染的工作分成两个 Pass——第一个 Pass 只渲染背面，第二个 Pass 只渲染正面，由于 Unity 会顺序执行 SubShader 中的各个 Pass，因此我们可以保证背面总是在正面被渲染之前渲染，从而可以保证正确的深度渲染关系。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个思路的核心只有一句话</strong>：<strong>既然顺序控制不住，那就"用 Pass 的顺序强行把它管起来"。</strong></p>
+<blockquote>
+<p><strong>因为第一个 Pass 画背面、第二个 Pass 画正面，而 Pass 是严格按书写顺序执行的</strong>，所以<strong>背面一定先落到颜色缓冲里</strong>，<strong>正面一定后混合上去</strong>——<strong>这就等于手动实现了"从后往前"的排序</strong>。</p>
+<p>我们新建了一个场景，在本章资源中，该场景名为 <strong>Scene_8_7_2</strong>，场景中包含了一个正方体，它使用的材质和 Unity Shader 分别名为 <strong>AlphaBlendBothSidedMat</strong> 和 <strong>Chapter8-AlphaBlendBothSided</strong>。相较于 8.4 节的 Chapter8-AlphaBlend，<strong>我们对 Chapter8-AlphaBlendBothSided 的代码做了两个改动</strong>。<br>
+（1）<strong>复制原 Pass 的代码，得到另一个 Pass。</strong><br>
+（2）<strong>在两个 Pass 中分别使用 Cull 指令剔除不同朝向的渲染图元</strong>：</p>
+</blockquote>
+<pre><code class="language-hlsl">Shader "Unity Shaders Book/Chapter 8/Alpha Blend With Both Side" {
+    Properties {
+        _Color ("Main Tint", Color) = (1,1,1,1)
+        _MainTex ("Main Tex", 2D) = "white" {}
+        _AlphaScale ("Alpha Scale", Range(0, 1)) = 1
+    }
+    SubShader {
+        Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
+
+        Pass {
+            Tags { "LightMode"="ForwardBase" }
+
+            // First pass renders only back faces
+            Cull Front
+
+            // 和之前一样的代码
+        }
+
+        Pass {
+            Tags { "LightMode"="ForwardBase" }
+
+            // Second pass renders only front faces
+            Cull Back
+
+            // 和之前一样的代码
+        }
+    }
+    Fallback "Transparent/VertexLit"
+}
+</code></pre>
+<blockquote>
+<p>通过上面的代码，我们可以得到图 8.14 中的效果。</p>
+</blockquote>
+<p>🔥 <strong>这里有个"反着写"的地方，第一次看一定会愣一下，必须掰清楚：</strong></p>
+<blockquote>
+<p><strong><code>Cull Front</code> 剔除的是"正面"，所以剩下的就是"背面"</strong>——<strong>第一个 Pass 用它 = 只画背面</strong>。<br>
+<strong><code>Cull Back</code> 剔除的是"背面"，所以剩下的就是"正面"</strong>——<strong>第二个 Pass 用它 = 只画正面</strong>。</p>
+</blockquote>
+<p>⚠️ <strong>注意这和直觉相反</strong>：<strong>"渲染背面"不是写 <code>Cull Back</code>，而是写 <code>Cull Front</code></strong>。因为 <strong>Cull 的意思是"剔除"，不是"保留"</strong>。<strong>这句话我在旁边标三个感叹号，因为它是最容易写错的一行代码。</strong></p>
+<p>📌 <strong>再补一个"为什么背面先、正面后"的物理直觉</strong>（原书没细说，但值得想一下）：</p>
+<blockquote>
+<p><strong>你隔着玻璃看一块红色玻璃板，光线是先穿过前面那块、再到你眼睛吗？</strong><br>
+<strong>不是。对于"半透明混合"这种画家算法，正确的画法是"先画离你最远的，再一层层往前盖"。</strong><br>
+<strong>所以：背面（远）→ 正面（近）。</strong> 如果反过来，<strong>正面先画上去占了颜色缓冲，背面再混合时就会"糊在正面之上"</strong>——<strong>看起来就像背面浮到了正面外面</strong>，非常怪。</p>
+</blockquote>
+<p>⚠️ <strong>但这里必须诚实地说一句：这个两 Pass 方案只解决了"单个物体自身正/背面的先后"</strong>，<strong>没有解决"多个半透明物体之间的排序"</strong>（那是 8.2 渲染队列 + 逐物体排序的事，同队列内按物体中心到摄像机距离排，出错照样出错）。<strong>而且同一个 Pass 内部，相邻三角形之间的顺序仍然不受控。</strong></p>
+<p>🎯 <strong>所以准确的结论是</strong>：<strong>两 Pass 让"双面立方体"这种模型自身的正背面关系正确了</strong>（图 8.14 就是这个效果），<strong>但不能包治百病。</strong></p>
+<hr>
+<h2>第 8 章到此结束</h2>
+<p>📌 <strong>一个需要记录的事实</strong>：<strong>第 8 章到 8.7.2 结束，没有"8.8 本章小结"</strong>。翻过 p177（图 8.14 那页）之后，下一张是空白页，再后面直接是<strong>"第 3 篇 中级篇"</strong>的篇章扉页。</p>
+<p><strong>第 3 篇扉页上的原话</strong>（顺手记一下，给后面几章垫个底）：</p>
+<blockquote>
+<p><strong>中级篇是本书的进阶篇，将讲解 Unity 中的渲染路径、如何计算光照衰减和阴影、如何使用高级纹理和动画等一系列进阶内容。</strong></p>
+<p><strong>第 9 章 更复杂的光照</strong>：我们在初级篇中实现的光照模型中<strong>没有考虑一些重要的光照计算，如阴影和光照衰减</strong>。本章首先讲解 Unity 中的 <strong>3 种渲染路径</strong>和 <strong>3 种重要的光源类型</strong>，再解释如何在<strong>前向渲染路径</strong>中实现包含了光照衰减、阴影等效果的完整的光照计算。在本章最后，<strong>会给出基于之前学习内容实现的包含了完整光照计算的 Unity Shader</strong>。</p>
+<p><strong>第 10 章 高级纹理</strong>：讲解如何在 Unity Shader 中使用<strong>立方体纹理、渲染纹理和程序纹理</strong>等类型的纹理。</p>
+<p><strong>第 11 章 让画面动起来</strong>：静态的画面往往是无趣的。这一章将帮助读者学习如何在 Shader 中使用<strong>时间变量来实现纹理动画、顶点动画</strong>等动态效果。</p>
+</blockquote>
+<p>🔥 <strong>看到"3 种渲染路径"这几个字就该精神一振</strong>——<strong>这是整本书从"能画出东西"跨到"能画对东西"的分水岭</strong>。前面 20 多段我们一直在<strong>前向渲染</strong>里打转，但从来没正式讲过它是什么、Unity 到底怎么调用我们的 Pass。<strong>第 9 章会把这块补上，而且会解释一个很多人一直迷糊的问题：为什么我的 Shader 里 <code>ForwardBase</code> 和 <code>ForwardAdd</code> 要写两个 Pass。</strong></p>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li><strong>Blend 不是"半透明专用"</strong>，它是<strong>颜色缓冲的通用写入方式</strong>；半透明只是它最出名的一个用途，其余七种（正片叠底、滤色、变亮……）都是它的变体。</li>
+<li><strong>三个角色</strong>：源颜色 <strong>S</strong>（片元着色器算出来的）、目标颜色 <strong>D</strong>（颜色缓冲里已有的）、输出 <strong>O</strong>（写回缓冲），<strong>都包含 RGBA 四个通道</strong>——所以 <strong>alpha 也在一起被混合</strong>，这点常被忽略。</li>
+<li>🔥 <strong>Unity 里写 <code>Blend</code>（除 <code>Blend Off</code>）就自动开了混合；不写就是关的</strong>——<strong>这是"我设了 alpha 怎么还是不透"的最终答案</strong>（OpenGL 里还要 <code>glEnable(GL_BLEND)</code>，Unity 替我们做了）。</li>
+<li><strong>混合等式</strong>：<code>O_rgb = SrcFactor × S_rgb + DstFactor × D_rgb</code>，A 通道同理；<strong>一共 4 个因子</strong>（RGB 两个、A 两个），想分开设就写 <code>Blend SrcFactor DstFactor, SrcFactorA DstFactorA</code>。</li>
+<li><strong>混合因子 10 个</strong>：<code>One</code> / <code>Zero</code> / <code>SrcColor</code> / <code>SrcAlpha</code> / <code>DstColor</code> / <code>DstAlpha</code> / <code>OneMinusSrcColor</code> / <code>OneMinusSrcAlpha</code> / <code>OneMinusDstColor</code> / <code>OneMinusDstAlpha</code>。<strong>只有 <code>DstColor</code>、<code>OneMinusDstColor</code> 会去看颜色</strong>，其余都是常数或 alpha——<strong>这正是"正片叠底/滤色"能做出 Photoshop 味道的原因</strong>。</li>
+<li><strong><code>BlendOp</code> 五种</strong>：<code>Add</code>（默认）/ <code>Sub</code>（源−目标）/ <code>RevSub</code>（目标−源）/ <code>Min</code> / <code>Max</code>。⚠️ <strong><code>Min</code>/<code>Max</code> 会让混合因子完全失效</strong>，所以那两条通常写 <code>Blend One One</code> 凑数。</li>
+<li><strong>八种常见混合按亮度方向记</strong>：<strong>越叠越黑</strong>（正片叠底 → 两倍相乘 → 变暗 <code>Min</code>）、<strong>原样半透</strong>（正常）、<strong>越叠越亮</strong>（变亮 <code>Max</code> → 滤色 → 柔和相加 → 线性减淡 <code>One One</code>）。选型口诀：<strong>变暗用正片叠底、发光用滤色/加法、半透明用正常</strong>。</li>
+<li>🔥 <strong>滤色那条"等同于"是数学彩蛋</strong>：<code>OneMinusDstColor One</code> 与 <code>One OneMinusSrcColor</code> 展开都是 <code>我 + 背景 − 我×背景</code>——<strong>加法可交换，所以源/目标互换结果不变</strong>。</li>
+<li><strong><code>Cull Back | Front | Off</code></strong>：<strong>Unity 默认 <code>Back</code></strong>（剔除背对摄像机的图元）；<code>Off</code> 关剔除、图元翻倍，<strong>只在特殊效果时用</strong>。</li>
+<li>⚠️ <strong>"渲染背面"要写 <code>Cull Front</code>，不是 <code>Cull Back</code></strong>——<strong>Cull 是"剔除"不是"保留"</strong>，这是最容易写错的一行。</li>
+<li>🎯 <strong>透明度测试的双面渲染 = 一句 <code>Cull Off</code></strong>（因为没关深度写入，深度缓冲自动按像素排好序）。</li>
+<li>🎯 <strong>透明度混合的双面渲染 = 两个 Pass</strong>：<strong>先 <code>Cull Front</code>（只画背面）→ 再 <code>Cull Back</code>（只画正面）</strong>，<strong>靠 Pass 的执行顺序强行保证"从后往前"</strong>。<strong>根源还是那句"一切混乱的开端"——<code>ZWrite Off</code>。</strong></li>
+<li>⚠️ <strong>两 Pass 只治"单个物体自身正/背面"</strong>，<strong>治不了"多个半透明物体互相排序"</strong>，也治不了同一 Pass 内相邻三角形的顺序。</li>
+<li><strong>第 8 章到 8.7.2 结束，没有本章小结</strong>；翻过去就是<strong>第 3 篇 中级篇</strong>扉页，预告<strong>第 9 章三种渲染路径 + 三种光源 + 完整前向光照</strong>。</li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_29.html" rel="noopener noreferrer">上一篇：透明度混合与深度写入</a>　·　<a href="posts-draft_unity_shader_31.html" rel="noopener noreferrer">下一篇：前向渲染路径</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_31.html">‹ <!-- -->Unity Shader 入门精要 · 31｜前向渲染路径</a><a href="posts-draft_unity_shader_29.html">Unity Shader 入门精要 · 29｜透明度混合与深度写入<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>

@@ -1,0 +1,325 @@
+<!doctype html><html class="dark" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b2035"><link rel="icon" href="assets/avatar.webp"><link rel="stylesheet" href="blog.css"><script defer src="assets/blog.js"></script><title>Unity Shader 入门精要 · 57｜从深度重建像素速度，实现运动模糊 · Midvoy小岛</title></head><body data-route="/posts/draft_unity_shader_57"><div id="app"><div class="wallpaper" aria-hidden="true"><div class="absolute inset-0 z-[-10] overflow-hidden"><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall.webp);background-size:cover;background-position:center;opacity:1;visibility:visible"></div><div class="absolute inset-0 transition-opacity duration-[2000ms] ease-in-out transform-gpu" style="background-image:url(assets/wall-2.webp);background-size:cover;background-position:center;opacity:0;visibility:visible"></div></div></div><header class="hidden md:block w-full fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b translate-y-0 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl border-white/20 dark:border-white/5 shadow-sm"><div class="w-[90%] max-w-6xl mx-auto h-16 flex items-center justify-between px-4 sm:px-[30px] box-border"><a href="index.html" class="text-xl font-black text-slate-800 dark:text-white tracking-tighter hover:text-indigo-600 dark:hover:text-indigo-400 transition-all duration-300">Midvoy小岛</a><nav class="flex gap-8 text-sm font-bold"><a href="index.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">首页</a><a href="timeline.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">归档</a><a href="photowall.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">图集</a><a href="music.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">音乐</a><a href="about.html" class="relative py-1 transition-colors text-slate-700 dark:text-slate-200 hover:text-indigo-600">关于</a></nav></div></header><div class="md:hidden"><button aria-label="打开导航菜单" aria-expanded="false" class="fixed top-1/2 right-0 -translate-y-1/2 w-12 h-28 bg-indigo-500/80 backdrop-blur-xl rounded-l-full shadow-[-5px_0_20px_rgba(99,102,241,0.4)] z-[60] flex items-center justify-center transition-all duration-500 border-y border-l border-white/30 touch-none translate-x-0 opacity-100" draggable="false" style="transform:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x"><div class="flex flex-col gap-1.5 items-center justify-center mr-2"><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div><div class="w-1.5 h-1.5 bg-white/90 rounded-full"></div></div></button></div><div class="mobile-brand md:hidden"><a href="index.html">Midvoy小岛</a></div><div class="site-wrapper w-full max-w-6xl mx-auto mt-24 sm:mt-28 px-4 sm:px-6 lg:px-10 relative z-10"><main class="pane reader"><a href="timeline.html">‹ 文章归档</a><header><h1>Unity Shader 入门精要 · 57｜从深度重建像素速度，实现运动模糊</h1><p><time>2026-11-30 15:50</time><span>Midvoy_尺</span></p></header><article class="post-body"><p><a href="posts-draft_unity_shader_00.html" rel="noopener noreferrer">系列目录</a> · 第 57 段 · 原书第 13 章《使用深度和法线纹理》</p>
+<h2>13.1.3 收尾：为什么"全黑/全白"</h2>
+<blockquote>
+<p><strong>距离过大时，会导致离摄像机较近的距离被映射到非常小的深度值，如果场景是一个封闭的区域（如图 13.4 所示），那么这就会导致画面看起来几乎是全黑的。</strong><br>
+<strong>相反，如果场景是一个开放区域，且物体离摄像机的距离较远，就会导致画面几乎是全白的。</strong></p>
+</blockquote>
+<p>📌 <strong>这句话把我上一段的"全白"补齐了另一半——"全黑"也有</strong>：</p>
+<blockquote>
+<p><strong>"近处占的精度太多"</strong> → <strong>如果场景是"封闭小房间"</strong>（<strong>所有东西都在 <code>Near</code> 附近</strong>） → <strong>它们全挤在 <code>d≈0</code> 附近</strong> → <strong>一片全黑。</strong><br>
+<strong>"远处占的精度太多"</strong> → <strong>如果场景是"开放大场景"</strong>（<strong>东西都在远处</strong>） → <strong>全挤在 <code>d≈1</code></strong> → <strong>一片全白。</strong><br>
+📌 <strong>所以"调 Near/Far 贴着场景"永远是第一步</strong> —— <strong>不管你要做雾效、深度描边还是运动模糊。</strong></p>
+</blockquote>
+<hr>
+<h2>13.2 再谈运动模糊</h2>
+<blockquote>
+<p>在 12.6 节中，我们学习了如何通过混合多张屏幕图像来模拟运动模糊的效果。<br>
+<strong>但是，另一种应用更加广泛的技术则是使用速度映射图。</strong><br>
+<strong>速度映射图中存储了每个像素的速度，然后使用这个速度来决定模糊的方向和大小。</strong></p>
+<p><strong>速度缓冲的生成有多种方法，一种方法是把场景中所有物体的速度渲染到一张纹理中。</strong><br>
+<strong>但这种方法的缺点在于需要修改场景中所有物体的 Shader 代码，使其添加计算速度的代码并输出到一个渲染纹理中。</strong></p>
+<p><strong>《GPU Gems3》在第 27 章中介绍了一种生成速度映射图的方法。</strong><br>
+<strong>这种方法利用深度纹理在片元着色器中为每个像素计算其在世界空间下的位置，这是通过使用当前的视角*投影矩阵的逆矩阵对 NDC 下的顶点坐标进行变换得到的。</strong><br>
+<strong>当得到世界空间中的顶点坐标后，我们使用前一帧的视角*投影矩阵对其进行变换，得到该位置在前一帧中的 NDC 坐标。</strong><br>
+<strong>然后，我们计算前一帧和当前帧的位置差，生成该像素的速度。</strong><br>
+<strong>这种方法的优点是可以在一个屏幕后处理步骤中完成整个效果的模拟，但缺点是需要</strong>在片元着色器中进行两次矩阵乘法的操作<strong>，对性能有影响。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>"两次矩阵乘法"这个代价，值得先掂量一下——因为在片元着色器里，这是很贵的</strong>：</p>
+<blockquote>
+<p><strong>"每个像素"都要跑 2 次 <code>mul(float4x4, float4)</code></strong> —— <strong>一次 <code>16 次乘加</code>，两次就是 <code>32 次乘加</code>。</strong><br>
+<strong>1080p = 200 万像素</strong> → <strong>单是这两个矩阵乘法就是 6400 万次乘加</strong>（<strong>还不含 3 次纹理采样</strong>）。<br>
+📌 <strong>所以 13.2 的方法"质量高、但比 12.6 贵得多"</strong> —— <strong>12.6 只是"混合一下"，几乎免费；13.2 是"每个像素算一套几何"。</strong><br>
+🎯 <strong>这也解释了"为什么移动端很少用这套"</strong> —— <strong>不是算法不对，是"像素太多、矩阵太贵"。</strong><br>
+<strong>很多手游的"运动模糊"其实是"12.6 的跨帧累积 + 12.4 的模糊"糊弄过去的。</strong></p>
+</blockquote>
+<p>📌 <strong>而"第一种方法（把每个物体的速度渲进一张纹理）"为什么被放弃？</strong> <strong>因为"要改所有物体的 Shader"</strong>：</p>
+<blockquote>
+<p><strong>你的场景有 200 个物体、20 个 Shader</strong> → <strong>你要给每一个都加一段"计算速度并输出到 MRT"</strong> → <strong>工作量爆炸，而且"漏一个就露馅"。</strong><br>
+📌 <strong>而本章这个方法"只改一个屏幕后处理脚本 + 一个 Shader"</strong> → <strong>对美术、对现有资产"零侵入"。</strong><br>
+🎯 <strong>这是个典型的"工程质量 vs 算法质量"的权衡</strong>：<strong>"侵入性低"往往比"性能最优"更重要</strong> —— <strong>尤其当你的项目已经有一堆 Shader 的时候。</strong></p>
+</blockquote>
+<h3>脚本：跨帧存一个矩阵</h3>
+<blockquote>
+<p>（3）定义运动模糊时模糊图像使用的大小：</p>
+</blockquote>
+<pre><code class="language-csharp">[Range(0.0f, 1.0f)]
+public float blurSize = 0.5f;
+</code></pre>
+<blockquote>
+<p>（4）由于本节需要得到摄像机的视角和投影矩阵，我们需要定义一个 Camera 类型的变量，以获取该脚本所在的摄像机组件：</p>
+</blockquote>
+<pre><code class="language-csharp">private Camera myCamera;
+public Camera camera {
+    get {
+        if (myCamera == null) {
+            myCamera = GetComponent&lt;Camera&gt;();
+        }
+        return myCamera;
+    }
+}
+</code></pre>
+<p>📌 <strong>这个 <code>camera</code> 属性又是"懒加载"</strong>（<strong>同第 49 段那个 <code>material</code> 属性</strong>）：</p>
+<blockquote>
+<p><strong>第一次访问时 <code>GetComponent&lt;Camera&gt;()</code>，之后就缓存。</strong><br>
+<strong>而 <code>[RequireComponent(typeof(Camera))]</code> 在基类里已经保证了"一定挂得上"。</strong><br>
+🎯 <strong>所以这是"单例式缓存 + 基类保证"的双保险</strong> —— <strong>不用在 <code>Start</code> 里写、也不用担心拿到 null。</strong></p>
+<p>（5）我们还需要定义一个变量来保存上一帧摄像机的视角*投影矩阵：</p>
+</blockquote>
+<pre><code class="language-csharp">private Matrix4x4 previousViewProjectionMatrix;
+</code></pre>
+<blockquote>
+<p>（6）由于本例需要获取摄像机的深度纹理，我们在脚本的 OnEnable 函数中设置摄像机的状态：</p>
+</blockquote>
+<pre><code class="language-csharp">void OnEnable() {
+    camera.depthTextureMode |= DepthTextureMode.Depth;
+}
+</code></pre>
+<blockquote>
+<p>（7）最后，我们实现了 OnRenderImage 函数：</p>
+</blockquote>
+<pre><code class="language-csharp">void OnRenderImage (RenderTexture src, RenderTexture dest) {
+    if (material != null) {
+        material.SetFloat("_BlurSize", blurSize);
+
+        material.SetMatrix("_PreviousViewProjectionMatrix", previousViewProjectionMatrix);
+        Matrix4x4 currentViewProjectionMatrix = camera.projectionMatrix * camera.worldToCameraMatrix;
+        Matrix4x4 currentViewProjectionInverseMatrix = currentViewProjectionMatrix.inverse;
+        material.SetMatrix("_CurrentViewProjectionInverseMatrix", currentViewProjectionInverseMatrix);
+        previousViewProjectionMatrix = currentViewProjectionMatrix;
+
+        Graphics.Blit (src, dest, material);
+    } else {
+        Graphics.Blit(src, dest);
+    }
+}
+</code></pre>
+<blockquote>
+<p>上面的 OnRenderImage 函数很简单，我们首先需要计算和传递运动模糊使用的各个属性。<br>
+<strong>本例需要使用两个变换矩阵——前一帧的视角*投影矩阵以及当前帧的视角*投影矩阵的逆矩阵。</strong><br>
+<strong>因此，我们通过调用 camera.worldToCameraMatrix 和 camera.projectionMatrix 来分别得到当前摄像机的视角矩阵和投影矩阵。</strong><br>
+<strong>对它们相乘后取逆，得到当前帧的视角*投影矩阵的逆矩阵，并传递给材质。</strong><br>
+<strong>然后，我们把取逆前的结果存储在 previousViewProjectionMatrix 变量中，以便在下一帧时传递给材质的 _PreviousViewProjectionMatrix 属性。</strong></p>
+</blockquote>
+<p>🔥 <strong>注意那个赋值的</strong>顺序<strong>，它是"上一帧"能生效的关键</strong>：</p>
+<pre><code class="language-csharp">material.SetMatrix("_PreviousViewProjectionMatrix", previousViewProjectionMatrix);  // ① 先传"旧的"
+Matrix4x4 currentViewProjectionMatrix = ...;                                       // ② 算"新的"
+material.SetMatrix("_CurrentViewProjectionInverseMatrix", ...);                    // ③ 传"新的逆"
+previousViewProjectionMatrix = currentViewProjectionMatrix;                        // ④ 最后才把"新的"存起来
+</code></pre>
+<blockquote>
+<p><strong>① 必须在 ④ 之前</strong> —— <strong>如果先 <code>previous = current</code>，那"上一帧的矩阵"就被"这一帧的矩阵"覆盖了</strong> → <strong>速度算出来永远是 0</strong> → <strong>完全没有模糊。</strong><br>
+📌 <strong>所以这四行的顺序是"有依赖的"，不是"随便排的"。</strong><br>
+🎯 <strong>这也是"跨帧状态"的通病</strong>：<strong>"读旧值 → 算新值 → 存新值"的顺序一旦错，Bug 会表现为"效果直接消失"，而不是"效果不对"</strong> —— <strong>更难查。</strong></p>
+</blockquote>
+<p>📌 <strong><code>camera.projectionMatrix * camera.worldToCameraMatrix</code> 这个乘法顺序，也值得说一句</strong>：</p>
+<blockquote>
+<p><strong><code>worldToCameraMatrix</code> = 世界 → 视角（V）</strong>；<strong><code>projectionMatrix</code> = 视角 → 裁剪（P）</strong>。<br>
+<strong>要"世界 → 裁剪"，就得"先 V 后 P"</strong> —— <strong>在 Unity 的"列向量右乘"约定下，写成 <code>P * V</code></strong>（<strong>因为 <code>P*(V*v) = (P*V)*v</code></strong>）。<br>
+📌 <strong>如果你写成 <code>V * P</code></strong> → <strong>矩阵维度虽然都对，但语义是"先投影再变换"</strong> → <strong>结果完全是垃圾</strong>，<strong>而且不报错。</strong><br>
+🎯 <strong>记法</strong>：<strong>"离向量最近的那个矩阵先作用"</strong> —— <strong><code>P * V * v</code> 里，<code>V</code> 挨着 <code>v</code>，所以先 V。</strong></p>
+</blockquote>
+<h3>Shader：从"深度 + 两个矩阵"到"速度"</h3>
+<pre><code class="language-hlsl">Properties {
+    _MainTex ("Base (RGB)", 2D) = "white" {}
+    _BlurSize ("Blur Size", Float) = 1.0
+}
+</code></pre>
+<blockquote>
+<p>_MainTex 对应了输入的渲染纹理，_BlurSize 是模糊图像时使用的参数。<br>
+<strong>我们注意到，虽然在脚本里设置了材质的 _PreviousViewProjectionMatrix 和 _CurrentViewProjectionInverseMatrix 属性，但并没有在 Properties 块中声明它们。</strong><br>
+<strong>这是因为 Unity 没有提供矩阵类型的属性，但我们仍然可以在 CG 代码块中定义这些矩阵，并从脚本中设置它们。</strong></p>
+</blockquote>
+<p>📌 <strong>"Unity 没有矩阵类型的属性"——这是 <code>Properties</code> 系统的边界，值得记一笔</strong>：</p>
+<blockquote>
+<p><strong><code>Properties</code> 支持的类型只有</strong>：<code>Color</code> / <code>Vector</code> / <code>Float</code> / <code>Range</code> / <code>2D</code> / <code>Cube</code> / <code>3D</code> —— <strong>没有 <code>Matrix</code>。</strong><br>
+📌 <strong>所以矩阵"只能在 CG 里声明 + 脚本 <code>SetMatrix</code> 传"</strong> —— <strong>你在材质面板上永远看不到它</strong>（<strong>也没法调</strong>）。<br>
+🎯 <strong>这也解释了为什么"后处理的参数大多在脚本里"</strong> —— <strong>因为很多参数（矩阵、纹理）压根不是"面板属性"。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">sampler2D _MainTex;
+half4 _MainTex_TexelSize;
+sampler2D _CameraDepthTexture;
+float4x4 _CurrentViewProjectionInverseMatrix;
+float4x4 _PreviousViewProjectionMatrix;
+half _BlurSize;
+</code></pre>
+<blockquote>
+<p>在上面的代码中，除了定义在 Properties 声明的 _MainTex 和 _BlurSize 属性，我们还声明了其他三个变量。<br>
+<strong>_CameraDepthTexture 是 Unity 传递给我们的深度纹理</strong>，而 <strong>_CurrentViewProjectionInverseMatrix 和 _PreviousViewProjectionMatrix 是由脚本传递而来的矩阵。</strong><br>
+<strong>除此之外，我们还声明了 _MainTex_TexelSize 变量，它对应了主纹理的纹素大小，我们需要使用该变量来对深度纹理的采样坐标进行平台差异化处理（详见 5.6.1 节）。</strong></p>
+</blockquote>
+<pre><code class="language-hlsl">struct v2f {
+    float4 pos : SV_POSITION;
+    half2 uv : TEXCOORD0;
+    half2 uv_depth : TEXCOORD1;
+};
+
+v2f vert(appdata_img v) {
+    v2f o;
+    o.pos = mul(UNITY_MATRIX_MVP, v.vertex);
+
+    o.uv = v.texcoord;
+    o.uv_depth = v.texcoord;
+
+    #if UNITY_UV_STARTS_AT_TOP
+    if (_MainTex_TexelSize.y &lt; 0)
+        o.uv_depth.y = 1 - o.uv_depth.y;
+    #endif
+
+    return o;
+}
+</code></pre>
+<blockquote>
+<p>由于在本例中，我们需要同时处理多张渲染纹理，因此在 DirectX 这样的平台上，我们需要处理平台差异导致的图像翻转问题。<br>
+<strong>在上面的代码中，我们对深度纹理的采样坐标进行了平台差异化处理，以便在类似 DirectX 的平台上，在开启了抗锯齿的情况下仍然可以得到正确的结果。</strong></p>
+</blockquote>
+<p>🔥 <strong>这个"只翻 <code>uv_depth</code> 不翻 <code>uv</code>"的写法，和第 54 段 Bloom 那个"只翻 <code>uv.w</code>"是同一个坑的第二次出现</strong>：</p>
+<blockquote>
+<p><strong><code>_MainTex</code> 是"屏幕图像"</strong> → <strong>它的方向"就是屏幕的方向"，不用翻。</strong><br>
+<strong><code>_CameraDepthTexture</code> 是"额外的渲染纹理"</strong> → <strong>在 D3D + MSAA 的情况下，它的 y 轴可能是反的。</strong><br>
+📌 <strong>所以"两个 uv 分开存、只翻其中一个"</strong> —— <strong>这个"看起来啰嗦"的写法，其实是"不得不"。</strong><br>
+🎯 <strong>而且它比 Bloom 那个更狠</strong>：<strong>Bloom 里是"两张 RT 都来自自己渲染"</strong>，<strong>这里是"一张屏幕 + 一张 Unity 生成的深度图"</strong> —— <strong>来源不同，方向就可能不同。</strong><br>
+⚠️ <strong>"开启了抗锯齿的情况下"这个限定也很关键</strong> —— <strong>MSAA 会改变"深度纹理的 resolve 方式"，所以"翻不翻"会跟着变。</strong> <strong>这就是为什么这段代码要"检测 <code>_TexelSize.y &lt; 0</code>"而不是"写死某个平台"。</strong></p>
+</blockquote>
+<h3>片元着色器：五步算出速度，三步采样模糊</h3>
+<pre><code class="language-hlsl">fixed4 frag(v2f i) : SV_Target {
+    // Get the depth buffer value at this pixel.
+    float d = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv_depth);
+    // H is the viewport position at this pixel in the range -1 to 1.
+    float4 H = float4(i.uv.x * 2 - 1, i.uv.y * 2 - 1, d * 2 - 1, 1);
+    // Transform by the view-projection inverse.
+    float4 D = mul(_CurrentViewProjectionInverseMatrix, H);
+    // Divide by w to get the world position.
+    float4 worldPos = D / D.w;
+
+    // Current viewport position
+    float4 currentPos = H;
+    // Use the world position, and transform by the previous view-projection matrix.
+    float4 previousPos = mul(_PreviousViewProjectionMatrix, worldPos);
+    // Convert to nonhomogeneous points [-1,1] by dividing by w.
+    previousPos /= previousPos.w;
+
+    // Use this frame's position and last frame's to compute the pixel velocity.
+    float2 velocity = (currentPos.xy - previousPos.xy)/2.0f;
+
+    float2 uv = i.uv;
+    float4 c = tex2D(_MainTex, uv);
+    uv += velocity * _BlurSize;
+    for (int it = 1; it &lt; 3; it++, uv += velocity * _BlurSize) {
+        float4 currentColor = tex2D(_MainTex, uv);
+        c += currentColor;
+    }
+    c /= 3;
+
+    return fixed4(c.rgb, 1.0);
+}
+</code></pre>
+<blockquote>
+<p>我们首先需要利用深度纹理和当前帧的视角*投影矩阵的逆矩阵来求得该像素在世界空间下的坐标。<br>
+<strong>过程开始于对深度纹理的采样</strong>，我们使用内置的 SAMPLE_DEPTH_TEXTURE 宏和纹理坐标对深度纹理进行采样，得到了深度值 d。<br>
+<strong>由 13.1.2 节可知，d 是由 NDC 下的坐标映射而来的。我们想要构建像素的 NDC 坐标 H，就需要把这个深度值重新映射回 NDC。</strong><br>
+<strong>这个映射很简单，只需要使用原映射的反函数即可，即 d * 2 - 1。</strong><br>
+<strong>同样，NDC 的 xy 分量可以由像素的纹理坐标映射而来（NDC 下的 xyz 分量范围均为 [-1, 1]）。</strong><br>
+<strong>当得到 NDC 下的坐标 H 后，我们就可以使用当前帧的视角*投影矩阵的逆矩阵对其进行变换，并把结果值除以它的 w 分量来得到世界空间下的坐标表示 worldPos。</strong></p>
+</blockquote>
+<p>🔥🔥 <strong>这五行是整个效果的"心脏"，我把它拆成"五步"，并解释每一步在干什么</strong>：</p>
+<p><strong>第 1 步：<code>d = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv_depth)</code></strong></p>
+<blockquote>
+<p><strong>"这个像素离摄像机多远（非线性值）"</strong>。</p>
+</blockquote>
+<p><strong>第 2 步：<code>H = float4(uv.x*2-1, uv.y*2-1, d*2-1, 1)</code> —— 重建 NDC 齐次坐标</strong></p>
+<blockquote>
+<p><strong><code>uv*2-1</code></strong> → <strong>把 <code>[0,1]</code> 的 UV 变成 <code>[-1,1]</code> 的 NDC xy</strong> ✅<br>
+<strong><code>d*2-1</code></strong> → <strong>把 <code>[0,1]</code> 的深度变回 <code>[-1,1]</code> 的 NDC z</strong> ✅（<strong>就是 13.1.1 那个 <code>d = 0.5z+0.5</code> 的反函数</strong>）<br>
+<strong><code>w = 1</code></strong> → <strong>"这是一个齐次坐标里的点"</strong>。<br>
+📌 <strong>这一步的意义是</strong>：<strong>"我知道这个像素在屏幕上的位置，也知道它多深，那么它在 NDC 这个立方体里的坐标就确定了。"</strong><br>
+⚠️🔥 <strong>注意这里</strong>没有<strong>用 <code>Linear01Depth</code>！</strong> <strong>因为我们要的是"NDC 空间里的 z"</strong>（<strong>也就是"投影矩阵输出的那个 z"</strong>），<strong>而 <code>_CurrentViewProjectionInverseMatrix</code> 正是"把 NDC 映回世界"的那个矩阵</strong> —— <strong>它们是一对，天然匹配。</strong><br>
+<strong>如果你"习惯性"先 <code>Linear01Depth</code></strong> → <strong>相当于"把 NDC z 换成线性距离"</strong> → <strong>再喂给"期待 NDC z 的逆矩阵"</strong> → <strong>结果全错</strong>（<strong>而且错得很"平滑"，看起来像"雾"</strong>）。<br>
+🎯 <strong>这是第 56 段那句"两套约定"的第三次出现</strong> —— <strong><code>_CameraDepthTexture</code> 的 <code>d</code> 是"非线性 NDC 映射值"，它"配合逆矩阵"用的时候</strong>不要<strong>线性化；"只当你需要'距离'时"才线性化。</strong></p>
+</blockquote>
+<p><strong>第 3 步：<code>D = mul(_CurrentViewProjectionInverseMatrix, H); worldPos = D / D.w</code></strong></p>
+<blockquote>
+<p><strong>逆矩阵 × NDC = 齐次世界坐标</strong>；<strong>除以 w = 真正的三维世界位置。</strong><br>
+📌 <strong>"除以 w"这个动作（透视除法）在本书里第 <strong>四次</strong>出现了</strong>（<strong>第 42 段玻璃的 <code>scrPos.xy/scrPos.w</code>、第 51 段 Sobel 的 <code>xy/w</code>、第 54 段 Bloom 的投影采样、这里是 <code>D/D.w</code></strong>）—— <strong>只要涉及"矩阵变换 + 齐次坐标"，就一定要除以 w。</strong><br>
+🎯 <strong>记法：<code>mul(矩阵, 齐次坐标)</code> 得到的是"齐次坐标"，</strong>不是<strong>"三维点"</strong>；<strong>想拿"点"，就必须除以 w。</strong></p>
+</blockquote>
+<p><strong>第 4 步：<code>previousPos = mul(_PreviousViewProjectionMatrix, worldPos); previousPos /= previousPos.w</code></strong></p>
+<blockquote>
+<p><strong>"把这个世界坐标，用</strong>上一帧<strong>的矩阵再投影一次"</strong> → <strong>得到"它在上一帧的屏幕上应该在哪儿"。</strong><br>
+📌 <strong>这一步是整个算法的"精髓"</strong> —— <strong>它回答了一个非常聪明的问题</strong>：<strong>"这个点现在在这儿，那么上一帧它在哪儿？"</strong><br>
+<strong>而"现在的位置"减"上一帧的位置"，就是"这个像素这一帧移动了多少"</strong> —— <strong>这，就是速度。</strong></p>
+</blockquote>
+<p><strong>第 5 步：<code>velocity = (currentPos.xy - previousPos.xy) / 2.0</code></strong></p>
+<blockquote>
+<p><strong><code>currentPos.xy</code> 和 <code>previousPos.xy</code> 都在 <code>[-1,1]</code>（NDC）</strong> → <strong>相减得到"NDC 空间的位移"。</strong><br>
+<strong><code>/2.0</code></strong> → <strong>把 <code>[-1,1]</code> 换成 <code>[0,1]</code> 的</strong>UV 空间<strong>位移</strong>（<strong>因为 <code>uv = (ndc+1)/2</code>，所以 <code>Δuv = Δndc/2</code></strong>）。<br>
+📌 <strong>所以这个 <code>/2.0</code> 不是"随便除一下"，是"单位换算"</strong> —— <strong>算出来的 <code>velocity</code> 直接就是"UV 空间的位移量"，可以"直接加在 uv 上"。</strong><br>
+🎯 <strong>这也是为什么后面能写 <code>uv += velocity * _BlurSize</code></strong> —— <strong>量纲一致。</strong></p>
+<p><strong>一旦得到了世界空间下的坐标，我们就可以使用前一帧的视角*投影矩阵对它进行变换，得到前一帧在 NDC 下的坐标 previousPos。</strong><br>
+<strong>然后，我们计算前一帧和当前帧在屏幕空间下的位置差，得到该像素的速度 velocity。</strong><br>
+<strong>当得到该像素的速度后，我们就可以使用该速度值对它的邻域像素进行采样，相加后取平均值得到一个模糊的效果。采样时我们还使用了 _BlurSize 来控制采样距离。</strong></p>
+</blockquote>
+<p>🔥 <strong>最后那"三次采样"的循环，写得挺巧，我把它展开给你看</strong>：</p>
+<pre><code class="language-hlsl">float2 uv = i.uv;
+float4 c = tex2D(_MainTex, uv);          // 第 1 次：当前位置
+uv += velocity * _BlurSize;              // 沿速度方向走一步
+for (int it = 1; it &lt; 3; it++, uv += velocity * _BlurSize) {
+    float4 currentColor = tex2D(_MainTex, uv);   // 第 2、3 次：沿速度方向再走
+    c += currentColor;
+}
+c /= 3;
+</code></pre>
+<blockquote>
+<p><strong>第 1 次</strong>：<code>uv</code>（<strong>当前位置</strong>）<br>
+<strong>第 2 次</strong>：<code>uv + v·s</code>（<strong>沿"来向"走一步</strong>）<br>
+<strong>第 3 次</strong>：<code>uv + 2v·s</code>（<strong>再走一步</strong>）<br>
+📌 <strong>所以它采的是"当前点 + 沿着它来的方向往回退的两个点"</strong> —— <strong>三点平均 = "沿运动方向拉出一条短线"。</strong><br>
+🎯 <strong>这就是"方向性模糊（directional blur）"</strong> —— <strong>它只沿"运动方向"糊，不往"垂直方向"糊</strong> → <strong>所以"球被拉成一条线"，而不是"糊成一团"。</strong><br>
+⚠️ <strong>对比 12.6</strong>：<strong>12.6 是"整屏按时间混合"，没有方向</strong> → <strong>所以"快速移动的球是'一串分离的球影'"</strong>；<strong>13.2 是"每个像素沿自己的速度方向采样"</strong> → <strong>"球被拉成连续的一条线"。</strong> <strong>这就是"质量"的提升。</strong></p>
+</blockquote>
+<p>⚠️ <strong>但这个效果有个"你没注意到就会误解"的局限，我必须说清楚</strong>：</p>
+<blockquote>
+<p><strong>它算速度，用的是"当前帧矩阵"和"上一帧矩阵"</strong> —— <strong>这两个矩阵里只有"摄像机"的信息，没有"物体自己动不动"的信息。</strong><br>
+📌 <strong>所以它本质上是"摄像机运动模糊（camera motion blur）"</strong>：<br>
+<strong>摄像机在动、物体静止</strong> → <strong>能算出速度</strong> ✅（<strong>书里的场景正是"摄像机动、4 个立方体不动"</strong>）<br>
+<strong>摄像机不动、物体在动</strong> → <strong>速度算出来是 0</strong> ❌ → <strong>完全不模糊</strong><br>
+🎯 <strong>真要做"物体运动模糊（object motion blur）"</strong>，<strong>就必须用"每个物体的速度"</strong>（<strong>也就是书里说的"第一种方法：把物体的速度渲进一张纹理"</strong>），<strong>那就得改所有物体的 Shader。</strong><br>
+📌 <strong>这个区别非常实用</strong>：<strong>你要做"飞驰的车"的模糊</strong> → <strong>13.2 不行</strong>；<strong>你要做"快速转身时画面边缘的拖影"</strong> → <strong>13.2 正好。</strong></p>
+</blockquote>
+<h3>Pass</h3>
+<pre><code class="language-hlsl">Pass {
+    ZTest Always Cull Off ZWrite Off
+
+    CGPROGRAM
+
+    #pragma vertex vert
+    #pragma fragment frag
+
+    ENDCG
+}
+</code></pre>
+<p>📌 <strong>一个 Pass 就够了</strong> —— <strong>没有乒乓缓冲、没有多次迭代、没有 <code>GetTemporary</code></strong>。</p>
+<blockquote>
+<p><strong>因为"速度"已经在片元里算出来了，采样也只在片元里做 3 次</strong> —— <strong>不需要"中间结果"，也就不需要额外 RT。</strong><br>
+🎯 <strong>对比第 52 段的高斯模糊（要两张 RT 来回倒）</strong> —— <strong>这个效果的"简洁"来自"它只需要一个 Pass"</strong>，<strong>而高斯需要两个，是因为"横竖要分开"。</strong></p>
+</blockquote>
+<hr>
+<h2>本段小结</h2>
+<ol>
+<li>📌 <strong>"全黑"和"全白"是同一件事的两面</strong>：<strong>封闭小房间（东西都在 Near 附近）→ 挤在 <code>d≈0</code> → 全黑</strong>；<strong>开放大场景（东西都在远处）→ 挤在 <code>d≈1</code> → 全白</strong> —— <strong>所以"调 Near/Far 贴着场景"永远是第一步。</strong></li>
+<li>🔥 <strong>13.2 的核心思路</strong>：<strong>用"深度 + 当前帧矩阵 + 上一帧矩阵"算出"每个像素这一帧移动了多远（速度）"</strong>，<strong>然后"沿速度方向采 3 个点求平均"</strong> —— 这叫<strong>方向性模糊</strong>。</li>
+<li>🔥 <strong>"两次矩阵乘法"的代价要掂量</strong>：<strong>每像素 32 次乘加 × 200 万像素 = 6400 万次</strong>（<strong>不含 3 次采样</strong>）——<strong>所以移动端很少用，很多手游的"运动模糊"是 12.6 糊弄的。</strong></li>
+<li>🎯 <strong>"第一种方法（把物体速度渲进纹理）"被放弃的原因是"侵入性"</strong>：<strong>要给场景里所有物体、所有 Shader 都加代码，漏一个就露馅</strong>；<strong>而 13.2"只改一个后处理"</strong> —— <strong>"工程质量 vs 算法质量"的典型权衡：侵入性低往往比性能最优更重要。</strong></li>
+<li>⚠️ <strong><code>OnRenderImage</code> 里那四行的顺序有依赖</strong>：<strong>① 传旧矩阵 → ② 算新矩阵 → ③ 传新矩阵的逆 → ④ 最后才存新矩阵</strong>；<strong>如果先 <code>previous = current</code>，"上一帧"就被覆盖了 → 速度永远是 0 → 效果直接消失</strong>（<strong>不是"效果不对"，是"完全没有"，更难查</strong>）。</li>
+<li>📌 <strong><code>camera.projectionMatrix * camera.worldToCameraMatrix</code> 的顺序</strong>：<strong>要"世界→裁剪"就得"先 V 后 P"，在"列向量右乘"约定下写成 <code>P * V</code></strong>；<strong>写成 <code>V * P</code> 不报错但结果全是垃圾</strong> —— <strong>记法："离向量最近的那个矩阵先作用"。</strong></li>
+<li>📌 <strong><code>Properties</code> 没有矩阵类型</strong>（<strong>只支持 Color/Vector/Float/Range/2D/Cube/3D</strong>）→ <strong>矩阵只能在 CG 里声明 + 脚本 <code>SetMatrix</code> 传，材质面板上永远看不到</strong> —— <strong>这也解释了"为什么后处理的参数大多在脚本里"。</strong></li>
+<li>⚠️🔥 <strong>"只翻 <code>uv_depth</code> 不翻 <code>uv</code>"是第 54 段 Bloom 那个坑的第二次出现</strong>：<strong><code>_MainTex</code> 是屏幕（方向就是屏幕方向，不翻）</strong>，<strong><code>_CameraDepthTexture</code> 是额外 RT（D3D+MSAA 下可能反）</strong>；<strong>"开启了抗锯齿"这个限定很关键——MSAA 会改变深度纹理的 resolve 方式</strong>，<strong>所以代码要"检测 <code>_TexelSize.y &lt; 0</code>"而不是"写死平台"。</strong></li>
+<li>🔥🔥 <strong>片元里的"五步"</strong>：<strong>① 采样得到 <code>d</code></strong> → <strong>② <code>H = (uv*2-1, d*2-1, 1)</code> 重建 NDC 齐次坐标</strong> → <strong>③ 逆矩阵 × H，再 <code>/w</code> 得到世界坐标</strong> → <strong>④ 用上一帧矩阵把世界坐标再投影一次，得到"它上一帧在哪"</strong> → <strong>⑤ 两次位置相减（再 <code>/2</code> 换算成 UV 空间）得到速度。</strong></li>
+<li>⚠️🔥 <strong>第 2 步</strong>没有<strong>用 <code>Linear01Depth</code></strong>：<strong>因为要的是"NDC 空间里的 z"（投影矩阵输出的那个），而 <code>_CurrentViewProjectionInverseMatrix</code> 正是"把 NDC 映回世界"的矩阵——它们天生一对</strong>；<strong>先线性化再喂进去，结果全错，而且错得很"平滑"（像雾）</strong> —— <strong>这是第 56 段"两套约定"的第三次出现。</strong></li>
+<li>📌 <strong><code>/D.w</code> 和 <code>/= previousPos.w</code> 是"透视除法"</strong>，<strong>本书第四次出现</strong>（<strong>玻璃、Sobel、Bloom 投影采样、这里</strong>）—— <strong>只要"矩阵变换 + 齐次坐标"，就一定要除以 w，否则拿到的是"齐次坐标"不是"三维点"。</strong></li>
+<li><strong><code>velocity = (currentPos.xy - previousPos.xy) / 2.0</code> 里那个 <code>/2</code> 是"单位换算"</strong>：<strong>NDC 是 <code>[-1,1]</code>，UV 是 <code>[0,1]</code>，<code>Δuv = Δndc/2</code></strong> —— <strong>所以算出来的 <code>velocity</code> 直接能加在 <code>uv</code> 上，量纲一致。</strong></li>
+<li>🔥 <strong>三次采样的循环写得巧</strong>：<strong>当前点 + 沿来向往回退一步 + 再退一步</strong> → <strong>三点平均 = "沿运动方向拉一条短线"</strong> —— <strong>这就是"球被拉成线"而不是"糊成一团"的原因</strong>（<strong>对比 12.6 的"一串分离球影"</strong>）。</li>
+<li>⚠️ <strong>本质局限：它算的是"摄像机运动模糊"，不是"物体运动模糊"</strong> —— <strong>矩阵里只有摄像机的信息</strong>；<strong>摄像机不动、物体动 → 速度算出来是 0 → 完全不模糊</strong>；<strong>要做"飞驰的车"，得用"把物体速度渲进纹理"那套（改所有 Shader）。</strong></li>
+<li>📌 <strong>一个 Pass 就够</strong>（<strong>没有乒乓、没有 <code>GetTemporary</code></strong>）：<strong>因为"速度"在片元里就算出来了，采样也只在片元做 3 次，不需要中间结果</strong> —— <strong>对比高斯模糊要两张 RT 来回倒（因为横竖要分开）。</strong></li>
+</ol>
+<hr>
+<p><a href="posts-draft_unity_shader_56.html" rel="noopener noreferrer">上一篇：深度纹理与深度值的含义</a>　·　<a href="posts-draft_unity_shader_58.html" rel="noopener noreferrer">下一篇：用视锥射线重建世界坐标和全局雾效</a></p></article><nav class="chapter-nav" aria-label="相邻笔记"><a href="posts-draft_unity_shader_58.html">‹ <!-- -->Unity Shader 入门精要 · 58｜用视锥射线重建世界坐标和全局雾效</a><a href="posts-draft_unity_shader_56.html">Unity Shader 入门精要 · 56｜深度纹理与深度值的含义<!-- --> ›</a></nav></main><footer class="site-footer"><span role="timer" lang="en">Blog started on 2022-08-28</span> <span class="uptime-face" aria-hidden="true">ღゝ◡╹)ノ♡</span></footer></div><button class="pet" aria-label="摸摸煤球" title="摸摸煤球"></button><audio preload="metadata" src="assets/window-seat.mp3"></audio></div></body></html>
